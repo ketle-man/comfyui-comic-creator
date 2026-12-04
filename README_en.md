@@ -240,6 +240,16 @@ Your ComfyUI must support MOSS-Image (update ComfyUI to the latest version). Pla
 
 You are set when the status at the top of the MOSS-Image tab shows "ready". Restart ComfyUI after updating `py/ccc.py`.
 
+#### To use character reference (SnapRef Moss)
+
+"Character reference" on the MOSS-Image tab draws the same character from up to four reference pictures (no LoRA training). It needs the third-party adapter [SnapRef Moss](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1) (Apache-2.0).
+
+1. Copy the repository folder `comfyui/ComfyUI-SnapRef-Moss` into ComfyUI's `custom_nodes/`
+2. Put the weights `snapref_moss_v1_pre1.safetensors` in `models/snapref_moss/`
+3. Restart ComfyUI (automatic background removal needs `onnxruntime` in ComfyUI's Python)
+
+To turn the pictures into line art + tone with "Draw in black and white", [comfyui_controlnet_aux](https://github.com/Fannovel16/comfyui_controlnet_aux) and comfyui-mangascreen are also needed (otherwise grayscale is used). Only one character per generation follows a reference.
+
 ### To use the OCR tab
 
 Prepare an OCR model in [Ollama](https://ollama.com/) (`ollama pull maternion/LightOnOCR-3:4b`). To also detect panels, characters, balloons, etc., prepare a general vision LLM too (e.g. `ollama pull gemma4:e4b`). To use WeVisOne-VL, install the custom node [ComfyUI-WeVisOne-VL](https://huggingface.co/paralaif/ComfyUI-WeVisOne-VL) and the weights `wevisone_vl_4b_*.safetensors` (`models/text_encoders`) in ComfyUI. You are set when the status at the top of the OCR tab shows "ready".
@@ -394,6 +404,7 @@ MIT License — see [LICENSE](LICENSE) for details.
 - **[Gemma 4](https://ollama.com/library/gemma4)** (Google) — the default model (`gemma4:e4b`) for the OCR tab's layout detection (panels, characters, balloons, etc.). Not bundled; pulled with Ollama
 - **[WeVisOne-VL](https://huggingface.co/tencent/WeVisOne-VL-4B)** (Tencent, Apache 2.0) — selectable model for the OCR tab's layout detection and the Image tab's cutout (trial). Runs in ComfyUI through [ComfyUI-WeVisOne-VL](https://huggingface.co/paralaif/ComfyUI-WeVisOne-VL) (paralaif, Apache 2.0); not bundled
 - **[MOSS-Image](https://github.com/OpenMOSS/MOSS-Image)** (OpenMOSS, Apache 2.0) — the image generation model used by the MOSS-Image tab. It relies on ComfyUI's native support and the model is not bundled
+- **[SnapRef Moss](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1)** (Apache 2.0) — the character reference adapter (ComfyUI-SnapRef-Moss) used by "Character reference" on the MOSS-Image tab. Not bundled; users install it. The monochrome conversion uses line extraction from [comfyui_controlnet_aux](https://github.com/Fannovel16/comfyui_controlnet_aux) and toning from comfyui-mangascreen (neither is bundled)
 - **[Ollama](https://ollama.com/)** (MIT) — the local LLM/VLM runtime used by the OCR tab, the Auto tab, and VRAM preparation
 - Bundled libraries (`static/js/vendor/`; see the README in that folder for each license): [jsPDF](https://github.com/parallax/jsPDF) (MIT, PDF export), [JSZip](https://github.com/Stuk/jszip) (MIT / GPLv3 dual, zip saving), [opentype.js](https://github.com/opentypejs/opentype.js) (MIT, font loading for 3D text)
 - [psd-tools](https://github.com/psd-tools/psd-tools) (MIT) — PSD import/export in the Image tab (installed via `requirements.txt`)

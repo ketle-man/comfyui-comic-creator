@@ -270,10 +270,14 @@ function svgTextToDataUrl(svgText) {
 
 // モジュールスコープの `db` を外部（01-state.jsの初期化処理）から更新するためのsetter。
 // db自体はexportできない（再代入されるため、export後も呼び出し元にnullのままの参照が渡ってしまう）。
-function _setDb(d) { db = d; }
+function _setDb(d) { db = d; if (d) _resolveDbReady(d); }
+
+// 初期化（01-state.js の openDB）が終わるまで待つ Promise。DOMContentLoaded で動く独立モジュール向け
+let _resolveDbReady;
+const dbReady = new Promise((resolve) => { _resolveDbReady = resolve; });
 
 export {
-    DB_NAME, DB_VERSION, openDB, _setDb,
+    DB_NAME, DB_VERSION, openDB, _setDb, dbReady,
     dbGet, dbPut, dbDelete, dbGetAll, dbGetAllPagesMeta,
     readFileAsText, readFileAsDataURL, svgTextToDataUrl, _enqueueActivePageSave, _dbPutRaw,
     _waitForActivePageSaveQueue,

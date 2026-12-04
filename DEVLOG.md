@@ -2,6 +2,34 @@
 
 ---
 
+## 2026-12-04（未リリース: MOSS-Image のキャラ参照（SnapRef Moss）・白黒で描く・外見の説明）
+
+**動機**: MOSS-Image で同じキャラを何コマ・何ページでも描きたい。LoRA を学習せずに、参照画像で外見を固定できる第三者アダプタ SnapRef Moss PRE1（Apache-2.0、`0ppxnhximxr/SnapRef-Moss-PRE1`）を CC から使えるようにする。
+
+**事前検証**（2026-12-04、ComfyUI_5・RTX 4070 12GB、検証スクリプトは `snapref_test/`（git 管理外））
+- int8（`moss_image_*_int8_convrot`）でも DMD 8step でも効く。時間は参照なしの約1.1倍、VRAM のピークは約11.5GB で参照の有無によらない。
+- 1回の生成で効くのは1キャラだけ（ノードを2つつなぐと後のものに置き換わる）。グラフ順は UNET → LoRA → SnapRef → SLG → KSampler。
+- 白黒ページ: カラーの参照のままだと白黒指定でも色が付く。参照を「線画抽出（Manga2Anime_LineArt_Preprocessor、長辺の2倍・64の倍数・最小512）→元のサイズへ戻す→MangaFinish でトーン化」したものにすると、白黒で漫画調になる。黒の境目（black_point）0.20 が既定。暗い小物（リボン）が黒に埋もれるときは下げる。
+- 顔だけの参照だとリボンなどの小物が落ちやすい。顔のアップと全身の2枚にすると残る。
+- DMD（CFG 1）ではネガティブが効かない。白黒の指定文に "manga" を入れると文字化けした文字を描くので、"Monochrome black and white ink illustration with screentone shading, greyscale." にした。
+
+**内容**
+- `py/ccc.py`: `_moss_charref_caps()`（ノード・`models/snapref_moss` の重み・線画/トーンのノードの有無）、`_moss_charref_parse`（`char_ref` の検証。ノードや重みが無いときは CCCError）、`_moss_charref_prepare_image`（透過は白で埋め、0.5MP 以下に縮める）、アップロードと `_moss_charref_nodes`（LoadImage → 白黒なら線画＋トーンのノード → SnapRefMossAdvanced）。`_moss_workflow` は LoRA の後に挿入する。`handle_moss_generate` は応答に `char_ref: {images, mono}` を返す。新しいルート `GET /api/ccc/moss/char-ref/status`、`POST /api/ccc/moss/char-ref/mono-preview`。線画/トーンのノードが無いときは灰色に変換する。
+- `static/js/moss-char-ref.js`（新規）: キャラは IndexedDB の settings ストアに `moss_char:<時刻>`（名前・外見の説明・参照画像最大4枚（顔/全身/その他・重み）・強さ・Fidelity・白黒の黒の境目）で保存する。タブ側の選択状態は localStorage `ccc_moss_charref`（バックアップ対象に追加）。プロンプトタブに「キャラ参照（SnapRef Moss）」欄（キャラ選択・管理・↻・サムネイル・外見の説明も加える・説明だけ加えるキャラ・白黒で描く）と、管理ダイアログ（追加・複製・削除、ファイル/ドロップ/貼り付け、役割と重み、白黒変換のプレビュー）。
+- `static/js/moss.js`: 生成時に `char_ref` を付け、外見の説明をプロンプトに足す。白黒のときは全体プロンプトと各枠の説明に白黒の指定を、ネガティブに色の語を足す（1頁まるごと・コマ単位・自由サイズ。JSON を直接編集したときは何も足さない）。
+- `static/js/main/00-db.js`: `dbReady`（`_setDb()` で解決する Promise）を追加した。DOMContentLoaded で動く独立モジュールが、01-state.js の openDB より先に `dbGetAll` を呼んで `db` が null で落ちた（ブラウザ検証で発見）。
+- i18n（`charRef.*` 日英中）、ヘルプ（MOSS-Image に「キャラ参照（SnapRef Moss・任意）」）、README 3言語（導入手順と謝辞）。
+
+**検証**（8189）
+- API（`snapref_test/cc_api_test.py`）: 参照なし・参照あり・参照＋白黒がすべて 200 で、応答の `char_ref` が正しい。白黒プレビューは 200（tone）。壊れた base64 と空のプレビューは 400。
+- ブラウザ（claude-in-chrome。1回の生成だけ fetch を差し替えて DMD 8step にした）: 欄と管理ダイアログの表示、キャラの追加・画像登録（役割の自動設定）・外見の説明、白黒プレビュー、再読み込み後の状態の復元。1頁まるごとで参照あり（セーラー襟・赤いリボン・瞳の色が反映）と、参照＋説明だけのキャラ＋白黒（`mono: tone`、2人目も描かれた）を生成した。コマ単位は、リクエストの中身（参照・外見の説明・白黒の指定・コマの縦横比のサイズ）までを確認し、ページへの配置の前で止めた。SnapRef が無い・重みが無い・線画/トーンのノードが無いときの表示は、status の応答を差し替えて確認した。英語・中国語の表示も確認した。
+- 白黒で、プロンプトに色の指定（pink background など）があると、その部分は色が残った。ヘルプに注意を書いた。
+- 使えないとき「外見の説明も加える」がチェックされたまま無効表示になっていたので、無効のときはチェックを外して見せるようにした（設定は残す）。
+- バックアップ: 書き出しの対象（settings ストア全件と `ccc_moss_charref`）にキャラが入ることは確認した。復元の実行（confirm の差し替えと DB 書き込み）は自動検証の許可が出なかったため未確認。
+- 未対応（計画 `PLAN_moss_char_ref.md`）: コマごとのキャラ選択（P3）、Auto タブ（P4）。
+
+---
+
 ## 2026-11-23（マニュアル v1.73.0 対応（日英中・同梱版）: AIでレイアウト作成、レイアウトのグループ管理、Gemini 4 の思考レベル）
 
 原稿（`eagle_comic_creator_spa/manual/{ja,en,zh}`、git 管理外。改訂前を `manual_backup_20261123_before_v1_73.zip` に保存）を改訂し、`cc_bundle_manual.py` で `docs/manual/{ja,en,zh}` を作り直した（`--check` で mismatch 0）。対象バージョンの表記は v1.73.0（はじめに・目次・第3章）。

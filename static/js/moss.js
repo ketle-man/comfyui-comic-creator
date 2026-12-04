@@ -10,6 +10,7 @@ import { insertImage, insertImageFromUrl, getBoundingBoxFromPoints } from './mai
 import { prepareVramForGeneration } from './vram-prepare.js';
 import { createStageZoom } from './stage-zoom.js';
 import { attachTranslateButton, refreshTranslateButtons, autoTranslateTexts, mossTargetLang } from './prompt-translate.js';
+import { getCharRefRequest } from './moss-char-ref.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE_KEY = 'ccc_moss_v1';
@@ -1147,25 +1148,35 @@ async function onGenerate() {
     S.busy = true; btn.disabled = true;
     try {
         await prepareVramForGeneration();
+        // キャラ参照（moss-char-ref.js）: 参照画像・外見の説明・白黒の指定
+        const cr = await getCharRefRequest();
+        if (cr.charRef) base.char_ref = cr.charRef;
+        if (cr.mono) base.negative_prompt = [base.negative_prompt.trim(), cr.monoNegative].filter(Boolean).join(', ');
+        const promptWithChars = [mainPrompt, cr.promptAddition].filter(Boolean).join('\n');
         if (mode === 'panel') {
-            await generatePanels(base, mainPrompt, progress);
+            await generatePanels(base, promptWithChars, progress, cr);
         } else {
             progress.textContent = t('moss.generating');
             const body = { ...base, width: S.W, height: S.H, num_images: Number($('moss-batch').value) || 1 };
-            if (manual) body.prompt = $('moss-json-preview').value;   // 直接編集したJSONは訳さない
+            if (manual) body.prompt = $('moss-json-preview').value;   // 直接編集したJSONは訳さない（外見の説明・白黒の指定も足さない）
             else {
                 // 自動翻訳がオンなら、全体プロンプトと caption だけを訳す（text＝画像に描く文字は日本語のまま）
                 const layout = layoutPayload();
-                const out = await translateForMoss([mainPrompt, ...layout.items.map(i => i.caption || '')], progress);
+                const out = await translateForMoss([promptWithChars, ...layout.items.map(i => i.caption || '')], progress);
                 body.prompt = out[0];
                 layout.items.forEach((it, k) => { it.caption = out[k + 1]; });
+                if (cr.mono) {
+                    // 白黒: 全体と各枠の説明に白黒の指定を足す（2026-12-04 の検証と同じ文言）
+                    body.prompt = [body.prompt, cr.monoPrompt].filter(Boolean).join(' ');
+                    layout.items.forEach((it) => { if (it.caption) it.caption = it.caption.replace(/[.\s]+$/, '') + ', monochrome.'; });
+                }
                 body.layout = layout;
                 progress.textContent = t('moss.generating');
             }
             const d = await postGenerate(body);
             showResults(d.images.map(im => ({ url: viewUrl(im), im, w: d.width, h: d.height })));
             afterSeedUsed(d.seed, d.seed + body.num_images);
-            progress.textContent = t('moss.done');
+            progress.textContent = t('moss.done') + charRefNote(d);
         }
     } catch (e) {
         console.error('[moss] generate failed', e);
@@ -1176,21 +1187,27 @@ async function onGenerate() {
 }
 
 // コマ単位: 選択したコマを順に生成し、そのコマへストレッチ配置する
-async function generatePanels(base, mainPrompt, progress) {
+// 生成結果の補足（キャラ参照で白黒変換を灰色で代用したとき）
+function charRefNote(d) {
+    return d?.char_ref?.mono === 'gray' ? ` ${t('charRef.usedGray')}` : '';
+}
+
+async function generatePanels(base, mainPrompt, progress, cr = {}) {
     if (!S.panels.length) await reloadPanelList();
     const targets = S.panels.filter(p => p.use);
     if (!targets.length) { alert(t('moss.noPanels')); return; }
     const all = [];
-    let firstSeed = null;
+    let firstSeed = null, note = '';
     // 自動翻訳がオンなら、生成を始める前に全体プロンプトと各コマの説明をまとめて訳す（途中で失敗して一部だけ生成されないように）
     const [mainOut, ...captionsOut] = await translateForMoss([mainPrompt, ...targets.map(p => p.caption.trim())], progress);
     for (let i = 0; i < targets.length; i++) {
         const p = targets[i];
         progress.textContent = t('moss.generatingPanel', i + 1, targets.length);
         const { w, h } = sizeForAspect(p.bbox.width / p.bbox.height, PANEL_TARGET_PIXELS);
-        const prompt = [mainOut, captionsOut[i]].filter(Boolean).join('\n');
+        const prompt = [mainOut, captionsOut[i], cr.mono ? cr.monoPrompt : ''].filter(Boolean).join('\n');
         if (!prompt) { alert(t('moss.promptEmpty')); return; }
         const d = await postGenerate({ ...base, prompt, width: w, height: h, num_images: 1, seed: base.seed >= 0 ? base.seed + i : -1 });
+        if (i === 0) note = charRefNote(d);
         if (firstSeed == null) firstSeed = d.seed;
         const im = d.images[0];
         all.push({ url: viewUrl(im), im, w: d.width, h: d.height });
@@ -1198,7 +1215,7 @@ async function generatePanels(base, mainPrompt, progress) {
     }
     showResults(all);
     if (firstSeed != null) afterSeedUsed(firstSeed, (base.seed >= 0 ? base.seed : firstSeed) + targets.length);
-    progress.textContent = t('moss.donePanels', targets.length);
+    progress.textContent = t('moss.donePanels', targets.length) + note;
 }
 
 async function urlToDataUrl(url) {
