@@ -2794,6 +2794,47 @@
               </div>
             </div>
 
+            <div id="settings-mcp" style="margin-bottom: 20px; padding: 15px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--secondary-color);">
+              <h3 data-i18n="mcp.title">MCP サーバー（AI エージェント連携）</h3>
+              <p data-i18n="mcp.desc" style="margin: 0 0 8px; font-size:12px; color:#888;">Claude Code などの AI エージェントから Comic Creator を使えるようにします（MOSS-Image・Nanobanana の生成、生成画像の確認、ストーリー・脚本の作成、脚本からのコマ割りテンプレート作成、フキダシ配置の計算、OCR 結果の変換など）。ComfyUI に組み込まれているため、追加のインストールは不要です。</p>
+              <div class="control-row" style="margin-bottom: 6px; align-items: center; gap: 8px;">
+                <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-mcp-enabled" /> <span data-i18n="mcp.enable">MCP サーバーを有効にする</span></label>
+              </div>
+              <div class="control-row" style="margin-bottom: 4px; align-items: center; gap: 8px;">
+                <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="settings-mcp-allow-write" /> <span data-i18n="mcp.allowWrite">書き込み系のツールを許可する</span></label>
+              </div>
+              <p data-i18n="mcp.allowWriteHint" style="margin: 0 0 10px 24px; font-size:12px; color:#888;">アセットの保存・削除と Eagle への送信です。オフのときは AI からは見えません（生成は常に使えます）。</p>
+              <div id="settings-mcp-body">
+                <div class="control-row" style="margin-bottom: 8px; align-items: center; gap: 8px; flex-wrap: wrap;">
+                  <label data-i18n="mcp.endpoint" style="white-space:nowrap; min-width:160px;">接続先 URL</label>
+                  <code id="settings-mcp-endpoint" style="word-break:break-all;"></code>
+                </div>
+                <div class="control-row" style="margin-bottom: 4px; align-items: center; gap: 8px; flex-wrap: wrap;">
+                  <label data-i18n="mcp.token" style="white-space:nowrap; min-width:160px;">トークン</label>
+                  <code id="settings-mcp-token" style="word-break:break-all;"></code>
+                  <button id="settings-mcp-token-show" class="btn small secondary" data-i18n="mcp.tokenShow">表示</button>
+                  <button id="settings-mcp-token-copy" class="btn small secondary" data-i18n="mcp.tokenCopy">コピー</button>
+                  <button id="settings-mcp-token-regen" class="btn small secondary" data-i18n="mcp.tokenRegenerate">再発行</button>
+                </div>
+                <p data-i18n="mcp.tokenHint" style="margin: 0 0 10px; font-size:12px; color:#888;">トークンはパスワードと同じです。人に見せたり、公開する場所に貼ったりしないでください。漏れたときは「再発行」を押すと、古いトークンは使えなくなります。</p>
+                <div style="margin-bottom: 8px;">
+                  <label data-i18n="mcp.setupClaudeCode" style="font-size:13px;">Claude Code に登録するコマンド</label>
+                  <pre id="settings-mcp-snippet-cc" style="background:var(--bg-primary); padding:6px 8px; border-radius:4px; font-size:11px; white-space:pre-wrap; word-break:break-all; margin:4px 0;"></pre>
+                  <button class="btn small secondary" data-mcp-copy="claudeCode" data-i18n="mcp.copyWithToken">トークン入りでコピー</button>
+                </div>
+                <div style="margin-bottom: 8px;">
+                  <label data-i18n="mcp.setupStdio" style="font-size:13px;">URL を登録できないアプリ用（Claude Desktop など、stdio 接続）</label>
+                  <pre id="settings-mcp-snippet-stdio" style="background:var(--bg-primary); padding:6px 8px; border-radius:4px; font-size:11px; white-space:pre-wrap; word-break:break-all; margin:4px 0;"></pre>
+                  <button class="btn small secondary" data-mcp-copy="stdio" data-i18n="mcp.copyWithToken">トークン入りでコピー</button>
+                  <p data-i18n="mcp.setupStdioHint" style="margin: 4px 0 0; font-size:12px; color:#888;">command の python は、ComfyUI の Python でもふつうの Python（3.9 以上）でもかまいません（追加のライブラリは不要です）。</p>
+                </div>
+                <p data-i18n="mcp.securityHint" style="margin: 0; font-size:12px; color:#888;">接続にはトークンが必須です。ブラウザ上の他のサイトからは接続できません。ComfyUI を --listen で LAN に公開している場合、同じ LAN の機器からもトークンがあれば接続できます。</p>
+              </div>
+              <div class="control-row" style="margin-top: 8px; align-items: center; gap: 8px;">
+                <span id="settings-mcp-status" style="font-size:12px; color:#888;"></span>
+              </div>
+            </div>
+
             <div style="margin-bottom: 20px; padding: 15px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--secondary-color);">
               <h3 data-i18n="settings.nanobananaTitle">Nanobanana 設定</h3>
               <div class="control-row" style="margin-bottom: 8px; align-items: center; gap: 8px;">

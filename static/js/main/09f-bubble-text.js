@@ -15,6 +15,7 @@
 // ============================================================
 
 import { t } from '../i18n.js';
+import { wrapTextKinsoku } from '../kinsoku.js';
 import { _isObjectLocked } from './03-layers-panel.js';
 import { pushHistory, savePanelSvg } from './07-pages.js';
 import { saveOverlaySvg, updateShapePath } from './09b-balloon-shapes.js';
@@ -52,6 +53,7 @@ function _bubbleTextCanHoldText(shapeType) {
 }
 
 // テキストを1文字ずつ詰めて折り返す（日本語には単語区切りが無いため文字単位で判定する）。
+// 行頭・行末の禁則処理つき（kinsoku.js）。
 // vertical=true の場合、幅ではなく「文字数×フォントサイズ」を高さの近似値として折返し判定する
 // （プロポーショナルフォントの字形実測ではなく近似だが、縦書きの用途では十分実用的なため）。
 // 戻り値: { lines: string[], maxLineExtent: number }
@@ -60,23 +62,9 @@ function _bubbleTextWrapLines(text, fontFamily, fontSizeSvg, maxExtentSvg, verti
     const ctx = _bubbleTextMeasureCanvas.getContext('2d');
     ctx.font = `${fontSizeSvg}px ${fontFamily}`;
 
-    const paragraphs = String(text ?? '').split('\n');
-    const lines = [];
-    paragraphs.forEach(para => {
-        if (para === '') { lines.push(''); return; }
-        let line = '';
-        for (const ch of para) {
-            const test = line + ch;
-            const extent = vertical ? (test.length * fontSizeSvg) : ctx.measureText(test).width;
-            if (line && extent > maxExtentSvg) {
-                lines.push(line);
-                line = ch;
-            } else {
-                line = test;
-            }
-        }
-        lines.push(line);
-    });
+    // 1文字単位の折り返し＋禁則処理（kinsoku.js。balloon-fit-core.js の見積もりも同じ関数を使う）
+    const lines = wrapTextKinsoku(text,
+        (s) => (vertical ? s.length * fontSizeSvg : ctx.measureText(s).width), maxExtentSvg);
 
     const maxLineExtent = vertical
         ? lines.reduce((m, l) => Math.max(m, l.length * fontSizeSvg), 0)
