@@ -28,7 +28,7 @@ A manga page creation SPA (single-page application) that runs on top of ComfyUI.
 - **Sub-panels** — Drag to add a rectangular or circular sub-panel inside a panel as a nested image target (e.g. an inset cut). Move, resize, and rotate with handles; parts that extend outside the parent panel are automatically cropped, just like any other object. Border thickness can be set per sub-panel. A "Move sub-panel" checkbox in the layer panel toggles whether clicking inside selects the sub-panel itself instead of the objects inside it. The layer panel's duplicate/move buttons also work on the sub-panel itself, including moving/duplicating it to another panel or to the overlay (re-parenting)
 - **Panel split** — In the "Split" sub-tab, turn panel split ON and drag across a panel to split just that panel in two along a line at any angle. The gap between the two panels is auto-detected from the existing panels on the page. Existing objects that fully fit inside the new panel move with it; locked panels and sub-panels cannot be split
 - **Panel deform / delete** — In the "Deform" sub-tab, destructively reshape the selected panel (gaps between panels and the outer margin are ignored): drag vertices, delete a vertex (quad → triangle; triangles cannot be reduced), or drag an edge to translate it in parallel (keeping its direction; the end vertices slide along the neighboring edges). "Lock outer edge" (ON by default) protects vertices on the outer boundary of the layout, and locked panels cannot be deformed or deleted. Delete a panel with the ✕ button on its layer-panel row or "Delete panel" (its images, balloons and sub-panels are deleted too; Undo supported)
-- **Speech balloons** — Place oval, rounded-rectangle, thought, burst, and cloud (puffy/wavy) shaped balloons inside panels, with 8-point resize handles. The **No tail** checkbox sets the tail length to 0 to hide it (unchecking restores the previous length). The burst shape has an **inner curve** slider that rounds the notch and flank between spikes while keeping the tips sharp. The **Embed Text** button lets you auto-wrap and embed text into any of these shapes (vertical writing, a line-height slider, text color, bold, a cross-axis position adjustment independent of the main alignment, Google/System/Category font selection, and double-click to re-edit an already-embedded text). Custom SVG balloons from assets can also have their fill/border colors changed after placement Embedded text can be moved freely by dragging the **triangular corner at the bottom-left** of the dotted box shown on selection (double-click opens the usual modal).
+- **Speech balloons** — Place oval, rounded-rectangle, thought, burst, and cloud (puffy/wavy) shaped balloons inside panels, with 8-point resize handles. The **No tail** checkbox sets the tail length to 0 to hide it (unchecking restores the previous length). The burst shape has an **inner curve** slider that rounds the notch and flank between spikes while keeping the tips sharp. The **Embed Text** button lets you auto-wrap and embed text into any of these shapes (vertical writing, a line-height slider, text color, bold, a cross-axis position adjustment independent of the main alignment, Google/System/Category font selection, and double-click to re-edit an already-embedded text). Custom SVG balloons from assets can also have their fill/border colors changed after placement Embedded text can be moved freely by dragging the **triangular corner at the bottom-left** of the dotted box shown on selection (double-click opens the usual modal). Embedded text wraps with Japanese line-breaking rules (kinsoku: no 、。！, closing brackets or small kana at the start of a line, no opening brackets at the end; ……, —— and ！？ are never split).
 - **Extension balloons** — Inspired by Comic Life's "extension balloon" feature. The **Add Extension** button adds a balloon of the same shape and color as the selected one, connected by a neck, so a long line of dialogue can be split across multiple balloons. Extensions can be individually repositioned, resized, rotated, and given their own embedded text. Moving the base also moves any extensions with it (resizing/rotating the base does not affect their position), while moving an extension only stretches the neck. Dragging the tail from the base toward an extension lets it reach the outer edge of the combined shape. Even where balloons overlap, no interior lines appear — only the outer outline of the whole connected group is shown
 - **Text** — Vertical/horizontal writing, Google Fonts / system fonts, a style modal for fill, stroke, outline, shadow, line height, vertical alignment, and text alignment. The preview supports multiple lines; below Size, a line-height slider plus button-style vertical alignment (top/center/bottom) and text alignment (left/center/right) — the same controls as the balloon's embedded text — let you adjust and check multi-line text (in vertical writing, vertical alignment controls the position within each column, text alignment the left-right spread of the columns). Line height, vertical alignment, and text alignment are applied to the real text on both the Layout and Image tabs. Fills support gradients, textures (with adjustable X/Y position), and no-fill in addition to solid colors (shared between the Layout and Image tabs) Drag a blue edge-center handle to stretch the text taller or wider, Shift+drag to skew along the edge into a parallelogram; "Reset deform" restores it Corner handles keep the opposite corner fixed and scale in the direction you drag.
 - **Shape drawing (Draw)** — Draw rectangles, ellipses, lines, curves, polygons, vector curves, chains, ropes, and My Curve directly onto an SVG layer. Polygons: click to add vertices, click near the start point to close. Vector curves: click to add nodes connected by a smooth spline, click near the start point to close as a filled shape, or press Enter to commit as an open line. Fills (rectangles, ellipses, polygons, vector curves, etc.) support gradients, textures (with configurable X/Y offset that follows the shape when moved or resized), and no-fill in addition to solid colors. Converting a shape to PNG preserves these fills as well
@@ -164,6 +164,7 @@ A manga page creation SPA (single-page application) that runs on top of ComfyUI.
 - **Workflow Studio** — Embedded gallery view, bidirectional I2I (image ↔ workflow) transfer
 - **Eagle** — Save generated/edited images to Eagle automatically or manually
 - **G'MIC** — Filter editing integrated with the G'MIC Qt GUI
+- **AI agents (MCP server)** — A built-in MCP server that lets AI agents such as Claude Code generate with MOSS-Image and Nanobanana and check the results, write stories and scripts, turn scripts into panel layout templates and balloon placements, convert OCR results for MOSS, and more (enable it in the Settings tab; a token is required)
 
 </details>
 
@@ -264,6 +265,18 @@ With [ComfyUI-Workflow-Studio](https://github.com/ketle-man/ComfyUI-Workflow-Stu
 - Prompt syntax such as commas, `(word:1.2)`, `<lora:...>`, `{a|b}` and `BREAK`, and text inside 「」『』 (text drawn in the image, such as a sign) is not translated. The MOSS-Image "Text to draw" is not sent either. MOSS-Image can be translated into English (default) or Chinese (Simplified).
 - The model, Ollama URL, source language and GPU / CPU-resident mode are shared with the Workflow Studio settings (prepare the model in the Workflow Studio settings). PLaMo 3 Translate is free for personal and non-commercial use (PLaMo Community License).
 
+### Using it from AI agents such as Claude Code (MCP server)
+
+Comic Creator has a built-in MCP server (nothing else to install; off by default). In the Settings tab, open "MCP Server (AI Agent Integration)", turn on "Enable the MCP server", press "Copy with token" under "Command to register with Claude Code", and run it in a terminal. Claude Code can then use it.
+
+```
+claude mcp add --transport http comic-creator http://127.0.0.1:8188/ccc/mcp --header "Authorization: Bearer <token>"
+```
+
+- **What it can do**: generate images with MOSS-Image and Nanobanana (the AI gets a downscaled copy to check the result), fetch generated images, write stories and scripts (same prompts as the Auto tab; Gemini or a local OpenAI-compatible server), read scripts (JSON or line format), turn a script page into a panel layout template (SVG) and plan balloon positions and line breaks, convert OCR results into a MOSS-Image layout, list assets, models, Nanobanana history and the queue, and free VRAM. Saving and deleting assets and sending to Eagle are available only when "Allow write tools" is on.
+- **Transport**: Streamable HTTP (`POST /ccc/mcp`, JSON responses only). For apps that cannot register a URL (such as Claude Desktop), use the bundled stdio bridge `tools/ccc_mcp_stdio.py` (standard library only, Python 3.9+). The Settings tab shows a config example.
+- **Safety limits**: a bearer token is always required. Connections from other websites open in your browser (an Origin other than localhost) are refused. The token and settings are stored in `mcp_token.txt` and `mcp_config.json` in the plugin folder and are not tracked by git. If ComfyUI is exposed to your LAN with `--listen`, devices on the same LAN can connect if they have the token. If you open Comic Creator with a host name other than localhost or an IP address to change these settings, list the host name in the `CCC_MCP_ALLOWED_HOSTS` environment variable (comma-separated).
+
 ### Optional dependencies
 
 Installing the following custom nodes enables the corresponding features. Nothing else is affected if they are not installed.
@@ -332,7 +345,9 @@ comfyui-comic-creator/
 ├── __init__.py              # ComfyUI extension entry point (WEB_DIRECTORY, route registration)
 ├── py/
 │   ├── ccc.py                 # aiohttp route handlers
-│   └── config.py              # Path/constant definitions
+│   ├── config.py              # Path/constant definitions
+│   ├── mcp_routes.py          # MCP server endpoint and settings API
+│   └── mcp_server/            # MCP server (protocol, auth, tools; Python ports of the layout/balloon/OCR logic)
 ├── templates/
 │   └── index.html             # SPA body (static HTML with data-i18n attributes)
 ├── static/
@@ -349,12 +364,16 @@ comfyui-comic-creator/
 │   │   ├── auto-decision.js     # Auto tab balloon shape / panel importance estimation with a decision model
 │   │   ├── decision-client.js   # Decision model client (shares Workflow Studio's settings)
 │   │   ├── balloon-fit-core.js  # Automatic balloon and text sizing (DOM-free)
+│   │   ├── kinsoku.js           # Balloon text line breaking with kinsoku (DOM-free)
+│   │   ├── mcp-settings.js      # Settings tab "MCP Server" section
 │   │   ├── pixifx.js            # PixiJS FX integration
 │   │   └── vendor/              # Bundled libraries (jsPDF/JSZip, for offline use)
 │   └── css/
 ├── web/comfyui/
 │   └── ccc_menu.js             # Registers the launch button in the ComfyUI top bar
 ├── assets/                     # Bundled templates, balloons, and other assets
+├── tools/
+│   └── ccc_mcp_stdio.py        # MCP stdio <-> HTTP bridge (for Claude Desktop etc.)
 └── docs/                       # Screenshots for the README
 ```
 
@@ -374,6 +393,8 @@ comfyui-comic-creator/
 | POST | `/api/ccc/video/upload` | Upload a video (MP4) |
 | POST | `/api/ccc/eagle/add` | Save an image to Eagle |
 | POST | `/api/ccc/vram/prepare` | VRAM management before image generation (unload Ollama models) |
+| POST | `/ccc/mcp` | MCP server (Streamable HTTP, token required) |
+| GET/POST | `/api/ccc/mcp/status` `config` `token` | Settings tab MCP section (status, enable, token) |
 | POST | `/api/ccc/local-gmic/open_in_gui_b64` | Launch the G'MIC Qt GUI |
 | GET | `/api/ccc/local-gmic/status/{job_id}` | Get a G'MIC job's status |
 
