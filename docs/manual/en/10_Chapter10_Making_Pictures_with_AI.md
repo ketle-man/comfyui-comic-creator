@@ -436,6 +436,54 @@ AI engines:
 > - The result changes a little each time, even with the same request. Press the button again if you do not like it.
 > - Small local models may not follow detailed requests (alternating, vertical text on both sides, and so on). In that case use Gemini or a larger model.
 
+### Drawing the same character with character reference (SnapRef Moss)
+
+Register reference pictures of a character (up to four), and that character can be drawn with the same look in any number of panels and pages. No LoRA training is needed. Use the "Character reference (SnapRef Moss)" section on the middle "Prompt" tab (from v1.75.0).
+
+**Setup**: install the third-party adapter "SnapRef Moss" (Apache-2.0) in ComfyUI.
+
+1. From `0ppxnhximxr/SnapRef-Moss-PRE1` on Hugging Face, copy the folder `comfyui/ComfyUI-SnapRef-Moss` into `ComfyUI/custom_nodes/`.
+2. Put the weights `snapref_moss_v1_pre1.safetensors` in `ComfyUI/models/snapref_moss/`.
+3. Restart ComfyUI and press "↻" in the section.
+
+Without it, the section says "Character reference needs SnapRef Moss (ComfyUI-SnapRef-Moss) installed". Automatic background removal of the reference pictures needs `onnxruntime` in ComfyUI's Python (it works without it, but the background can leak in).
+
+**Registering a character**
+
+1. Press "Manage…".
+2. Create a character with "Add" and fill in "Name (for display; not added to the prompt)" and "Appearance description".
+3. Add reference pictures ("Choose files", drag and drop, or paste with Ctrl+V). For each picture you can choose "Face", "Full body" or "Other" and a "Weight".
+4. Change "Strength" and "Fidelity" if needed. Changes are saved automatically.
+
+- **Reference pictures**: up to four, of the same character only. A face close-up plus a full-body picture works best (with the face alone, small items such as ribbons tend to go missing). Transparent PNGs work too.
+- **Appearance description**: write it without the name, as a sentence that describes that one person on its own (for example "A girl with a black bob haircut, a red ribbon, wearing a navy sailor school uniform."). When prompt translation is on, it is translated into English.
+- **Strength**: how strongly the reference works. 1 is standard, 0 means no reference, up to 2.
+- **Fidelity**: 1 keeps the details of the pictures. Lower it to about 0.75 to change the outfit with the prompt (too low and the character drifts).
+- **Black point for monochrome**: used only with "Draw in black and white". Areas darker than this become solid black (default 0.20). Check it with "Preview monochrome conversion".
+
+**Generating**: choose a registered character in "Character:" and press "Generate Images" as usual. The referenced character is drawn from the pictures without describing them in the prompt. It works in every mode (Whole page, Per panel, Free size), and the composition follows the layout and the prompt. Generation takes about 1.1 times as long as without a reference.
+
+- **Also add this character's appearance description to the prompt**: sends the appearance description as well as the pictures. Turn it on when small items go missing.
+- **Characters added by description only**: the appearance descriptions of the ticked characters are added to the prompt (no pictures are used). Use this for other people.
+- **Draw in black and white**: turns the reference pictures into line art with screentone, adds a monochrome instruction to the prompt and color words to the negative prompt.
+
+> **Caution**
+> Only one character per generation follows a reference. Describe other people with "Characters added by description only" or in the prompt. To put several characters on one page, use "Choosing a character per panel" below.
+
+> **Point**
+> Color reference pictures add color even on a black-and-white page. For black-and-white manga, turn on "Draw in black and white". Converting to line art and tone needs `comfyui_controlnet_aux` and `comfyui-mangascreen` in ComfyUI (without them the pictures are made grayscale, and the look leans toward cel shading). Colors named in the prompt or the layout captions (for example "pink background") stay in color; remove those words for a fully black-and-white result.
+
+**Choosing a character per panel** (Per panel mode): in the "Per-panel content" list, choose the character for each panel from the drop-down under the panel name.
+
+- **Tab character** (default): drawn with the settings of the Character reference section (including characters added by description only).
+- **A registered character**: drawn with that character only (its pictures and appearance description).
+- **None (no reference)**: drawn with neither a reference nor an appearance description.
+
+The black-and-white setting applies to all panels. The per-panel choices are not saved (they go back to "Tab character" when you reopen Comic Creator).
+
+> **Point**
+> Registered characters are included in the backup on the Settings tab (Chapter 13). Image generation in the Auto tab also uses the character whose name matches the speaker (Chapter 11, 11-6).
+
 ### Seed behavior
 
 - **Random** (default): a different seed every time. The value in the box is not used.

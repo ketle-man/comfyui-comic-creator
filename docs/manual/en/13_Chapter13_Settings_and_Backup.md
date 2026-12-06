@@ -73,7 +73,7 @@ The main things the AI can do:
 
 | Group | What it can do |
 | --- | --- |
-| Make images | Generate with MOSS-Image and Nanobanana. The AI looks at a small version of each image to check it. Images are saved to the same folders as each tab (such as `output/cc_moss`) |
+| Make images | Generate with MOSS-Image and Nanobanana. MOSS-Image can also use character reference (Chapter 10, 10-6), taking reference pictures from the input or output folder of ComfyUI. The AI looks at a small version of each image to check it. Images are saved to the same folders as each tab (such as `output/cc_moss`) |
 | Write stories | Write stories and scripts (with the same prompts as the Auto tab; Gemini or an LLM on your own PC) |
 | Lay out pages | Make a panel layout template (SVG) from a script, and work out balloon positions, sizes, and line breaks. The SVG can be loaded with "Create Template from SVG" in the Page tab (Chapter 5) |
 | Convert | Turn OCR results into a MOSS-Image layout |
@@ -86,6 +86,7 @@ The main things the AI can do:
 
 > **Tip**
 > The token and the MCP server settings are saved in the Comic Creator folder (`mcp_token.txt` and `mcp_config.json`). They are not browser settings, so they are not included in the backup zip.
+> On Linux and macOS, from v1.75.0 these two files are saved so that only you can read them (files made by older versions are fixed the next time they are read).
 
 ### Inpaint Settings and Outpaint Settings
 
@@ -123,7 +124,7 @@ As explained in Chapter 1, Comic Creator stores your works inside the browser. I
 | Auto works and AI settings | `.env` (API keys) |
 | Font tab styles, presets, and categories | G'MIC Settings |
 | Integration settings (Eagle, workflows, PixiJS FX, VRAM Management, prompt translation, decision model, etc.) | ComfyUI's own settings |
-| Nanobanana+, MOSS-Image, and OCR tab settings (including layouts saved in MOSS-Image) | |
+| Nanobanana+, MOSS-Image, and OCR tab settings (including layouts saved in MOSS-Image, and character reference characters with their pictures) | |
 | The Image tab Draw palette | |
 | Display language, export settings, etc. | |
 

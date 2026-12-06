@@ -344,7 +344,7 @@ claude mcp add --transport http comic-creator http://127.0.0.1:8188/ccc/mcp --he
 
 ## 使用手册
 
-附带不含截图的入门手册（适用于 v1.74.0）。简体中文版位于 [docs/manual/zh/](docs/manual/zh/)，日文版位于 [docs/manual/ja/](docs/manual/ja/)，英文版位于 [docs/manual/en/](docs/manual/en/)。请从各文件夹的 `00_目录.md`（日文为 `00_目次.md`，英文为 `00_Contents.md`）开始阅读。
+附带不含截图的入门手册（适用于 v1.76.0）。简体中文版位于 [docs/manual/zh/](docs/manual/zh/)，日文版位于 [docs/manual/ja/](docs/manual/ja/)，英文版位于 [docs/manual/en/](docs/manual/en/)。请从各文件夹的 `00_目录.md`（日文为 `00_目次.md`，英文为 `00_Contents.md`）开始阅读。
 
 带截图的 EPUB 版（日文、英文、中文）发布在 [Google 云端硬盘共享文件夹](https://drive.google.com/drive/folders/1FE3RyYejQftbsK1kBnFwEi1SEjfJHF4Z) 中。
 
