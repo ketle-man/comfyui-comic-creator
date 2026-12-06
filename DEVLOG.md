@@ -2,7 +2,7 @@
 
 ---
 
-## 2026-12-06（未リリース: マニュアル・EPUB を v1.76.0 に改訂）
+## 2026-12-06（v1.76.0: マニュアル・EPUB を v1.76.0 に改訂）
 
 **内容**（原稿はリポジトリ外の `manual/{ja,en,zh}`、同梱版は `docs/manual/{ja,en,zh}`）
 - 第10章 10-6 に「キャラ参照（SnapRef Moss）で同じキャラを描く」を追加した（導入・キャラの登録・強さ／Fidelity／白黒変換の黒の境目・生成・白黒で描く・コマごとにキャラを選ぶ）。
@@ -10,11 +10,11 @@
 - 第13章: MCP の「画像を作る」にキャラ参照、トークン・設定ファイルの権限（Linux・macOS、v1.75.0）を追記。バックアップに含まれるものにキャラ参照のキャラ・参照画像を追記。
 - 第14章にキャラ参照（未導入・白黒なのに色が付く・小物が落ちる）と Auto の MOSS-Image（モデル未選択）の症状を4行追加。付録の用語集に「キャラ参照」。
 - 対象バージョンの表記（はじめに・目次・第3章）を v1.76.0 に。画像枠は増やしていない（撮影番号・`sync_images.py` の `ORDER` は変更なし）。
-- `check_translation.py`（en・zh）problems 0、`cc_bundle_manual.py --check` mismatch 0。EPUB は表紙を v1.76.0 で作り直し、`kindle/release/ComicCreator_manual_v1.76.0_{ja,en,zh}.epub`（圧縮後 5.0／5.0／4.7 MB）。Google ドライブへのアップロードはリリース後。
+- `check_translation.py`（en・zh）problems 0、`cc_bundle_manual.py --check` mismatch 0。EPUB は表紙を v1.76.0 で作り直し、`kindle/release/ComicCreator_manual_v1.76.0_{ja,en,zh}.epub`（圧縮後 5.0／5.0／4.7 MB）。Google ドライブにアップロード済み。
 
 ---
 
-## 2026-12-06（未リリース: MCP の moss_generate でキャラ参照（SnapRef Moss）を使えるように）
+## 2026-12-06（v1.76.0: MCP の moss_generate でキャラ参照（SnapRef Moss）を使えるように）
 
 **動機**: v1.74.0 の MCP サーバーの `moss_generate` は、キャラ参照（v1.75.0）に対応していなかった（v1.74.0 の DEVLOG の注意）。
 
@@ -27,7 +27,7 @@
 
 ---
 
-## 2026-12-06（未リリース: Auto タブの画像エンジンに MOSS-Image を追加し、キャラ参照をコマの話者名から選ぶ（キャラ参照 P4））
+## 2026-12-06（v1.76.0: Auto タブの画像エンジンに MOSS-Image を追加し、キャラ参照をコマの話者名から選ぶ（キャラ参照 P4））
 
 **動機**: Auto タブで作った脚本のコマを、同じキャラのまま MOSS-Image で描きたい。ユーザーの決定（2026-12-06）: キャラは「話者名から自動＋コマのプロパティで手動変更」、生成設定は「MOSS-Image タブの設定を使う」。
 
