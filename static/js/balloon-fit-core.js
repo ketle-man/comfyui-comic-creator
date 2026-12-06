@@ -17,6 +17,8 @@
 // こちらも合わせること。
 // ============================================================
 
+import { wrapTextKinsoku } from './kinsoku.js';
+
 export const PT_TO_SVG = 3.528; // 09f-bubble-text.js の BUBBLE_TEXT_PT_TO_SVG と同じ
 
 // フキダシ形状ごとの文字サイズ倍率（叫び=大きく、ナレーション=小さく）
@@ -37,24 +39,9 @@ function textFactors(shapeType) {
     return { k: OVAL_SHAPES.has(shapeType) ? Math.SQRT2 : 1, safety: ROUGH_SHAPES.has(shapeType) ? 0.75 : 1 };
 }
 
-// 09f-bubble-text.js _bubbleTextWrapLines と同じ貪欲な1文字単位の折り返し（measureは横書き時の実測幅）
+// 09f-bubble-text.js _bubbleTextWrapLines と同じ1文字単位の折り返し＋禁則処理（measureは横書き時の実測幅）
 export function wrapLines(text, fontSvg, maxExtent, vertical, measure) {
-    const lines = [];
-    String(text ?? '').split('\n').forEach((para) => {
-        if (para === '') { lines.push(''); return; }
-        let line = '';
-        for (const ch of para) {
-            const test = line + ch;
-            const extent = vertical ? test.length * fontSvg : measure(test, fontSvg);
-            if (line && extent > maxExtent) {
-                lines.push(line);
-                line = ch;
-            } else {
-                line = test;
-            }
-        }
-        lines.push(line);
-    });
+    const lines = wrapTextKinsoku(text, (s) => (vertical ? s.length * fontSvg : measure(s, fontSvg)), maxExtent);
     const maxLineExtent = lines.reduce((m, l) => Math.max(m, vertical ? l.length * fontSvg : measure(l, fontSvg)), 0);
     return { lines, maxLineExtent };
 }
