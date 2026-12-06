@@ -24,7 +24,7 @@ export function blankDialogue() {
 }
 
 export function blankPanel() {
-    return { importance: 'Medium', action: '', dialogues: [blankDialogue()], imageUrl: '' };
+    return { importance: 'Medium', action: '', dialogues: [blankDialogue()], imageUrl: '', charRefId: '' };
 }
 
 export function blankScript() {
@@ -77,6 +77,8 @@ function normalizePanel(raw) {
         // オートレイアウトへ転送する際にこのコマへ挿入する画像（auto.work.images[]のurl、
         // または28a-auto-image.jsで新規生成したurl）。LLM出力には含まれないため通常は空。
         imageUrl: typeof raw.imageUrl === 'string' ? raw.imageUrl : '',
+        // MOSS-Image で生成するときのキャラ参照（'' 自動＝話者名から / 'none' / キャラ参照の id）
+        charRefId: typeof raw.charRefId === 'string' ? raw.charRefId : '',
     };
 }
 
@@ -535,9 +537,16 @@ const IMAGE_PROMPT_SYSTEM_GEMINI = [
     '出力はプロンプト本文のみとし、説明や前置きは書かないでください。',
 ].join(' ');
 
+const IMAGE_PROMPT_SYSTEM_MOSS = [
+    'あなたは画像生成AI（MOSS-Image）向けのプロンプト作成者です。',
+    'ユーザーが示すマンガの場面の説明から、構図・キャラクターの外見・動作・背景・雰囲気を具体的に描写した、英語の短い文章（2〜4文）を作ってください。',
+    '出力はプロンプト本文のみとし、説明や前置きは書かないでください。',
+].join(' ');
+
 export function buildImagePromptMessages({ description, engine }) {
+    const system = engine === 'gemini' ? IMAGE_PROMPT_SYSTEM_GEMINI : engine === 'moss' ? IMAGE_PROMPT_SYSTEM_MOSS : IMAGE_PROMPT_SYSTEM_LOCAL;
     return [
-        { role: 'system', content: engine === 'gemini' ? IMAGE_PROMPT_SYSTEM_GEMINI : IMAGE_PROMPT_SYSTEM_LOCAL },
+        { role: 'system', content: system },
         { role: 'user', content: description },
     ];
 }

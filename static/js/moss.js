@@ -1489,4 +1489,13 @@ async function mossLayoutHasItems() {
     return S.items.length > 0;
 }
 
-export { initMossTab, extractBalloons, extractFreeTexts, importOcrItems, getMossLayoutSnapshot, applyMossLayoutSnapshot, mossLayoutHasItems };
+// Auto タブの MOSS-Image エンジン（28a-auto-image.js）用。MOSS-Image タブは開いたときに初期化されるので、
+// 開いていなくても保存済みの設定（モデル・LoRA・ステップ・CFG・シード等）が読み込まれるのを待ってから返す
+async function getMossParams() {
+    initMossTab();
+    await S.initPromise;
+    return currentParams();
+}
+
+export { initMossTab, extractBalloons, extractFreeTexts, importOcrItems, getMossLayoutSnapshot, applyMossLayoutSnapshot, mossLayoutHasItems,
+    getMossParams };

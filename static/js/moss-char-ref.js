@@ -190,6 +190,53 @@ async function getCharRefRequest(opts = {}) {
     return { charRef, promptAddition: texts.join('\n'), mono, monoPrompt: MONO_PROMPT, monoNegative: MONO_NEGATIVE };
 }
 
+// 名前の照合用（前後の空白・全角半角・大文字小文字の違いを無視する）
+const nameKey = (s) => String(s || '').normalize('NFKC').trim().toLowerCase();
+
+/**
+ * Auto タブのコマ用。脚本のセリフの話者名（names）とキャラ参照の名前を照合して決める。
+ * charId: '' なら自動（一致したキャラのうち、参照画像のある最初のキャラを参照）、'none' なら参照しない、
+ *   キャラの id ならそのキャラを参照。参照しない一致キャラは外見の説明だけを加える。
+ * 参照するキャラの外見の説明は、キャラ参照欄の「外見の説明も加える」に従う。白黒もキャラ参照欄の設定。
+ * 戻り値は getCharRefRequest と同じ形に { refName, describedNames } を足したもの（画面の表示用）。
+ */
+function resolveAutoPanelChars(names, charId) {
+    const available = !!_caps?.available && !!_caps?.adapter;
+    const matched = [];
+    for (const n of names || []) {
+        const c = _chars.find((ch) => nameKey(ch.name) && nameKey(ch.name) === nameKey(n));
+        if (c && !matched.includes(c)) matched.push(c);
+    }
+    let ref = null;
+    if (available) {
+        if (charId && charId !== 'none') ref = _chars.find((c) => c.id === charId) || null;
+        else if (!charId) ref = matched.find((c) => c.images.length) || null;
+    }
+    return { ref, described: matched.filter((c) => c !== ref && c.appearance.trim()) };
+}
+
+async function getCharRefRequestForAutoPanel({ names = [], charId = '' } = {}) {
+    const prefs = loadPrefs();
+    const { ref, described } = _inited ? resolveAutoPanelChars(names, charId) : { ref: null, described: [] };
+    const texts = [];
+    if (ref && prefs.useAppearance && ref.appearance.trim()) texts.push(ref.appearance.trim());
+    for (const c of described) texts.push(c.appearance.trim());
+    const mono = !!prefs.mono;
+    const charRef = ref && ref.images.length ? {
+        images: ref.images.map((i) => ({ data: b64Of(i.dataUrl), mime: 'image/png', weight: i.weight })),
+        strength: ref.strength, fidelity: ref.fidelity, mono, mono_black_point: ref.monoBlackPoint,
+    } : null;
+    return { charRef, promptAddition: texts.join('\n'), mono, monoPrompt: MONO_PROMPT, monoNegative: MONO_NEGATIVE,
+        refName: ref ? (ref.name || t('charRef.unnamed')) : '', describedNames: described.map((c) => c.name || t('charRef.unnamed')) };
+}
+
+/** Auto タブのコマのプロパティに出す「自動で選ばれるキャラ」の表示用（同期） */
+function describeAutoPanelChars(names, charId) {
+    if (!_inited) return { refName: '', describedNames: [] };
+    const { ref, described } = resolveAutoPanelChars(names, charId);
+    return { refName: ref ? (ref.name || t('charRef.unnamed')) : '', describedNames: described.map((c) => c.name || t('charRef.unnamed')) };
+}
+
 /** コマ単位モードのコマごとの選択欄用。available が false なら欄を出さない */
 function getCharChoices() {
     const available = _inited && !!_caps?.available && !!_caps?.adapter;
@@ -441,4 +488,4 @@ async function initMossCharRef() {
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { initMossCharRef(); });
 else initMossCharRef();
 
-export { getCharRefRequest, getCharChoices, initMossCharRef };
+export { getCharRefRequest, getCharChoices, getCharRefRequestForAutoPanel, describeAutoPanelChars, initMossCharRef };

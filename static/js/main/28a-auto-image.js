@@ -3,9 +3,11 @@
 // type="module" として読み込まれる。
 // 主なトップレベル定義: generateAutoImage, listWorkflowFilenames
 //
-// 生成エンジンは2つ（Chatの画像生成でラジオボタン選択、各設定は設定タブの「画像生成」欄）:
+// 生成エンジンは3つ（Chatの画像生成でラジオボタン選択、各設定は設定タブの「画像生成」欄）:
 //   local  … Workflow Studio経由（既存の requestPanelImageFromWorkflowStudio。専用ワークフロー指定に対応）
 //   gemini … Nanobanana（既存の requestNanobananaGenerate。APIキーはNanobananaタブと共通）
+//   moss   … MOSS-Image（/api/ccc/moss/generate。モデル等は MOSS-Image タブの設定、サイズだけ設定タブ。
+//            キャラ参照（SnapRef Moss）はコマのセリフの話者名とキャラ参照の名前を照合して使う、moss-char-ref.js）
 // 生成した画像はどちらも ComfyUI の output/cc_auto/ に保存する（/api/ccc/save-auto-image）。
 // ============================================================
 
@@ -13,6 +15,9 @@ import { t } from '../i18n.js';
 import { requestPanelImageFromWorkflowStudio } from './14-integrations.js';
 import { requestNanobananaGenerate } from '../nanobanana.js';
 import { autoTranslateTexts } from '../prompt-translate.js';
+import { getMossParams } from '../moss.js';
+import { getCharRefRequest, getCharRefRequestForAutoPanel } from '../moss-char-ref.js';
+import { prepareVramForGeneration } from '../vram-prepare.js';
 
 // WFS経由の生成結果は発行元ページ限りのblob URLで返ることがあるため、保存前にdata URLへ変換する
 async function urlToDataUrl(url) {
@@ -93,10 +98,42 @@ async function generateGemini(settings, prompt) {
     return normalizeImage(images[0]);
 }
 
+// MOSS-Image: モデル・LoRA・ステップ・CFG・シード等は MOSS-Image タブで選んでいる値をそのまま使う。
+// panel（オートレイアウトのコマ）: { names: セリフの話者名, charId: '' 自動 / 'none' / キャラの id }。
+// 省略時（Chat の画像生成）は MOSS-Image タブのキャラ参照欄の設定（選んだキャラ・説明だけ加えるキャラ）を使う。
+async function generateMoss(settings, prompt, panel) {
+    const base = await getMossParams();
+    if (!base.unet || !base.clip || !base.vae) throw new Error(t('auto.errMossNoModel'));
+    const width = Math.max(256, parseInt(settings.imgMossWidth, 10) || 1024);
+    const height = Math.max(256, parseInt(settings.imgMossHeight, 10) || 1024);
+    const cr = panel ? await getCharRefRequestForAutoPanel(panel) : await getCharRefRequest();
+    // 自動翻訳がオンなら、プロンプト・外見の説明・ネガティブを訳す（MOSS-Image は英語が最も安定する）
+    const [promptEn, charsEn, negativeEn] = await autoTranslateTexts([prompt, cr.promptAddition || '', base.negative_prompt || '']);
+    const body = {
+        ...base, width, height, num_images: 1,
+        prompt: [[promptEn, charsEn].filter(Boolean).join('\n'), cr.mono ? cr.monoPrompt : ''].filter(Boolean).join(' '),
+        negative_prompt: [negativeEn.trim(), cr.mono ? cr.monoNegative : ''].filter(Boolean).join(', '),
+    };
+    if (cr.charRef) body.char_ref = cr.charRef;
+    await prepareVramForGeneration();
+    const res = await fetch('/api/ccc/moss/generate', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok || d.status !== 'ok' || !d.images?.length) throw new Error(d.message || t('auto.errImageGenFailed'));
+    const im = d.images[0];
+    const url = `/view?filename=${encodeURIComponent(im.filename)}&subfolder=${encodeURIComponent(im.subfolder || '')}&type=${encodeURIComponent(im.type || 'output')}`;
+    return urlToDataUrl(url);
+}
+
 // 画像を1枚生成し、output/cc_auto/ へ保存する。戻り値: { url, filename, engine }
-export async function generateAutoImage(settings, prompt) {
-    const engine = settings.imageEngine === 'gemini' ? 'gemini' : 'local';
-    const dataUrl = engine === 'gemini' ? await generateGemini(settings, prompt) : await generateLocal(settings, prompt);
+// panel は MOSS-Image のときだけ使う（generateMoss を参照）
+export async function generateAutoImage(settings, prompt, panel = null) {
+    const engine = ['gemini', 'moss'].includes(settings.imageEngine) ? settings.imageEngine : 'local';
+    let dataUrl;
+    if (engine === 'gemini') dataUrl = await generateGemini(settings, prompt);
+    else if (engine === 'moss') dataUrl = await generateMoss(settings, prompt, panel);
+    else dataUrl = await generateLocal(settings, prompt);
     const saved = await saveToCcAuto(dataUrl, engine);
     return { ...saved, engine };
 }
