@@ -12,6 +12,7 @@ The "Settings" tab has the following items, from top to bottom.
 | Backup & Restore | Save all data to a zip / restore from a zip | 13-2 in this chapter |
 | VRAM Management (Ollama) | Unload Ollama's models before image generation to free GPU memory | Table below |
 | Prompt Translation (Workflow Studio) | Turn on or off translating prompts in your own language into English before sending | Below, and Chapter 10 |
+| MCP Server (AI agent integration) | Settings for using Comic Creator from AI agents such as Claude Code (off by default) | Below |
 | Nanobanana | Nanobanana engine (Gemini API / ComfyUI native node), shared by the Nanobanana+ tab (Nanobanana mode), Semi-Auto Manga, and Auto | Chapter 10 |
 | 3D Pose Editor | Editor opened by "🎛 Editor" in the Layout tab's 3D Pose (3D Pose Editor / VRM Pose Studio) | Chapter 12 |
 | Eagle Settings | Eagle connection and auto-save | Chapter 12 |
@@ -47,6 +48,44 @@ Settings for translating prompts written in your own language into English with 
 | MOSS-Image target language | English (default) / Chinese (Simplified). MOSS-Image officially supports English and Chinese |
 
 The translation model, Ollama URL, source language, and where it runs (GPU / CPU-resident) come from the Workflow Studio settings. Comic Creator cannot change them.
+
+### MCP Server (AI agent integration)
+
+Settings that let AI agents such as Claude Code use Comic Creator's features as tools. For example, ask "Make a one-page comic about a cat going to space", and the AI writes the story and script, plans the panels, draws with MOSS-Image, and checks the result. MCP (Model Context Protocol) is a standard way of connecting AI agents to outside tools. It is built into ComfyUI, so nothing extra needs to be installed.
+
+| Item | Description |
+| --- | --- |
+| Enable the MCP server | When on, AI agents can connect. Off by default |
+| Allow write tools | Saving and deleting assets, and sending to Eagle. When off, the AI cannot see these tools (generation is always available) |
+| Endpoint URL | The address to register with the AI agent (such as `http://127.0.0.1:8188/ccc/mcp`; the port number depends on your setup) |
+| Token | The password used to connect. You can "Show", "Copy", and "Regenerate" it |
+| Command to register with Claude Code | The command that registers Comic Creator with Claude Code. "Copy with token" copies it with the token filled in |
+| For apps that cannot register a URL (Claude Desktop etc., stdio) | An example for a settings file. It runs `tools/ccc_mcp_stdio.py`, included with Comic Creator, with Python |
+
+To register with Claude Code:
+
+1. Turn on "Enable the MCP server".
+2. Under "Command to register with Claude Code", press "Copy with token".
+3. Paste it into a terminal (such as Command Prompt) and run it.
+4. Restart Claude Code (in VS Code, reload the window) and check that the "comic-creator" tools are available.
+
+The main things the AI can do:
+
+| Group | What it can do |
+| --- | --- |
+| Make images | Generate with MOSS-Image and Nanobanana. The AI looks at a small version of each image to check it. Images are saved to the same folders as each tab (such as `output/cc_moss`) |
+| Write stories | Write stories and scripts (with the same prompts as the Auto tab; Gemini or an LLM on your own PC) |
+| Lay out pages | Make a panel layout template (SVG) from a script, and work out balloon positions, sizes, and line breaks. The SVG can be loaded with "Create Template from SVG" in the Page tab (Chapter 5) |
+| Convert | Turn OCR results into a MOSS-Image layout |
+| Look up and tidy | List assets and models, Nanobanana history, and the generation queue. Free up VRAM |
+| Write | Save and delete assets, and send to Eagle (only when "Allow write tools" is on) |
+
+> **Caution**
+> The token is the same as a password. Do not show it to others or paste it anywhere public. If it leaks, press "Regenerate" and the old token stops working (register again on the AI agent side too).
+> Other websites opened in the browser cannot connect. If ComfyUI is opened to your LAN with `--listen`, devices on the same LAN can connect too if they have the token.
+
+> **Tip**
+> The token and the MCP server settings are saved in the Comic Creator folder (`mcp_token.txt` and `mcp_config.json`). They are not browser settings, so they are not included in the backup zip.
 
 ### Inpaint Settings and Outpaint Settings
 
@@ -113,7 +152,8 @@ Restore merges data: items with the same name are overwritten by the zip content
 > Restore in your usual browser at your usual address. If you restore while opened at a different address, the data is saved for that address (Chapter 1).
 
 > **Chapter summary**
-> - The "Settings" tab has language, backup, VRAM Management, prompt translation, Eagle, G'MIC, and Inpaint/Outpaint settings
+> - The "Settings" tab has language, backup, VRAM Management, prompt translation, MCP server, Eagle, G'MIC, and Inpaint/Outpaint settings
+> - Turn on "MCP Server" to ask AI agents such as Claude Code to generate images, lay out panels, and more. Treat the token like a password
 > - "Backup" saves all data inside the browser (including layouts saved in MOSS-Image) to one zip. The save location is chosen first
 > - Copy the `assets` folder (assets, Image tab projects) and the images in `output` separately
 > - "Restore" overwrites items with the same name and keeps everything else

@@ -66,6 +66,8 @@ Select a balloon and press "Embed Text" to open the "Embed Text" window (Chapter
 
 Dialogue wraps automatically to fit the balloon. The balloon itself does not grow, so if text overflows, enlarge the balloon with its handles. Double-click a balloon to edit its dialogue.
 
+Line breaks follow Japanese line-breaking rules (kinsoku). Marks such as 、 。 ！ ？, closing brackets, small kana, and the long-vowel mark ー are kept from starting a line, and opening brackets are kept from ending one. Two-character pairs such as ……, ——, and ！？ are never split. Usually the last character of the previous line is moved down to the next line; when that would make the previous line too short, a mark such as ！ is placed slightly past the end of the previous line instead.
+
 ### Moving the dialogue by dragging
 
 When you select a balloon that has dialogue, a purple dotted box appears around the text, with a small triangle corner at its lower left.

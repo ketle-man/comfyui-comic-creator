@@ -267,7 +267,7 @@ With [ComfyUI-Workflow-Studio](https://github.com/ketle-man/ComfyUI-Workflow-Stu
 
 ### Using it from AI agents such as Claude Code (MCP server)
 
-Comic Creator has a built-in MCP server (nothing else to install; off by default). In the Settings tab, open "MCP Server (AI Agent Integration)", turn on "Enable the MCP server", press "Copy with token" under "Command to register with Claude Code", and run it in a terminal. Claude Code can then use it.
+Comic Creator has a built-in MCP server (nothing else to install; off by default). In the Settings tab, open "MCP Server (AI agent integration)", turn on "Enable the MCP server", press "Copy with token" under "Command to register with Claude Code", and run it in a terminal. Claude Code can then use it.
 
 ```
 claude mcp add --transport http comic-creator http://127.0.0.1:8188/ccc/mcp --header "Authorization: Bearer <token>"
@@ -334,7 +334,7 @@ See the in-app **Help** tab (available in Japanese, English, and Chinese, with s
 
 ## Manual
 
-A text-only beginner manual (for v1.73.0) is included: Japanese in [docs/manual/ja/](docs/manual/ja/), English in [docs/manual/en/](docs/manual/en/), and Simplified Chinese in [docs/manual/zh/](docs/manual/zh/). Start from `00_Contents.md` (English), `00_目次.md` (Japanese), or `00_目录.md` (Chinese).
+A text-only beginner manual (for v1.74.0) is included: Japanese in [docs/manual/ja/](docs/manual/ja/), English in [docs/manual/en/](docs/manual/en/), and Simplified Chinese in [docs/manual/zh/](docs/manual/zh/). Start from `00_Contents.md` (English), `00_目次.md` (Japanese), or `00_目录.md` (Chinese).
 
 The illustrated EPUB edition (Japanese, English, Chinese) is available in [this shared Google Drive folder](https://drive.google.com/drive/folders/1FE3RyYejQftbsK1kBnFwEi1SEjfJHF4Z).
 
