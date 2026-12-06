@@ -40,6 +40,7 @@ import { initVideoTab, hideVideoOverlay } from './27-video-bridge.js';
 import { initAutoTab } from './28-auto-tab.js';
 import { initVramSettings } from '../vram-prepare.js';
 import { initPromptTranslateSettings } from '../prompt-translate.js';
+import { initMcpSettings } from '../mcp-settings.js';
 import { applyMossAssetPanel, renderMossLayoutAssets } from '../moss-layout-assets.js';
 import { initSubPanelTool } from './24-sub-panels.js';
 import { initSplitPanelTool } from './24a-panel-split.js';
@@ -461,6 +462,7 @@ async function switchTab(tabId) {
         initOutpaintSettings();
         initVramSettings();
         initPromptTranslateSettings();
+        initMcpSettings();
     } else if (tabId === 'moss') {
         initMossTab();
     } else if (tabId === 'ocr') {

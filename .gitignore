@@ -4,6 +4,11 @@
 # ローカル設定（gmicQtPath 等の環境依存パスを含む）
 settings.json
 
+# 組み込み MCP サーバーのトークンと有効/無効の設定（py/mcp_server/security.py）
+mcp_token.txt
+mcp_config.json
+mcp_*.tmp
+
 # 実行時生成物
 __pycache__/
 output/

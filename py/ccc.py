@@ -1969,10 +1969,17 @@ class ComicCreator:
         app.router.add_post("/api/ccc/video/upload",              handle_upload_video)
         app.router.add_post("/api/ccc/gmic/{tail:.*}",           handle_proxy_gmic)
 
+        # 組み込み MCP サーバー（POST /ccc/mcp と設定タブ用の /api/ccc/mcp/*）。py/mcp_routes.py
+        # /ccc{tail} の GET catch-all より先に登録する（GET /ccc/mcp は 405 を返す）
+        from .mcp_routes import setup_routes as _setup_mcp_routes
+        _mcp_get, _mcp_post = _setup_mcp_routes(app)
+
         # DynamicResource catch-all フォールバック
         # PlainResource がリソースインデックスで見つからない場合、walk-up でここに到達する
         # /ccc{tail} は "/" にインデックスされるため walk-up が必ず到達できる
         _build_dispatch_tables()
+        _DISPATCH_GET.update(_mcp_get)
+        _DISPATCH_POST.update(_mcp_post)
         app.router.add_get(r"/ccc{tail:(?:/.*)?}", serve_index)
         # /api/ccc/{tail:.*} は "/api/ccc" にインデックスされる
         app.router.add_get("/api/ccc/{tail:.*}", _api_get_dispatch)
