@@ -222,6 +222,21 @@ _MOSS_ITEM = _obj({
     "palette": _arr("Up to 5 colors such as #ff0000", maxItems=5),
 }, ["x", "y", "w", "h"])
 
+_CHARREF = _obj({
+    "images": _arr("1-4 pictures of ONE character (face close-up + full body works best; transparent PNG is fine)",
+                   _obj({**_IMAGE_REF["properties"],
+                         "weight": _n("Weight of this picture (default 1)", minimum=0, maximum=2)}, ["filename"]),
+                   minItems=1, maxItems=4),
+    "strength": _n("Reference strength (default 1)", minimum=0, maximum=2),
+    "fidelity": _n("How closely the outfit and details follow the pictures (default 1; about 0.75 lets the prompt "
+                   "change the outfit)", minimum=0, maximum=1),
+    "mono": _b("Black-and-white page: convert the pictures to line art + screentone first (grayscale if the nodes are "
+               "missing). Also say monochrome in the prompt; color words in the prompt stay in color"),
+    "mono_black_point": _n("Black point of that conversion (default 0.2; lower it when dark small items vanish)",
+                           minimum=0, maximum=0.7),
+}, ["images"], "Character reference with the SnapRef Moss adapter (optional; list_moss_models tells whether it is "
+               "installed). Only one character per generation follows a reference: describe other people in the prompt.")
+
 _LAYOUT = _obj({
     "items": _arr("Layout elements, background first", _MOSS_ITEM, maxItems=200),
     "meta": _arr("Optional style tags such as manga, monochrome", maxItems=12),
@@ -327,8 +342,23 @@ async def _moss_models(api):
     }
 
 
+async def _charref_status(api):
+    try:
+        st = await api.get("/api/ccc/moss/char-ref/status")
+    except ToolError as e:
+        return {"available": False, "reason": str(e)}
+    out = {"available": bool(st.get("available") and st.get("adapter")), "adapter": st.get("adapter"),
+           "mono_conversion": st.get("mono"), "max_images": st.get("max_images", 4)}
+    if not st.get("available"):
+        out["reason"] = "The SnapRef Moss custom node (ComfyUI-SnapRef-Moss) is not installed."
+    elif not st.get("adapter"):
+        out["reason"] = "No SnapRef Moss weights in models/snapref_moss/."
+    return out
+
+
 async def t_list_moss_models(api, a):
-    return await _moss_models(api)
+    models, charref = await asyncio.gather(_moss_models(api), _charref_status(api))
+    return {**models, "character_reference": charref}
 
 
 async def t_list_gemini_models(api, a):
@@ -518,6 +548,13 @@ async def t_moss_generate(api, a):
             body.setdefault(k, d[k])
         if not all(body.get(k) for k in ("unet", "clip", "vae")):
             raise ToolError("No MOSS-Image model found. Check list_moss_models.")
+    cr = a.get("character_reference")
+    if cr:
+        imgs = cr.get("images") or []
+        inline = await _refs_to_inline(api, imgs)
+        body["char_ref"] = {
+            "images": [{**im, "weight": ref.get("weight", 1.0)} for im, ref in zip(inline, imgs)],
+            **{k: cr[k] for k in ("strength", "fidelity", "mono", "mono_black_point") if k in cr}}
     n = a.get("num_images", 1)
     r = await api.post("/api/ccc/moss/generate", body, timeout=MOSS_TIMEOUT_PER_IMAGE * n + 60)
     refs = [{"filename": im["filename"], "subfolder": im.get("subfolder", ""), "type": im.get("type", "output")}
@@ -526,6 +563,8 @@ async def t_moss_generate(api, a):
                "seed": r.get("seed"), "width": r.get("width"), "height": r.get("height"),
                "models": {k: body[k] for k in ("unet", "clip", "vae")}, "prompt_sent": r.get("prompt"),
                "enhanced": r.get("enhanced")}
+    if r.get("char_ref"):
+        summary["character_reference"] = r["char_ref"]   # {images, mono: 'tone' | 'gray' | None}
     return await _with_previews(api, summary, refs, a.get("preview", True))
 
 
@@ -810,7 +849,8 @@ TOOLS = [
     _tool("moss_generate", "Generate with MOSS-Image", "run",
           "Generate images with MOSS-Image on this ComfyUI (local, free). Optional box layout places panels, characters, "
           "objects and text (MOSS-Image can draw the given text, including vertical Japanese). Waits until done "
-          "(about 1-3 minutes per image) and saves to output/cc_moss. Models default to Comic Creator's picks.",
+          "(about 1-3 minutes per image) and saves to output/cc_moss. Models default to Comic Creator's picks. "
+          "character_reference keeps one character's look from 1-4 pictures (SnapRef Moss, about 1.1x the time).",
           _obj({"prompt": _s("Description (English works best; with a layout it is the summary)"),
                 "negative_prompt": _s("Negative prompt (no effect at cfg 1)"),
                 "width": _i("Width, rounded down to a multiple of 16 (default 1024)", minimum=256, maximum=4096),
@@ -823,7 +863,8 @@ TOOLS = [
                 "slg": _b("Skip-layer guidance (only matters when cfg > 1)"),
                 "enhance_prompt": _b("Let the text encoder expand a short prompt (ignored with a layout)"),
                 "seed": _i("Seed (default random); image n uses seed+n", minimum=0),
-                "num_images": _i("Images (1-4, default 1)", minimum=1, maximum=4), "preview": _PREVIEW}, ["prompt"]),
+                "num_images": _i("Images (1-4, default 1)", minimum=1, maximum=4),
+                "character_reference": _CHARREF, "preview": _PREVIEW}, ["prompt"]),
           t_moss_generate),
     _tool("nanobanana_generate", "Generate with Nanobanana (Gemini API)", "run",
           "Generate or edit images with Google Gemini image models using the server's Gemini API key (charged to that "
