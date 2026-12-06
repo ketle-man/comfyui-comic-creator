@@ -249,7 +249,7 @@ MOSS-Image タブの「キャラ参照」で、キャラの参照画像（最大
 2. 重み `snapref_moss_v1_pre1.safetensors` を `models/snapref_moss/` へ置く
 3. ComfyUI を再起動する（背景の自動切り抜きには ComfyUI の Python に `onnxruntime` が必要）
 
-「白黒で描く」で参照画像を線画＋トーンに変換するには、[comfyui_controlnet_aux](https://github.com/Fannovel16/comfyui_controlnet_aux) と comfyui-mangascreen も必要です（無ければ灰色に変換します）。参照が効くのは1回の生成で1人だけです。
+「白黒で描く」で参照画像を線画＋トーンに変換するには、[comfyui_controlnet_aux](https://github.com/Fannovel16/comfyui_controlnet_aux) と comfyui-mangascreen も必要です（無ければ灰色に変換します）。参照が効くのは1回の生成で1人だけです。1ページに複数のキャラを出すときは、コマ単位モードでコマごとにキャラを選べます。
 
 ### OCR タブを使う場合
 

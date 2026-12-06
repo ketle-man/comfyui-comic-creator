@@ -122,6 +122,8 @@ function selectedChar() {
 function renderPanel() {
     const sel = $('moss-charref-select');
     if (!sel) return;
+    // コマ単位モードのコマ一覧（moss.js）がキャラの選択肢を作り直せるように知らせる
+    document.dispatchEvent(new CustomEvent('ccc:moss-chars-changed'));
     const prefs = loadPrefs();
     const available = !!_caps?.available && !!_caps?.adapter;
     const missing = $('moss-charref-missing');
@@ -155,19 +157,27 @@ function renderPanel() {
 
 /**
  * 生成リクエストに足すもの。moss.js の onGenerate / generatePanels から呼ぶ。
+ * opts.charId（コマ単位モードのコマごとの選択）: 省略か '' ならタブの設定（選んだキャラ＋説明だけ加えるキャラ）。
+ *   'none' なら参照も説明も付けない。キャラの id ならそのキャラだけ（参照画像＋外見の説明）。
  * 戻り値: { charRef: char_ref または null, promptAddition: 全体プロンプトに足す外見の説明, mono: 白黒で描くか,
  *          monoPrompt, monoNegative }
  */
-async function getCharRefRequest() {
+async function getCharRefRequest(opts = {}) {
     if (!_inited) return { charRef: null, promptAddition: '', mono: false, monoPrompt: MONO_PROMPT, monoNegative: MONO_NEGATIVE };
     const prefs = loadPrefs();
     const available = !!_caps?.available && !!_caps?.adapter;
-    const cur = available ? selectedChar() : null;
+    // SnapRef が使えないときはコマごとの選択を無視し、タブの設定（説明だけ加えるキャラ）だけを使う
+    const explicit = available && !!opts.charId;
+    let cur = null;
+    if (!explicit) cur = available ? selectedChar() : null;
+    else if (opts.charId !== 'none') cur = _chars.find((c) => c.id === opts.charId) || null;
     const texts = [];
     if (cur && prefs.useAppearance && cur.appearance.trim()) texts.push(cur.appearance.trim());
-    const extraIds = new Set(Array.isArray(prefs.extraIds) ? prefs.extraIds : []);
-    for (const c of _chars) {
-        if (c.id !== cur?.id && extraIds.has(c.id) && c.appearance.trim()) texts.push(c.appearance.trim());
+    if (!explicit) {
+        const extraIds = new Set(Array.isArray(prefs.extraIds) ? prefs.extraIds : []);
+        for (const c of _chars) {
+            if (c.id !== cur?.id && extraIds.has(c.id) && c.appearance.trim()) texts.push(c.appearance.trim());
+        }
     }
     const mono = !!prefs.mono;
     let charRef = null;
@@ -178,6 +188,12 @@ async function getCharRefRequest() {
         };
     }
     return { charRef, promptAddition: texts.join('\n'), mono, monoPrompt: MONO_PROMPT, monoNegative: MONO_NEGATIVE };
+}
+
+/** コマ単位モードのコマごとの選択欄用。available が false なら欄を出さない */
+function getCharChoices() {
+    const available = _inited && !!_caps?.available && !!_caps?.adapter;
+    return { available, chars: _chars.map((c) => ({ id: c.id, name: c.name || t('charRef.unnamed') })) };
 }
 
 // ─── 管理ダイアログ ───
@@ -425,4 +441,4 @@ async function initMossCharRef() {
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { initMossCharRef(); });
 else initMossCharRef();
 
-export { getCharRefRequest, initMossCharRef };
+export { getCharRefRequest, getCharChoices, initMossCharRef };

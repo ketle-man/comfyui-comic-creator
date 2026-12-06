@@ -249,7 +249,7 @@ You are set when the status at the top of the MOSS-Image tab shows "ready". Rest
 2. Put the weights `snapref_moss_v1_pre1.safetensors` in `models/snapref_moss/`
 3. Restart ComfyUI (automatic background removal needs `onnxruntime` in ComfyUI's Python)
 
-To turn the pictures into line art + tone with "Draw in black and white", [comfyui_controlnet_aux](https://github.com/Fannovel16/comfyui_controlnet_aux) and comfyui-mangascreen are also needed (otherwise grayscale is used). Only one character per generation follows a reference.
+To turn the pictures into line art + tone with "Draw in black and white", [comfyui_controlnet_aux](https://github.com/Fannovel16/comfyui_controlnet_aux) and comfyui-mangascreen are also needed (otherwise grayscale is used). Only one character per generation follows a reference; to put several characters on a page, choose a character for each panel in per-panel mode.
 
 ### To use the OCR tab
 

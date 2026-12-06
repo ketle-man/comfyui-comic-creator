@@ -249,7 +249,7 @@ MOSS-Image 标签页的“角色参考”可以根据角色的参考图（最多
 2. 把权重 `snapref_moss_v1_pre1.safetensors` 放到 `models/snapref_moss/`
 3. 重启 ComfyUI（自动去除背景需要在 ComfyUI 的 Python 中安装 `onnxruntime`）
 
-要用“以黑白绘制”把参考图转换为线稿＋网点，还需要 [comfyui_controlnet_aux](https://github.com/Fannovel16/comfyui_controlnet_aux) 和 comfyui-mangascreen（没有则转为灰度）。一次生成中只有一个角色能按参考绘制。
+要用“以黑白绘制”把参考图转换为线稿＋网点，还需要 [comfyui_controlnet_aux](https://github.com/Fannovel16/comfyui_controlnet_aux) 和 comfyui-mangascreen（没有则转为灰度）。一次生成中只有一个角色能按参考绘制。要在一页中出现多个角色，可在分镜单位模式下为每个分镜选择角色。
 
 ### 使用 OCR 标签页
 

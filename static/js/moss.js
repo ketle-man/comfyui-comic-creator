@@ -10,7 +10,7 @@ import { insertImage, insertImageFromUrl, getBoundingBoxFromPoints } from './mai
 import { prepareVramForGeneration } from './vram-prepare.js';
 import { createStageZoom } from './stage-zoom.js';
 import { attachTranslateButton, refreshTranslateButtons, autoTranslateTexts, mossTargetLang } from './prompt-translate.js';
-import { getCharRefRequest } from './moss-char-ref.js';
+import { getCharRefRequest, getCharChoices } from './moss-char-ref.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE_KEY = 'ccc_moss_v1';
@@ -35,7 +35,7 @@ const S = {
     inited: false, busy: false,
     items: [], selId: null, multi: new Set(), nextId: 1,
     W: 1024, H: 1024, scale: 1,
-    panels: [],          // コマ単位モード: [{ id, caption, use, bbox }]
+    panels: [],          // コマ単位モード: [{ id, caption, use, bbox, charId }]（charId: '' タブのキャラ / 'none' / キャラの id）
     results: [], resultIdx: 0,
     previewTimer: null, saveTimer: null,
     comboLists: null,
@@ -1031,7 +1031,7 @@ async function reloadPanelList() {
     const prev = new Map(S.panels.map(p => [p.id, p]));
     S.panels = list.map(p => {
         const old = prev.get(p.id);
-        return { id: p.id, index: p.index, bbox: p.bbox, caption: old?.caption ?? '', use: old?.use ?? true };
+        return { id: p.id, index: p.index, bbox: p.bbox, caption: old?.caption ?? '', use: old?.use ?? true, charId: old?.charId ?? '' };
     });
     renderPanelList();
 }
@@ -1059,10 +1059,36 @@ function renderPanelList() {
         cell.style.cssText = 'flex:1; min-width:0; display:flex; flex-direction:column;';
         ta.style.width = '100%';
         cell.appendChild(ta);
-        row.append(cb, label, cell);
+        // コマ名の下にキャラの選択欄を置く（生成設定の列は狭いので横に並べない）
+        const head = document.createElement('div');
+        head.style.cssText = 'display:flex; flex-direction:column; gap:3px; min-width:80px; max-width:120px;';
+        head.appendChild(label);
+        const charSel = panelCharSelect(p);
+        if (charSel) head.appendChild(charSel);
+        row.append(cb, head, cell);
         box.appendChild(row);
         attachTranslateButton(ta, { targetLang: mossTargetLang });
     });
+}
+
+// コマごとのキャラ参照の選択欄（SnapRef Moss が使えないときは出さない）
+function panelCharSelect(p) {
+    const { available, chars } = getCharChoices();
+    if (!available) return null;
+    if (p.charId && p.charId !== 'none' && !chars.some(c => c.id === p.charId)) p.charId = '';   // 削除されたキャラ
+    const sel = document.createElement('select');
+    sel.className = 'moss-panel-char';
+    sel.style.cssText = 'font-size:11px; width:100%;';
+    sel.title = t('charRef.panelCharTitle');
+    const opts = [['', t('charRef.panelCharTab')], ['none', t('charRef.none')], ...chars.map(c => [c.id, c.name])];
+    for (const [value, text] of opts) {
+        const o = document.createElement('option');
+        o.value = value; o.textContent = text;
+        sel.appendChild(o);
+    }
+    sel.value = p.charId;
+    sel.addEventListener('change', () => { p.charId = sel.value; });
+    return sel;
 }
 
 function updateModeUi() {
@@ -1150,12 +1176,13 @@ async function onGenerate() {
         await prepareVramForGeneration();
         // キャラ参照（moss-char-ref.js）: 参照画像・外見の説明・白黒の指定
         const cr = await getCharRefRequest();
-        if (cr.charRef) base.char_ref = cr.charRef;
         if (cr.mono) base.negative_prompt = [base.negative_prompt.trim(), cr.monoNegative].filter(Boolean).join(', ');
-        const promptWithChars = [mainPrompt, cr.promptAddition].filter(Boolean).join('\n');
         if (mode === 'panel') {
-            await generatePanels(base, promptWithChars, progress, cr);
+            // コマごとにキャラを選べるので、参照と外見の説明は generatePanels でコマごとに作る
+            await generatePanels(base, mainPrompt, progress, cr);
         } else {
+            if (cr.charRef) base.char_ref = cr.charRef;
+            const promptWithChars = [mainPrompt, cr.promptAddition].filter(Boolean).join('\n');
             progress.textContent = t('moss.generating');
             const body = { ...base, width: S.W, height: S.H, num_images: Number($('moss-batch').value) || 1 };
             if (manual) body.prompt = $('moss-json-preview').value;   // 直接編集したJSONは訳さない（外見の説明・白黒の指定も足さない）
@@ -1198,15 +1225,22 @@ async function generatePanels(base, mainPrompt, progress, cr = {}) {
     if (!targets.length) { alert(t('moss.noPanels')); return; }
     const all = [];
     let firstSeed = null, note = '';
-    // 自動翻訳がオンなら、生成を始める前に全体プロンプトと各コマの説明をまとめて訳す（途中で失敗して一部だけ生成されないように）
-    const [mainOut, ...captionsOut] = await translateForMoss([mainPrompt, ...targets.map(p => p.caption.trim())], progress);
-    for (let i = 0; i < targets.length; i++) {
+    // キャラ参照はコマごと（'' はタブのキャラ・説明だけ加えるキャラ、'none' は参照なし、id はそのキャラだけ）
+    const crs = [];
+    for (const p of targets) crs.push(await getCharRefRequest({ charId: p.charId }));
+    // 自動翻訳がオンなら、生成を始める前に全体プロンプト・各コマの説明・外見の説明をまとめて訳す（途中で失敗して一部だけ生成されないように）
+    const n = targets.length;
+    const out = await translateForMoss([mainPrompt, ...targets.map(p => p.caption.trim()), ...crs.map(c => c.promptAddition)], progress);
+    const mainOut = out[0], captionsOut = out.slice(1, 1 + n), charsOut = out.slice(1 + n);
+    for (let i = 0; i < n; i++) {
         const p = targets[i];
-        progress.textContent = t('moss.generatingPanel', i + 1, targets.length);
+        progress.textContent = t('moss.generatingPanel', i + 1, n);
         const { w, h } = sizeForAspect(p.bbox.width / p.bbox.height, PANEL_TARGET_PIXELS);
-        const prompt = [mainOut, captionsOut[i], cr.mono ? cr.monoPrompt : ''].filter(Boolean).join('\n');
+        const prompt = [[mainOut, charsOut[i]].filter(Boolean).join('\n'), captionsOut[i], cr.mono ? cr.monoPrompt : ''].filter(Boolean).join('\n');
         if (!prompt) { alert(t('moss.promptEmpty')); return; }
-        const d = await postGenerate({ ...base, prompt, width: w, height: h, num_images: 1, seed: base.seed >= 0 ? base.seed + i : -1 });
+        const body = { ...base, prompt, width: w, height: h, num_images: 1, seed: base.seed >= 0 ? base.seed + i : -1 };
+        if (crs[i].charRef) body.char_ref = crs[i].charRef;
+        const d = await postGenerate(body);
         if (i === 0) note = charRefNote(d);
         if (firstSeed == null) firstSeed = d.seed;
         const im = d.images[0];
@@ -1352,6 +1386,8 @@ async function initMossTabOnce() {
     }
     $('moss-preset').addEventListener('change', () => { applyPreset($('moss-preset').value); scheduleSave(); });
     $('moss-mode').addEventListener('change', () => { updateModeUi(); scheduleSave(); });
+    // キャラ参照の登録・導入状況が変わったら、コマ一覧のキャラの選択欄を作り直す
+    document.addEventListener('ccc:moss-chars-changed', () => { if ($('moss-mode').value === 'panel') renderPanelList(); });
     $('moss-prompt').addEventListener('input', schedulePreview);
     attachTranslateButton($('moss-prompt'), { targetLang: mossTargetLang });
     attachTranslateButton($('moss-item-caption'), { targetLang: mossTargetLang });
