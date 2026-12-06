@@ -241,6 +241,16 @@ ComfyUI 本体が MOSS-Image に対応している必要があります（ComfyU
 
 MOSS-Image タブ上部のステータスが「利用可能」になれば準備完了です。`py/ccc.py` を更新した場合は ComfyUI の再起動が必要です。
 
+#### キャラ参照（SnapRef Moss）を使う場合
+
+MOSS-Image タブの「キャラ参照」で、キャラの参照画像（最大4枚）から同じキャラを描けます（LoRA の学習は不要）。第三者のアダプタ [SnapRef Moss](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1)（Apache-2.0）が必要です。
+
+1. リポジトリのフォルダ `comfyui/ComfyUI-SnapRef-Moss` を ComfyUI の `custom_nodes/` へコピーする
+2. 重み `snapref_moss_v1_pre1.safetensors` を `models/snapref_moss/` へ置く
+3. ComfyUI を再起動する（背景の自動切り抜きには ComfyUI の Python に `onnxruntime` が必要）
+
+「白黒で描く」で参照画像を線画＋トーンに変換するには、[comfyui_controlnet_aux](https://github.com/Fannovel16/comfyui_controlnet_aux) と comfyui-mangascreen も必要です（無ければ灰色に変換します）。参照が効くのは1回の生成で1人だけです。1ページに複数のキャラを出すときは、コマ単位モードでコマごとにキャラを選べます。
+
 ### OCR タブを使う場合
 
 [Ollama](https://ollama.com/) に OCR モデルを用意します（`ollama pull maternion/LightOnOCR-3:4b`）。コマ・キャラ・フキダシ等も検出するときは、画像対応の汎用 VLM（例: `ollama pull gemma4:e4b`）も用意してください。WeVisOne-VL を使う場合は、ComfyUI にカスタムノード [ComfyUI-WeVisOne-VL](https://huggingface.co/paralaif/ComfyUI-WeVisOne-VL) と重み `wevisone_vl_4b_*.safetensors`（`models/text_encoders`）を入れます。OCR タブ上部のステータスが「利用可能」になれば準備完了です。
@@ -415,6 +425,7 @@ MIT License — 詳細は [LICENSE](LICENSE) を参照。
 - **[Gemma 4](https://ollama.com/library/gemma4)**（Google）— OCR タブのレイアウト検出（コマ・キャラ・フキダシ等）の既定モデル（`gemma4:e4b`）。同梱せず、Ollama で取得して使う
 - **[WeVisOne-VL](https://huggingface.co/tencent/WeVisOne-VL-4B)**（Tencent、Apache 2.0）— OCR タブのレイアウト検出と Image タブの切り抜きで選べるモデル（試用）。[ComfyUI-WeVisOne-VL](https://huggingface.co/paralaif/ComfyUI-WeVisOne-VL)（paralaif、Apache 2.0）経由で ComfyUI 上で動かし、同梱しない
 - **[MOSS-Image](https://github.com/OpenMOSS/MOSS-Image)**（OpenMOSS、Apache 2.0）— MOSS-Image タブが使う画像生成モデル。ComfyUI 本体のネイティブ対応を利用し、モデルは同梱しない
+- **[SnapRef Moss](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1)**（Apache 2.0）— MOSS-Image タブの「キャラ参照」が使うキャラ参照アダプタ（ComfyUI-SnapRef-Moss）。同梱せず、利用者が導入して使う。白黒変換には [comfyui_controlnet_aux](https://github.com/Fannovel16/comfyui_controlnet_aux) の線画抽出と comfyui-mangascreen のトーン化を使う（いずれも同梱しない）
 - **[Ollama](https://ollama.com/)**（MIT）— OCR タブ・Auto タブ・VRAM 調整が利用するローカル LLM/VLM の実行環境
 - 同梱ライブラリ（`static/js/vendor/`、各ライセンスは同フォルダの README を参照）: [jsPDF](https://github.com/parallax/jsPDF)（MIT、PDF 出力）、[JSZip](https://github.com/Stuk/jszip)（MIT / GPLv3 デュアル、zip 保存）、[opentype.js](https://github.com/opentypejs/opentype.js)（MIT、3D テキストのフォント読込）
 - [psd-tools](https://github.com/psd-tools/psd-tools)（MIT）— Image タブの PSD 読み書き（`requirements.txt` で導入）

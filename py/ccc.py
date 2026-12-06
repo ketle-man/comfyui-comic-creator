@@ -1087,6 +1087,174 @@ Writing
 
 Reply with the caption only: no title, introduction, explanation or surrounding quotes.'''
 
+# ─── キャラ参照（SnapRef Moss、任意機能） ───
+# 第三者のアダプタ SnapRef Moss（ComfyUI-SnapRef-Moss、Apache-2.0）の SnapRefMossAdvanced を、
+# UNET → LoRA → SnapRef → SLG → KSampler の位置へ挿入する。導入されていない環境では機能ごと使わない。
+# 白黒ページ用に、参照画像を「線画＋トーン」へ変換してから渡せる（Manga2Anime_LineArt_Preprocessor → MangaFinish）。
+# どちらかのノードが無ければ、参照画像をサーバー側でグレースケールにする（色は消えるが絵柄はセル塗り寄り）。
+# 実測（2026-12-04、eagle_comic_creator_spa/snapref_test）: int8 Base・SFT+DMD 8step でも効く、時間は約1.1倍
+_CHARREF_NODE = 'SnapRefMossAdvanced'
+_CHARREF_ADAPTER_PREF = 'snapref_moss_v1_pre1.safetensors'
+_CHARREF_MAX_IMAGES = 4
+_CHARREF_MAX_PIXELS = 512 * 1024          # アダプタも 0.5MP 以下へ縮めて読むので、それ以上は送らない
+
+def _moss_charref_caps():
+    """キャラ参照で使えるノード・アダプタ（ComfyUI 本体と同じプロセスなので NODE_CLASS_MAPPINGS を直接見る）"""
+    try:
+        import nodes as _nodes
+        mapping = getattr(_nodes, 'NODE_CLASS_MAPPINGS', {}) or {}
+    except Exception:
+        mapping = {}
+    available = _CHARREF_NODE in mapping
+    adapters = []
+    if available:
+        try:
+            import folder_paths
+            adapters = list(folder_paths.get_filename_list('snapref_moss') or [])
+        except Exception:
+            adapters = []
+    adapter = _CHARREF_ADAPTER_PREF if _CHARREF_ADAPTER_PREF in adapters else (adapters[0] if adapters else '')
+    tone = 'Manga2Anime_LineArt_Preprocessor' in mapping and 'MangaFinish' in mapping
+    return {'available': available, 'adapter': adapter, 'adapters': adapters, 'mono': 'tone' if tone else 'gray'}
+
+def _moss_charref_prepare_image(b64, gray=False):
+    """参照画像（base64）を検証し、0.5MP 以下・白背景の RGB PNG に整える。戻り値: (png_bytes, width, height)。
+    透過部分は白にする（アダプタは背景を isnetis で読み飛ばすので、透明のまま渡す必要はない）。"""
+    from PIL import Image
+    import io
+    raw = base64.b64decode(b64, validate=False)
+    with Image.open(io.BytesIO(raw)) as im:
+        im.load()
+        if im.mode in ('RGBA', 'LA') or (im.mode == 'P' and 'transparency' in im.info):
+            rgba = im.convert('RGBA')
+            bg = Image.new('RGB', rgba.size, (255, 255, 255))
+            bg.paste(rgba, mask=rgba.getchannel('A'))
+            img = bg
+        else:
+            img = im.convert('RGB')
+    w, h = img.size
+    if w < 16 or h < 16:
+        raise CCCError('moss_failed', '参照画像が小さすぎます', detail=f'{w}x{h}')
+    if w * h > _CHARREF_MAX_PIXELS:
+        s = math.sqrt(_CHARREF_MAX_PIXELS / (w * h))
+        img = img.resize((max(16, int(w * s)), max(16, int(h * s))), Image.LANCZOS)
+    if gray:
+        img = img.convert('L').convert('RGB')
+    buf = io.BytesIO()
+    img.save(buf, format='PNG')
+    return buf.getvalue(), img.size[0], img.size[1]
+
+def _moss_charref_parse(data, caps):
+    """リクエストの char_ref を検証する。使わないときは None"""
+    cr = data.get('char_ref')
+    if not isinstance(cr, dict):
+        return None
+    images = [i for i in (cr.get('images') or []) if isinstance(i, dict) and isinstance(i.get('data'), str) and i['data']]
+    if not images:
+        return None
+    if not caps['available']:
+        raise CCCError('moss_failed', 'キャラ参照には SnapRef Moss（ComfyUI-SnapRef-Moss）の導入が必要です', detail='SnapRefMossAdvanced missing')
+    if not caps['adapter']:
+        raise CCCError('moss_failed', 'SnapRef Moss の重みファイルが見つかりません（models/snapref_moss/ に置いてください）', detail='no adapter')
+    clamp = lambda v, lo, hi, d: min(max(float(v if isinstance(v, (int, float)) else d), lo), hi)
+    images = images[:_CHARREF_MAX_IMAGES]
+    return {
+        'images': [{'data': i['data'], 'weight': clamp(i.get('weight'), 0.0, 2.0, 1.0)} for i in images],
+        'strength': clamp(cr.get('strength'), 0.0, 2.0, 1.0),
+        'fidelity': clamp(cr.get('fidelity'), 0.0, 1.0, 1.0),
+        'mono': bool(cr.get('mono')),
+        'black_point': clamp(cr.get('mono_black_point'), 0.0, 0.7, 0.2),
+        'adapter': caps['adapter'],
+        'mono_method': caps['mono'],
+    }
+
+async def _moss_charref_upload(sess, base, cr):
+    """参照画像を ComfyUI の temp へアップロードし、ワークフロー用の情報を返す"""
+    gray = cr['mono'] and cr['mono_method'] == 'gray'
+    refs = []
+    for i, im in enumerate(cr['images'], 1):
+        png, w, h = _moss_charref_prepare_image(im['data'], gray=gray)
+        name = await _native_nb_upload_ref(sess, base, base64.b64encode(png).decode('ascii'), 'image/png', i)
+        refs.append({'name': name, 'w': w, 'h': h, 'weight': im['weight']})
+    return {**cr, 'refs': refs, 'tone': cr['mono'] and cr['mono_method'] == 'tone'}
+
+def _moss_charref_tone_nodes(wf, src, w, h, black_point, nid):
+    """参照画像を線画＋トーンへ変換するノード群を wf に足し、出力（IMAGE）の参照を返す。
+    線画抽出は黒地に白線を出す。MangaFinish の pen_lines はその向きのまま受け取る（反転しない）"""
+    res = max(512, (max(w, h) * 2 + 63) // 64 * 64)    # 参照は小さいので 2 倍の解像度で抽出してから戻す
+    a, b, c = f'{nid}1', f'{nid}2', f'{nid}3'
+    wf[a] = {'class_type': 'Manga2Anime_LineArt_Preprocessor', 'inputs': {'image': src, 'resolution': res}}
+    wf[b] = {'class_type': 'ImageScale', 'inputs': {'image': [a, 0], 'upscale_method': 'lanczos',
+                                                   'width': w, 'height': h, 'crop': 'disabled'}}
+    wf[c] = {'class_type': 'MangaFinish', 'inputs': {
+        'image': src, 'pen_lines': [b, 0], 'screen_lines': 120, 'white_point': 0.8, 'black_point': black_point,
+        'light_tone': 0.18, 'dark_tone': 0.42, 'gradation': 1.0, 'pen_threshold': 0.3, 'white_lines': 0.4}}
+    return [c, 0]
+
+def _moss_charref_nodes(wf, model, vae, cr):
+    """SnapRefMossAdvanced（と参照画像の読み込み・白黒変換）を wf に足し、新しい MODEL の参照を返す"""
+    node = {'model': model, 'vae': vae, 'adapter': cr['adapter'], 'strength': cr['strength'],
+            'fidelity': cr['fidelity'], 'background': 'auto'}
+    for i, ref in enumerate(cr['refs'], 1):
+        load_id = f'4{i}'
+        wf[load_id] = {'class_type': 'LoadImage', 'inputs': {'image': f"{ref['name']} [temp]"}}
+        src = [load_id, 0]
+        if cr['tone']:
+            src = _moss_charref_tone_nodes(wf, src, ref['w'], ref['h'], cr['black_point'], f'5{i}')
+        node[f'image_{i}'] = src
+        node[f'weight_{i}'] = ref['weight']
+    wf['30'] = {'class_type': _CHARREF_NODE, 'inputs': node}
+    return ['30', 0]
+
+async def handle_moss_charref_status(request):
+    """キャラ参照（SnapRef Moss）が使えるか・白黒変換の方式・背景抜きの可否"""
+    try:
+        caps = _moss_charref_caps()
+        matting = None
+        if caps['available']:
+            try:
+                async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as sess:
+                    async with sess.get(f'{_comfy_local_base_url()}/snapref_moss/status') as r:
+                        if r.status == 200:
+                            matting = (await r.json(content_type=None)).get('matting')
+            except Exception:
+                matting = None
+        return web.json_response({'status': 'ok', **caps, 'matting': matting, 'max_images': _CHARREF_MAX_IMAGES})
+    except Exception as e:
+        return _error_response(e, status=500)
+
+async def handle_moss_charref_mono_preview(request):
+    """参照画像 1 枚を白黒用に変換した結果を返す（キャラ参照の管理画面のプレビュー用）。
+    入力: {image: base64, black_point}。出力: {image: base64(PNG), method: 'tone'|'gray'}"""
+    try:
+        data = await _read_json_limited(request, MAX_JSON_IMAGE_UPLOAD_BYTES)
+        b64 = data.get('image')
+        if not isinstance(b64, str) or not b64:
+            raise CCCError('moss_failed', '画像がありません', detail='no image')
+        bp = min(max(float(data.get('black_point') if isinstance(data.get('black_point'), (int, float)) else 0.2), 0.0), 0.7)
+        caps = _moss_charref_caps()
+        if caps['mono'] != 'tone':
+            png, _, _ = _moss_charref_prepare_image(b64, gray=True)
+            return web.json_response({'status': 'ok', 'image': base64.b64encode(png).decode('ascii'), 'method': 'gray'})
+        png, w, h = _moss_charref_prepare_image(b64)
+        base = _comfy_local_base_url()
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None, connect=10)) as sess:
+            name = await _native_nb_upload_ref(sess, base, base64.b64encode(png).decode('ascii'), 'image/png', 1)
+            wf = {'1': {'class_type': 'LoadImage', 'inputs': {'image': f'{name} [temp]'}}}
+            out = _moss_charref_tone_nodes(wf, ['1', 0], w, h, bp, '5')
+            wf['9'] = {'class_type': 'PreviewImage', 'inputs': {'images': out}}
+            _, imgs = await _native_nb_run(sess, base, '', wf, out_node='9', client_id='ccc-moss-charref', timeout_s=300)
+            if not imgs:
+                raise CCCError('moss_failed', '変換結果がありません', detail='no images')
+            img_b64 = await _native_nb_fetch_b64(sess, base, imgs[0])
+        return web.json_response({'status': 'ok', 'image': img_b64, 'method': 'tone'})
+    except CCCError as e:
+        return _error_response(e, status=400)
+    except (ValueError, TypeError, OSError) as e:
+        return _error_response(CCCError('moss_failed', f'画像を読み込めませんでした: {e}', detail=str(e)), status=400)
+    except Exception as e:
+        return _error_response(e, status=500)
+
 def _moss_workflow(p):
     """MOSS-Image T2Iの API形式ワークフロー。pは検証済みパラメータdict。出力ノードIDは _MOSS_OUT_NODE。"""
     wf = {
@@ -1109,6 +1277,9 @@ def _moss_workflow(p):
         wf['4'] = {'class_type': 'LoraLoaderModelOnly',
                    'inputs': {'model': model, 'lora_name': p['lora'], 'strength_model': p['lora_strength']}}
         model = ['4', 0]
+    if p.get('charref'):
+        # キャラ参照: LoRA の後・SLG の前（参照はサンプリングと同じモデルでエンコードされる）
+        model = _moss_charref_nodes(wf, model, ['3', 0], p['charref'])
     if p.get('slg'):
         # 公式既定: ネガ側ではなくモデル側のレイヤースキップ（single層22、前半50%）。CFG>1のときのみ意味を持つ
         wf['12'] = {'class_type': 'SkipLayerGuidanceDiTSimple',
@@ -1156,9 +1327,12 @@ async def handle_moss_generate(request):
             # レイアウトJSONは構造を壊すので拡張しない（通常のテキストプロンプトのときだけ有効）
             'enhance': bool(data.get('enhance_prompt')) and not has_layout,
         }
+        charref = _moss_charref_parse(data, _moss_charref_caps())
         base = _comfy_local_base_url()
         results, prompt_ids = [], []
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None, connect=10)) as sess:
+            if charref:
+                params['charref'] = await _moss_charref_upload(sess, base, charref)
             for i in range(num_images):
                 wf = _moss_workflow({**params, 'seed': base_seed + i})
                 pid, imgs = await _native_nb_run(sess, base, '', wf, out_node=_MOSS_OUT_NODE,
@@ -1171,7 +1345,11 @@ async def handle_moss_generate(request):
         if not results:
             raise CCCError('moss_failed', '画像が生成されませんでした', detail='no images')
         return web.json_response({'status': 'ok', 'images': results, 'prompt_ids': prompt_ids, 'seed': base_seed,
-                                  'width': width, 'height': height, 'prompt': prompt, 'enhanced': params['enhance']})
+                                  'width': width, 'height': height, 'prompt': prompt, 'enhanced': params['enhance'],
+                                  # キャラ参照を使ったとき: 参照枚数と白黒変換の方式（'tone' / 'gray' / null）
+                                  'char_ref': ({'images': len(charref['images']),
+                                                'mono': charref['mono_method'] if charref['mono'] else None}
+                                               if charref else None)})
     except CCCError as e:
         return _error_response(e, status=400)
     except (ValueError, TypeError) as e:
@@ -1959,6 +2137,8 @@ class ComicCreator:
         app.router.add_post("/api/ccc/nanobanana/native/generate", handle_nanobanana_native_generate)
         app.router.add_post("/api/ccc/moss/generate",            handle_moss_generate)
         app.router.add_post("/api/ccc/moss/layout-prompt",       handle_moss_layout_prompt)
+        app.router.add_get("/api/ccc/moss/char-ref/status",      handle_moss_charref_status)
+        app.router.add_post("/api/ccc/moss/char-ref/mono-preview", handle_moss_charref_mono_preview)
         app.router.add_post("/api/ccc/nanobanana/history/append", handle_nanobanana_history_append)
         app.router.add_post("/api/ccc/eagle/add",                handle_eagle_add)
         app.router.add_post("/api/ccc/vram/prepare",             handle_vram_prepare)
