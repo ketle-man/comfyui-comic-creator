@@ -117,12 +117,15 @@ function splitGroup(group, quad, opts, depth, seedPrefix) {
     const ratio = group.slice(0, k).reduce((s, p) => s + weightOf(p), 0) / totalWeight;
     const skew = style === 'diagonal' ? seededSignedRandom(`${seedPrefix}:${depth}:skew`) * 0.1 : 0;
 
-    const [quadA, quadB] = splitQuad(quad, axis, ratio, skew);
     // 読み順: 横方向の分割（axis='vertical'=左右に分かれる）のときだけ影響する。
     // rtl（右から左、既定）では読み順が先のグループ（group[0..k)）を右側のquadに割り当てる。
+    // splitQuad の ratio は左側の幅の割合なので、rtl では 1 - ratio で分割して、
+    // 先のグループの重みに見合う幅を右側に持たせる（ratio のままだと左右の広さが入れ替わる）。
     // 縦方向の分割（axis='horizontal'=上下）は常に上から下（読み順は常に上→下）。
-    const firstQuad = (axis === 'vertical' && readingOrder === 'rtl') ? quadB : quadA;
-    const secondQuad = (axis === 'vertical' && readingOrder === 'rtl') ? quadA : quadB;
+    const rtlH = axis === 'vertical' && readingOrder === 'rtl';
+    const [quadA, quadB] = splitQuad(quad, axis, rtlH ? 1 - ratio : ratio, skew);
+    const firstQuad = rtlH ? quadB : quadA;
+    const secondQuad = rtlH ? quadA : quadB;
 
     return [
         ...splitGroup(group.slice(0, k), firstQuad, opts, depth + 1, seedPrefix),

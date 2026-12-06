@@ -37,6 +37,9 @@
 | VRAM | GPU memory | Chapter 13 |
 | Prompt translation | Translating prompts in your own language into English (for MOSS-Image, Chinese is also possible) before sending, with the Workflow Studio translation model (such as PLaMo 3 Translate) | Chapters 10 and 13 |
 | WeVisOne-VL | An AI that finds things in an image and makes boxes or cut-outs. Usable for OCR layout detection and Image tab cut-outs (trial) | Chapters 9 and 10 |
+| MCP | Model Context Protocol, a standard way of connecting AI agents to outside tools. Comic Creator has a built-in MCP server | Chapter 13 |
+| Token | The password for connecting to the MCP server. Treat it like a password | Chapter 13 |
+| Kinsoku | Japanese line-breaking rules: adjusting line breaks so that marks such as 、 and 。 do not start a line and opening brackets do not end one | Chapter 7 |
 | dpi | Dots per inch. How fine a print is | Chapter 5 |
 
 ## B Keyboard and Mouse Operations

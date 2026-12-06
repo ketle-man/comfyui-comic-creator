@@ -90,6 +90,9 @@ When something does not work, try these three things first. They solve most prob
 | "Create layout with AI" shows "The AI response could not be read as a layout" | The model could not answer in the required form (JSON) | Press it again. If that does not help, choose another model (such as gemini-3.5-flash) |
 | "Create layout with AI" does not follow the request | The model is not capable enough (such as a small local model) | Use Gemini. For a local model, use 9B or larger with "Thinking mode". Write a more specific request |
 | "Gemini did not respond within 600 seconds" appears | The Gemini 4 thinking level is high and the answer took too long | Lower the "Thinking level" or choose another model (Chapter 11, 11-4) |
+| An AI agent (such as Claude Code) cannot connect to Comic Creator | The MCP server is off, ComfyUI is not running, or the port number in the URL is wrong | Turn on "Enable the MCP server" in the Settings tab and register the address shown in "Endpoint URL" (Chapter 13) |
+| The AI agent gets a connection error (401, authentication required, etc.) | The token is wrong (it was regenerated, or the copy was incomplete) | Register again with "Copy with token" (Chapter 13) |
+| The AI agent cannot save or delete assets | "Allow write tools" is off | Turn it on (Chapter 13) |
 | G'MIC does not open | The executable path is wrong | Check for a red warning in "Settings" > "G'MIC Settings" |
 
 > **Chapter summary**

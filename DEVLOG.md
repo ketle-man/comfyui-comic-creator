@@ -2,6 +2,73 @@
 
 ---
 
+## 2026-12-06（マニュアル v1.74.0 対応（日英中・同梱版）: MCP サーバー、フキダシの禁則処理、脚本の行形式）
+
+原稿（`eagle_comic_creator_spa/manual/{ja,en,zh}`、git 管理外。改訂前を `manual_backup_20261206_before_v1_74.zip` に保存）を改訂し、`cc_bundle_manual.py` で `docs/manual/{ja,en,zh}` を作り直した（改訂前に `--check` で mismatch 0）。対象バージョンの表記は v1.74.0（はじめに・目次・第3章）。
+- 第7章: フキダシのセリフの折り返しに禁則処理の説明（行頭・行末に置かない文字、2文字の組、追い出しとぶら下げ）。
+- 第11章: ポイントに、JSON でない行形式（「コマ1: …」「コマ2（重要度: 高）」、`名前「セリフ」(叫び)`）も読めること。英語版・中国語版の例は `Panel 1: …`・`(importance: High)`・`(shout)`（パーサーが受け付ける英語の書き方）にした。セリフは「」が要るので「」のまま。
+- 第13章: 設定タブの表に「MCP サーバー（AI エージェント連携）」。新しい小見出し（画面の項目・Claude Code への登録手順・AI ができることの表・注意（トークン、`--listen`）・ポイント（`mcp_token.txt`・`mcp_config.json` はバックアップに入らない））。まとめに1項目。
+- 第14章: AI エージェントがつながらない・401・アセットを保存できないの3行。付録の用語集に MCP・トークン・禁則処理。
+- オートレイアウトの右から左のコマ幅の修正は、本文の記述が変わらないので触れていない。画像枠は増やしていない（設定タブの既存の画面は MCP の欄が出る前のもの）。
+- 英語の画面名に合わせて、ヘルプと README_en の見出しを "MCP Server (AI agent integration)" に直した。
+- 検証: `check_translation.py`（zh／en）で problems 0。
+- EPUB: 表紙（`make_cover.py`）と metadata の版を v1.74.0 にし、`sync_images.py` → `build.sh` で日英中をビルドした（各 55/55 枚、画像の追加なし）。`compress_epub.py` で `kindle/release/ComicCreator_manual_v1.74.0_{ja,en,zh}.epub`（4.7〜5.0MB）を作り、Google ドライブの共有フォルダに上げた（リンクを知っている全員が閲覧可、v1.73.0 版はそのまま残している）。
+
+---
+
+## 2026-12-06（v1.74.0: フキダシの文字の折り返しに禁則処理）
+
+**動機**: フキダシに内包した文字の折り返しは1文字ずつ詰めるだけだったので、「、」「！」が行頭に来ていた（例: 「こんにちは / 、今日はい / い天気だね」）。
+
+**内容**
+- `static/js/kinsoku.js` を新設（DOM 非依存）。`wrapTextKinsoku(text, extentOf, maxExtent)` を、エディタの折り返し（`09f-bubble-text.js` の `_bubbleTextWrapLines`）とフキダシの大きさの見積もり（`balloon-fit-core.js` の `wrapLines`）の両方が使う。これまで両者は同じ規則を手でそろえていたが、関数を共有したのでずれない。
+- 行頭禁則: 「、。，．」・閉じ括弧・「ゝゞヽヾー々〻」・小さい仮名・「？！‼⁇⁈⁉・：；」など。「…」「‥」は行頭に置いてよい（「……そうか」はふつうの書き方）。行末禁則: 開き括弧。分離禁止: 「……」「‥‥」「——」「――」と「！？」「！！」「？？」などの2文字組（`kinsokuUnits()` で1単位にする）。
+- 直し方: 追い出し（前の行の末尾の単位を、次の行に収まる範囲で送る）を基本にする。追い出すと前の行が上限の半分以下になるときは、ぶら下げ（禁則の単位を前の行の末尾に付ける）にする（「チャチャ！！」を「チャ / チャ！！」にしない。ユーザーの選択）。ぶら下げは1行に1回まで（すでに上限を超えている行には付けない）。どちらもできないときは禁則を諦めてふつうに改行する（開き括弧が4つ続くなど、どう組んでも守れない場合）。
+- MCP サーバーの Python 版（`comic_logic.wrap_text_kinsoku`）も同じ規則にした。
+- ヘルプ（レイアウトの「フキダシ」節、日英中）、README 3言語。
+
+**検証**: JS と Python の比較（23種類の文 × 行の長さ1〜7文字の6通り）で差分0。1行4文字の例: 「そうだ / ね！」「チャチャ！！」「…………」「……そう / か」「待って / ——そん / な」「わたし / （本当 / は）知っ / てた」。ブラウザ（8189）で `_bubbleTextWrapLines` を直接呼んで同じ結果になること、コンソールエラーがないことを確認。エディタでフキダシに文字を入れた見た目は目視していない。
+
+**注意**: 既存のフキダシも、文字を編集し直すなどして再描画すると、折り返し位置が変わることがある。
+
+---
+
+## 2026-12-06（v1.74.0: Auto タブのオートレイアウト: 右から左の読み順でコマの広さが入れ替わる不具合を修正）
+
+**原因**: `auto-layout-core.js` の `splitGroup()` は、左右に分けるとき、比率を「先に読むグループ」の重みから計算して `splitQuad()` に渡す。`splitQuad()` の ratio は左側の幅の割合だが、右から左（rtl）では先に読むグループを右側の領域に入れるため、重要度と広さが入れ替わっていた（例: 中・高・低・中の4コマで、1段目は「中」が幅9860・「高」が幅6540、2段目は「低」が「中」より広い）。MCP サーバーの検証で見つかった。
+
+**修正**: rtl の左右分割では `1 - ratio` で分割する（MCP 用の Python 版 `comic_logic._split_group` も同じ）。修正後は「中」7180・「高」10820、「低」5967・「中」12033 で、左から右の結果と左右対称になる。
+
+**注意**: 右から左のページは、同じ脚本・同じ設定でも、これまでとコマの広さが変わる（正しくなる）。
+
+---
+
+## 2026-12-06（v1.74.0: MCP サーバーを組み込み: Claude Code などの AI エージェントから Comic Creator を使う）
+
+**動機**: Workflow Studio と同じように、AI エージェント（MCP クライアント）から Comic Creator の機能を使えるようにしたい。外部で作られた TypeScript 版（comfyui-comic-creator-mcp.zip。別プロセスで動き、CC の API を呼ぶ）を元にしたが、ComfyUI に組み込んで追加のインストールを不要にした。WFS の実装（`py/mcp_server/`・`py/routes/mcp_routes.py`・`mcp-settings.js`・stdio ブリッジ）を手本にした。
+
+**内容**
+- `py/mcp_routes.py`: `POST /ccc/mcp`（Streamable HTTP、JSON 応答のみ、セッションなし。GET/DELETE は 405、通知は 202）と、設定タブ用の `/api/ccc/mcp/status`・`config`・`token`。`ccc.py` の `add_routes` から登録し、`/api/ccc/{tail}` の振り分け表にも加えた。CC 自身の API は、受けたソケットのアドレス（Host ヘッダーではない）へループバックで呼ぶ。
+- `py/mcp_server/security.py`: 既定はオフ。トークン（`ccc_` + 32 バイト）は常に必須で、hmac で比べる。Origin が localhost 以外なら拒否。設定 API は Origin と Host も検査する（DNS リバインディング対策。`CCC_MCP_ALLOWED_HOSTS` で追加可）。JSON の Content-Type だけ受け付ける。トークンと設定は `mcp_token.txt`・`mcp_config.json`（`.gitignore` 済み。settings.json とは別）。
+- `py/mcp_server/protocol.py`: プロトコル版 2025-11-25 / 2025-06-18 / 2025-03-26。tools・resources（`ccc://schema/script` など4つ）・prompts（3つ）。引数はスキーマで検査する（入れ子・enum・範囲）。
+- `py/mcp_server/tools.py`: 22ツール。読み取り（状態・アセット・MOSS モデル・Gemini モデル・Nanobanana 履歴・キュー・生成画像の取得・脚本の読み取り・コマ割り・フキダシ配置・OCR の変換・MOSS レイアウトのプロンプト）、実行（MOSS-Image・Nanobanana・Nanobanana ネイティブの生成、テキスト生成、ストーリー・脚本の作成、VRAM 調整）、書き込み（アセットの保存・削除、Eagle 送信。「書き込み系のツールを許可する」がオンのときだけ一覧に出る）。生成結果には縮小した画像を付け、AI が見て確認できるようにした。
+- `py/mcp_server/comic_logic.py`: zip のオフライン処理4つ（脚本の読み取り・フキダシ配置・OCR の変換・SVG のコマ割り）を、CC の JS（`auto-story-core.js`・`balloon-fit-core.js`・`ocr-core.js`・`auto-layout-core.js`）からそのまま Python に移した。JS の丸め（Math.round・toFixed）・UTF-16 の文字数・シード付き乱数も合わせ、JS との比較で差分0。
+- zip が呼んでいた API は CC の実際の API とずれていた（`vram/prepare` の引数、`auto/gemini-text` の messages、`eagle/add`、SVG 合成の存在しないプロパティと PT_TO_SVG=1.0 など）。実際の API に合わせて作り直した。
+- Gemini の既定モデル: モデル未指定のとき、一覧の先頭にある `gemini-omni-flash-preview`（Interactions API 専用）を選んで失敗していた。omni・nano-banana・preview・lite などを候補から外し、`gemini-flash-latest`・`gemini-3.5-flash` を優先。それでも「Interactions API 専用」などで失敗したら次の候補で試し直す（最大4つ）。
+- 脚本の行形式の読み取り（`auto-story-core.js` と Python 版）: 「コマ1: 描写」「コマ2（重要度: 高）」「第3コマ目」、セリフの `名前「セリフ」`・`名前：『セリフ』(叫び)`・名前のない `「セリフ」` を読めるようにした。「描写: 看板に「閉店」」は描写のまま。
+- フキダシ配置・コマ割りの結果に、エディタが実際に折り返す行（`lines`。`_bubbleTextAreaFor`・`_bubbleTextRenderText` と同じ計算）を付けた。コマ割りのプレビュー SVG もこの行で描く。
+- `tools/ccc_mcp_stdio.py`: URL を登録できないアプリ（Claude Desktop など）用の stdio ↔ HTTP ブリッジ（標準ライブラリのみ）。ログは fd 2 へ直接書く（StabilityMatrix の Python は sys.stderr が stdout を向いていることがあるため）。
+- 設定タブ「MCP サーバー（AI エージェント連携）」（`templates/index.html`・`static/js/mcp-settings.js`、i18n `mcp.*` 日英中）: 有効化・書き込み系の許可・接続先 URL・トークンの表示/コピー/再発行・Claude Code の登録コマンドと stdio の設定例（「トークン入りでコピー」）。
+- ヘルプ（設定に「MCP サーバー（AI エージェント連携）」、日英中）、README 3言語（外部連携・任意設定・構成・API）。
+
+**検証**（ComfyUI_5、8189）: 無効時 404、トークンなし 401、外部の Origin 403、text/plain 415、GET 405、設定 API への外部 Origin・Host 403。tools/list は 19（書き込み系を許可すると 22）。読み取り系・コマ割り・stdio ブリッジ・設定画面を確認。Claude Code に登録して接続を確認し、moss_generate はプロンプトのみ（39 秒）とレイアウト付き（2コマ・縦書きセリフ、29 秒）の両方で指定どおりの画像になった。モデル未指定の generate_text・write_manga_story は `gemini-flash-latest` で成功。ユーザーが Claude Code で全ツールを試し、見つかった不具合（Gemini の既定モデル、rtl のコマの広さ）を直したあと、再テストで問題なし。
+
+**注意**
+- MOSS-Image のキャラ参照（feature/moss-char-ref、未マージ）は moss_generate に入っていない。マージ後に対応する。
+- cairosvg は `writing-mode` に対応しないので、プレビュー SVG を PNG にすると縦書きが崩れて見える。確認はブラウザで行う。
+
+---
+
 ## 2026-12-04（未リリース: MOSS-Image のキャラ参照（SnapRef Moss）・白黒で描く・外見の説明）
 
 **動機**: MOSS-Image で同じキャラを何コマ・何ページでも描きたい。LoRA を学習せずに、参照画像で外見を固定できる第三者アダプタ SnapRef Moss PRE1（Apache-2.0、`0ppxnhximxr/SnapRef-Moss-PRE1`）を CC から使えるようにする。

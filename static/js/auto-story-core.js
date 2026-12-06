@@ -155,7 +155,17 @@ function repairTruncatedJson(text) {
     return repaired;
 }
 
-// JSONが崩れているときの緩い復元。「コマ」「action」「セリフ」等の行から組み立てる。
+// 行形式の台本で使うパターン
+const PANEL_LINE_RE = /^(第?\s*\d+\s*コマ目?|コマ\s*\d+|scene\s*\d+|panel\s*\d+)/i;
+// 「コマ1（重要度: 高）」の重要度の部分
+const PANEL_IMPORTANCE_RE = /[（(]\s*(?:重要度|importance)\s*[:：]\s*([^)）]+)[)）]/i;
+// 「名前「セリフ」(shout)」「名前: 『セリフ』」「「セリフ」」の形（名前・種別は省略可）
+const QUOTED_LINE_RE = /^(?:([^「『:：]{1,20}?)\s*[:：]?\s*)?[「『](.+)[」』]\s*(?:[（(]\s*([A-Za-z_぀-ヿ一-鿿]+)\s*[)）])?$/;
+const DIALOGUE_KEY_RE = /^(dialogue|セリフ|台詞)/i;
+const NON_DIALOGUE_KEY_RE = /^(action|描写|演技|アクション|importance|重要度|bubbletype|タイプ|種別)/i;
+
+// JSONが崩れているときや、人が書いた行形式の台本の緩い復元。
+// 「コマ1: 描写」「描写: …」「セリフ: …」「名前「セリフ」」等の行から組み立てる。
 function parseScriptLines(raw) {
     const pages = [];
     let page = null;
@@ -167,7 +177,28 @@ function parseScriptLines(raw) {
         const s = line.replace(/^[\s\-*#>"',{[]+|[\s",}\]]+$/g, '').trim();
         if (!s) return;
         if (/^(第?\s*\d+\s*ページ|page\s*\d+)/i.test(s)) { startPage(); return; }
-        if (/^(第?\s*\d+\s*コマ|コマ\s*\d+|scene\s*\d+|panel\s*\d+)/i.test(s)) { startPanel(); return; }
+        const pm = s.match(PANEL_LINE_RE);
+        if (pm) {
+            startPanel();
+            // 見出しと同じ行に書いた重要度・描写（「コマ1（重要度: 高）: 少女が振り向く」）
+            let rest = s.slice(pm[0].length);
+            const im = rest.match(PANEL_IMPORTANCE_RE);
+            if (im) { panel.importance = normalizeImportance(im[1]); rest = rest.replace(im[0], ''); }
+            rest = rest.replace(/^[\s:：、。.．\-–—)）]+/, '').trim();
+            if (rest) panel.action = rest;
+            return;
+        }
+        const qm = s.match(QUOTED_LINE_RE);
+        if (qm && !(qm[1] && NON_DIALOGUE_KEY_RE.test(qm[1].trim()))) {
+            if (!panel) startPanel();
+            const name = (qm[1] || '').trim();
+            panel.dialogues.push({
+                character: DIALOGUE_KEY_RE.test(name) ? '' : name,
+                text: qm[2].trim(),
+                bubbleType: qm[3] ? normalizeBubbleType(qm[3]) : 'speech',
+            });
+            return;
+        }
         const kv = s.match(/^["']?([A-Za-z_぀-ヿ一-鿿]+)["']?\s*[:：]\s*(.*)$/);
         if (!kv) return;
         const key = kv[1].toLowerCase();

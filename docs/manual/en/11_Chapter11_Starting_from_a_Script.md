@@ -172,6 +172,7 @@ Pages, panels, and dialogue can also be added or deleted.
 
 > **Tip**
 > Even if the AI output is broken, the script is recovered as far as it can be read. If it does not work, open "Raw LLM output" to check the content and create it again.
+> Lines that are not JSON can be read too: panel headings such as "Panel 1: The girl turns around" or "Panel 2 (importance: High)", and dialogue lines with the line in 「」 brackets, such as Girl「Huh?」 or Boy: 「Morning!」(shout). The same applies to "Apply to script" in the Chat.
 
 ### Consulting the Chat
 
