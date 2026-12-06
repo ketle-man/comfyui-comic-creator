@@ -551,6 +551,8 @@ async def t_moss_generate(api, a):
     cr = a.get("character_reference")
     if cr:
         imgs = cr.get("images") or []
+        if not 1 <= len(imgs) <= 4:
+            raise ToolError("character_reference.images needs 1-4 pictures of one character.")
         inline = await _refs_to_inline(api, imgs)
         body["char_ref"] = {
             "images": [{**im, "weight": ref.get("weight", 1.0)} for im, ref in zip(inline, imgs)],
