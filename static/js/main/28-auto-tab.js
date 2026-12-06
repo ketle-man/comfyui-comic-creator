@@ -580,6 +580,8 @@ function renderSettings() {
     $('auto-img-gemini-model').value = s.imgGeminiModel;
     $('auto-img-gemini-res').value = s.imgGeminiResolution;
     $('auto-img-gemini-image-size').value = s.imgGeminiImageSize || '';
+    $('auto-img-moss-width').value = s.imgMossWidth;
+    $('auto-img-moss-height').value = s.imgMossHeight;
     // フキダシ・意思決定モデル
     $('auto-balloon-autofit').checked = !!s.balloonAutoFit;
     $('auto-decision-bubble').checked = !!s.decisionBubbleType;
@@ -693,6 +695,8 @@ function onSaveSettings() {
         imgGeminiModel: $('auto-img-gemini-model').value,
         imgGeminiResolution: $('auto-img-gemini-res').value,
         imgGeminiImageSize: $('auto-img-gemini-image-size').value,
+        imgMossWidth: Math.min(4096, Math.max(256, parseInt($('auto-img-moss-width').value, 10) || 1024)),
+        imgMossHeight: Math.min(4096, Math.max(256, parseInt($('auto-img-moss-height').value, 10) || 1024)),
         balloonAutoFit: $('auto-balloon-autofit').checked,
         decisionBubbleType: $('auto-decision-bubble').checked,
         decisionImportance: $('auto-decision-importance').checked,

@@ -1700,6 +1700,7 @@
                       <div class="auto-radio-row auto-radio-wrap">
                         <label><input type="radio" name="auto-imggen-engine" value="local" /> <span data-i18n="auto.imgEngineLocal">ローカル（Workflow Studio）</span></label>
                         <label><input type="radio" name="auto-imggen-engine" value="gemini" /> <span data-i18n="auto.imgEngineGemini">Gemini（Nanobanana）</span></label>
+                        <label><input type="radio" name="auto-imggen-engine" value="moss" /> <span data-i18n="auto.imgEngineMoss">MOSS-Image</span></label>
                       </div>
                       <textarea id="auto-img-prompt" class="comfyui-textarea auto-chat-input" rows="3" data-i18n-placeholder="auto.imgPromptPlaceholder"></textarea>
                       <div class="auto-row auto-row-buttons">
@@ -1820,6 +1821,14 @@
                             <option value="4K">4K</option>
                           </select>
                         </div>
+                        <div class="auto-set-sub" data-i18n="auto.setImgMoss">MOSS-Image</div>
+                        <div class="auto-row">
+                          <label class="auto-label auto-label-fixed" data-i18n="auto.setImgSize">サイズ（幅×高さ）</label>
+                          <input id="auto-img-moss-width" type="number" min="256" max="4096" step="16" class="comfyui-input" />
+                          <span>×</span>
+                          <input id="auto-img-moss-height" type="number" min="256" max="4096" step="16" class="comfyui-input" />
+                        </div>
+                        <p class="auto-hint" data-i18n="auto.setImgMossHint">モデル・LoRA・ステップ数・CFG・シードは MOSS-Image タブの設定を使います。キャラ参照（SnapRef Moss）は、コマのセリフの話者名とキャラ参照の名前が一致したキャラを使います（オートレイアウトのコマのプロパティで変更できます）。白黒・外見の説明の扱いは MOSS-Image タブのキャラ参照欄の設定に従います。</p>
                       </div>
 
                       <div class="auto-set-section">
@@ -1977,6 +1986,13 @@
                       </div>
 
                       <div class="auto-set-title" data-i18n="alo.propImage">画像</div>
+                      <div id="alo-prop-charref-box" style="display:none">
+                        <div class="auto-row">
+                          <label class="auto-label" for="alo-prop-charref" data-i18n="alo.propCharRef">キャラ参照</label>
+                          <select id="alo-prop-charref" class="comfyui-select auto-grow"></select>
+                        </div>
+                        <div id="alo-prop-charref-info" class="auto-hint"></div>
+                      </div>
                       <img id="alo-prop-image-preview" class="alo-prop-image-preview" style="display:none" />
                       <textarea id="alo-prop-image-prompt" class="comfyui-input auto-full" rows="7" style="resize:vertical;" data-i18n-placeholder="alo.propImagePromptPlaceholder"></textarea>
                       <div class="auto-row">

@@ -16,6 +16,7 @@ import { getAutoWork, saveAutoWork } from './28-auto-tab.js';
 import { LAYOUT_STYLES, READING_ORDERS, bubbleTypeToBalloonShape, quadsToPageLayout, contentAreaFromMargins, layoutPanels, splitQuadManual, quadToPagePoints } from '../auto-layout-core.js';
 import { blankDialogue, BUBBLE_TYPES } from '../auto-story-core.js';
 import { generateAutoImage } from './28a-auto-image.js';
+import { getCharChoices, describeAutoPanelChars } from '../moss-char-ref.js';
 import { loadAiSettings, validateAiSettings } from '../auto-ai-client.js';
 import { attachTranslateButton, refreshTranslateButtons } from '../prompt-translate.js';
 import { state, switchTab } from './01-state.js';
@@ -501,6 +502,7 @@ function renderProperties() {
     refreshTranslateButtons();   // 別のコマの文に替わったら「原文」ボタンを隠す
     const preview = $('alo-prop-image-preview');
     if (panel.imageUrl) { preview.src = panel.imageUrl; preview.style.display = ''; } else { preview.style.display = 'none'; }
+    renderCharRefProp(panel);
     renderImageGallery();
 }
 
@@ -581,6 +583,45 @@ function onImageClear() {
     renderProperties();
 }
 
+// ─── キャラ参照（画像エンジンが MOSS-Image のときだけ。moss-char-ref.js） ───
+const panelSpeakers = (panel) => (panel?.dialogues || []).map((d) => d.character).filter(Boolean);
+
+function selectedScriptPanel() {
+    const scriptPage = currentScriptPage();
+    return scriptPage && alo.selectedPanel !== null ? scriptPage.panels[alo.selectedPanel] : null;
+}
+
+function renderCharRefProp(panel = selectedScriptPanel()) {
+    const box = $('alo-prop-charref-box');
+    if (!box) return;
+    const { available, chars } = getCharChoices();
+    const show = !!panel && loadAiSettings().imageEngine === 'moss' && (available || chars.length > 0);
+    box.style.display = show ? '' : 'none';
+    if (!show) return;
+    let charId = panel.charRefId || '';
+    if (charId && charId !== 'none' && !chars.some((c) => c.id === charId)) charId = '';   // 削除されたキャラ
+    const auto = describeAutoPanelChars(panelSpeakers(panel), '');
+    const sel = $('alo-prop-charref');
+    const opts = [['', t('alo.charRefAuto', auto.refName || t('alo.charRefAutoNone'))], ['none', t('charRef.none')], ...chars.map((c) => [c.id, c.name])];
+    sel.innerHTML = opts.map(([v, label]) => `<option value="${esc(v)}">${esc(label)}</option>`).join('');
+    sel.value = charId;
+    sel.disabled = !available;
+    const cur = describeAutoPanelChars(panelSpeakers(panel), charId);
+    const parts = [];
+    if (!available) parts.push(t('alo.charRefUnavailable'));
+    else parts.push(t('alo.charRefRef', cur.refName || t('alo.charRefAutoNone')));
+    if (cur.describedNames.length) parts.push(t('alo.charRefDescribed', cur.describedNames.join(', ')));
+    $('alo-prop-charref-info').textContent = parts.join(' / ');
+}
+
+function onCharRefChange() {
+    const panel = selectedScriptPanel();
+    if (!panel) return;
+    panel.charRefId = $('alo-prop-charref').value;
+    saveAutoWork();
+    renderCharRefProp(panel);
+}
+
 async function onImageGenerate() {
     const scriptPage = currentScriptPage();
     const panel = scriptPage?.panels[alo.selectedPanel];
@@ -594,7 +635,8 @@ async function onImageGenerate() {
     alo.busy = true;
     setStatus('alo-prop-image-status', 'busy', t('auto.imgGenerating'));
     try {
-        const image = await generateAutoImage(settings, prompt);
+        // MOSS-Image のときは、このコマのセリフの話者名と選択からキャラ参照を決める
+        const image = await generateAutoImage(settings, prompt, { names: panelSpeakers(panel), charId: panel.charRefId || '' });
         panel.imageUrl = image.url;
         saveAutoWork();
         renderProperties();
@@ -821,6 +863,10 @@ function bindEvents() {
     $('alo-prop-dialogue-cancel-btn').addEventListener('click', () => { editingDialogueIdx = null; $('alo-prop-dialogue-edit').style.display = 'none'; });
 
     $('alo-prop-image-generate-btn').addEventListener('click', onImageGenerate);
+    $('alo-prop-charref').addEventListener('change', onCharRefChange);
+    // キャラ参照の登録・導入状況、または画像エンジンが変わったら、キャラ参照の欄を作り直す
+    document.addEventListener('ccc:moss-chars-changed', () => renderCharRefProp());
+    document.addEventListener('change', (e) => { if (e.target?.name === 'auto-imggen-engine') renderCharRefProp(); });
     // 送り先のエンジン（Autoタブの画像生成エンジン）がローカルのときだけ🌐を出す
     attachTranslateButton($('alo-prop-image-prompt'), { visible: () => loadAiSettings().imageEngine !== 'gemini' });
     $('alo-prop-image-clear-btn').addEventListener('click', onImageClear);

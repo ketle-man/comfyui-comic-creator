@@ -2,6 +2,51 @@
 
 ---
 
+## 2026-12-06（v1.76.0: マニュアル・EPUB を v1.76.0 に改訂）
+
+**内容**（原稿はリポジトリ外の `manual/{ja,en,zh}`、同梱版は `docs/manual/{ja,en,zh}`）
+- 第10章 10-6 に「キャラ参照（SnapRef Moss）で同じキャラを描く」を追加した（導入・キャラの登録・強さ／Fidelity／白黒変換の黒の境目・生成・白黒で描く・コマごとにキャラを選ぶ）。
+- 第11章 11-6 に、Auto の画像生成エンジン MOSS-Image（MOSS-Image タブの設定を使う、話者名とキャラ参照の名前の照合、コマのプロパティの「キャラ参照」）を追記した。
+- 第13章: MCP の「画像を作る」にキャラ参照、トークン・設定ファイルの権限（Linux・macOS、v1.75.0）を追記。バックアップに含まれるものにキャラ参照のキャラ・参照画像を追記。
+- 第14章にキャラ参照（未導入・白黒なのに色が付く・小物が落ちる）と Auto の MOSS-Image（モデル未選択）の症状を4行追加。付録の用語集に「キャラ参照」。
+- 対象バージョンの表記（はじめに・目次・第3章）を v1.76.0 に。画像枠は増やしていない（撮影番号・`sync_images.py` の `ORDER` は変更なし）。
+- `check_translation.py`（en・zh）problems 0、`cc_bundle_manual.py --check` mismatch 0。EPUB は表紙を v1.76.0 で作り直し、`kindle/release/ComicCreator_manual_v1.76.0_{ja,en,zh}.epub`（圧縮後 5.0／5.0／4.7 MB）。Google ドライブにアップロード済み。
+
+---
+
+## 2026-12-06（v1.76.0: MCP の moss_generate でキャラ参照（SnapRef Moss）を使えるように）
+
+**動機**: v1.74.0 の MCP サーバーの `moss_generate` は、キャラ参照（v1.75.0）に対応していなかった（v1.74.0 の DEVLOG の注意）。
+
+**内容**（`py/mcp_server/tools.py`）
+- `moss_generate` に `character_reference`（`images`: 1〜4枚の `{filename, subfolder, type, weight}`、`strength`、`fidelity`、`mono`、`mono_black_point`）を追加した。画像は Nanobanana の参照画像と同じ `_refs_to_inline` で base64 にして `/api/ccc/moss/generate` の `char_ref` に渡す。キャラは IndexedDB（ブラウザ側）にあってサーバーから読めないので、キャラ名ではなく画像（ComfyUI の input・output の画像）を指定する方式にした。枚数が 1〜4 でなければ ToolError。結果に `character_reference: {images, mono}` を返す。
+- `list_moss_models` に `character_reference`（`available`・`adapter`・`mono_conversion`・`max_images`、使えないときは `reason`）を追加した（`/api/ccc/moss/char-ref/status` を読む）。
+- ヘルプ（設定タブの MCP の節）・README 3言語の「できること」に追記。
+
+**検証**（8189、`C:/tmp/mcp_cr_test.py`（git 管理外）で JSON-RPC を直接呼んだ。DMD 8step）: `tools/list` のスキーマに `character_reference` が出る。`list_moss_models` は `available: true`・`mono_conversion: tone`。参照あり（18 秒）と参照＋白黒（14 秒、`mono: tone`）が成功し、どちらもキャラが保たれた（白黒では胸のリボンが消えた。既知の傾向）。存在しない画像は `isError: true`（Image not found）。画像0枚は最初、参照なしで生成されてしまったので、ToolError にした（この修正は再起動後に未確認）。
+
+---
+
+## 2026-12-06（v1.76.0: Auto タブの画像エンジンに MOSS-Image を追加し、キャラ参照をコマの話者名から選ぶ（キャラ参照 P4））
+
+**動機**: Auto タブで作った脚本のコマを、同じキャラのまま MOSS-Image で描きたい。ユーザーの決定（2026-12-06）: キャラは「話者名から自動＋コマのプロパティで手動変更」、生成設定は「MOSS-Image タブの設定を使う」。
+
+**内容**
+- `28a-auto-image.js`: エンジン `moss` を追加。モデル・LoRA・ステップ・CFG・シード・ネガティブは MOSS-Image タブの値（`moss.js` の `getMossParams()`。MOSS-Image タブは開いたときに初期化されるので、`initMossTab()` の完了を待ってから読む）。サイズは設定タブの `imgMossWidth/Height`（既定 1024）。自動翻訳がオンなら、プロンプト・外見の説明・ネガティブを訳す。白黒の指定・ネガティブの色の語も MOSS タブと同じ。VRAM 調整のあと `/api/ccc/moss/generate` を呼び、結果を `output/cc_auto` に保存する。`generateAutoImage(settings, prompt, panel)` の `panel` は `{ names, charId }`。
+- `moss-char-ref.js`: `getCharRefRequestForAutoPanel({ names, charId })` と `describeAutoPanelChars()` を追加。話者名とキャラ参照の名前を照合し（NFKC・前後の空白・大文字小文字を無視）、`charId` が ''（自動）なら一致したキャラのうち参照画像のある最初のキャラを参照、'none' なら参照なし、id ならそのキャラを参照する。参照しない一致キャラは外見の説明だけを加える。参照するキャラの外見の説明と白黒は、MOSS タブのキャラ参照欄の設定に従う。
+- オートレイアウトのコマのプロパティ（画像の上）に「キャラ参照」欄（自動（〇〇）／なし／登録キャラ）と、参照・外見の説明に使われるキャラの表示を追加した。画像エンジンが MOSS-Image のときだけ出す。選択はコマの `charRefId`（`auto-story-core.js` の `normalizePanel`・`blankPanel` に追加）に保存する。キャラ参照の登録の変更・画像エンジンの切り替えで描き直す。
+- Chat の画像生成（話者の情報がない）は、MOSS タブのキャラ参照欄の設定（選んだキャラ・説明だけ加えるキャラ）を使う。
+- 画像プロンプトの作成（`buildImagePromptMessages`）に MOSS-Image 用の system（英語の短い文章 2〜4文）を追加した。
+- 設定タブ「画像生成」に MOSS-Image のサイズと説明、Chat の画像生成のエンジンに MOSS-Image。i18n（日英中）、ヘルプ（Auto の画像生成の節）、README 3言語。
+
+**検証**（8189、claude-in-chrome。ユーザーの Auto 設定とキャラ参照の設定は控えて元に戻し、テスト用のキャラは削除した）
+- 割り当て: 話者「テストB（画像なし）・テストA」で自動→参照テストA・説明テストB。全角の「テストＡ」と前後の空白、小文字の "test c" でも一致。なし→参照なし・説明 A,B。手動で Test C→参照 Test C（重み 0.5・強さ 0.9）・説明 A,B。一致なし→何も足さない。
+- MOSS タブを開かずに `getMossParams()` が保存済みの設定を返す。
+- 実際の生成: `generateAutoImage` を直接呼び（その1回だけ DMD 8step に差し替え）、テストAの参照で生成され `output/cc_auto` に保存された。
+- コマのプロパティ: 欄の表示・手動選択がリクエストに反映されること（配置の前で止めた）・エンジンを Gemini にすると欄が消えることを確認した。
+
+---
+
 ## 2026-12-06（v1.75.0: MCP のトークン・設定ファイルを所有者だけが読める権限で書く）
 
 **動機**: 自動セキュリティレビューの指摘。`py/mcp_server/security.py` は `mcp_token.txt`（MCP の Bearer トークン）と `mcp_config.json` を `write_text` で書いていたので、ファイルは OS の既定の権限で作られる。Linux・macOS では多くの場合 0644 になり、同じ PC の他のユーザーがトークンを読める。

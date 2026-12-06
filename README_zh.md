@@ -140,7 +140,7 @@
 - AI引擎可选本地LLM（Ollama / LM Studio / Lemonade / Unsloth）或Gemini（API密钥与Nanobanana共用）。设置保存在本应用内（Unsloth使用`.env`中的`UNSLOTH_API_KEY`；若在Unsloth Desktop中开启Keyless API access则无需密钥）。创作故事・脚本时，会指示AI使用当前UI设置的语言（日本語/English/中文）撰写（实际是否遵从取决于所使用的模型）。"示例"按钮加载的主题・故事・脚本同样会使用当前UI设置的语言（已预先准备好三种语言的翻译）
 - 使用 Gemini 4（gemini-4-hydrogen / neon / carbon / argon）时可选择**思考级别**（LOW～XHIGH，XHIGH 仅限 Hydrogen・Neon）。级别越低越快、越便宜（MOSS-Image 的“用 AI 创建布局”中也可选择）
 - 在Chat中讨论并编辑故事和脚本（可通过"应用到故事""应用到脚本"应用回复，且可撤销），并提供Auto专用工具（故事转脚本・台词润色・整理故事・角色设定）——工具发送的请求文本与Chat的回复语言均遵循UI设置语言（日本語/English/中文）
-- 在Chat内生成图像（用单选按钮选择本地（Workflow Studio）或Gemini，并由AI撰写图像提示词）。生成的图像保存到`output/cc_auto`
+- 在Chat内生成图像（用单选按钮选择本地（Workflow Studio）、Gemini或MOSS-Image，并由AI撰写图像提示词）。MOSS-Image 使用 MOSS-Image 标签页的模型设置；使用角色参考时，参考名字与分镜台词说话人一致的角色（可在自动布局的分镜属性中更改）。生成的图像保存到`output/cc_auto`
 - **自动排版子标签** — 根据脚本用重要度加权的递归二分割自动生成分格布局（均衡／非对称／斜接缝／竖排1列／横排1列，从右到左或从左到右的阅读顺序，与外侧边距相互独立的分格间距）。"生成"按钮每次点击都会生成不同的随机布局（非对称・斜接缝样式）。选中分格后可分配气泡・图像（图像可由AI撰写提示词后生成，也可从已生成的图像列表中选择）。点击"详细编辑"即可转发到排版标签（图像与气泡重叠时，气泡始终显示在图像上方）
 - **对话框大小自动调整** — 在自动排版的转发和脚本标签的"自动生成对话气泡"中，根据台词字数决定对话框和文字的大小并放进分格（以默认大小为上限，仅在放不下时缩小文字；喊叫稍大、旁白稍小；从阅读起点开始，在横排／竖排中选择文字更大的方式排列）。可在设置标签中开启/关闭（关闭时为以往的均匀排列）
 - **决策模型联动** — 共享Workflow Studio的"决策模型"设置（Unsloth的Laya／Ollama 0.35+的tev1・nimble等），根据台词推断**对话框形状**（普通／思考／喊叫／旁白），根据分格上下文推断**分格重要度**（反映到自动排版的分格大小）。只改写概率达到阈值的项目。各项可单独开启/关闭，在创建脚本或从Chat应用后自动执行，也可用脚本标签的"用决策模型推断"按钮执行。需要与Workflow Studio用同一地址（host:port）打开
@@ -283,7 +283,7 @@ Comic Creator 内置了 MCP 服务器（无需额外安装，默认关闭）。�
 claude mcp add --transport http comic-creator http://127.0.0.1:8188/ccc/mcp --header "Authorization: Bearer <token>"
 ```
 
-- **可以做的事**：使用 MOSS-Image・Nanobanana 生成图像（AI 会收到缩小版以确认结果）、获取生成的图像、创作故事和脚本（与 Auto 标签相同的提示词；Gemini 或本地 OpenAI 兼容服务器）、读取脚本（JSON・行格式）、根据脚本生成分格模板（SVG）并计算对话气泡的位置与换行、把 OCR 结果转换为 MOSS-Image 布局、获取素材・模型・Nanobanana 历史・队列，以及调整显存。保存・删除素材和发送到 Eagle 仅在勾选"允许写入类工具"时可用。
+- **可以做的事**：使用 MOSS-Image・Nanobanana 生成图像（AI 会收到缩小版以确认结果；MOSS-Image 还可以使用角色参考（SnapRef Moss），参考图指定 input・output 文件夹中的图像）、获取生成的图像、创作故事和脚本（与 Auto 标签相同的提示词；Gemini 或本地 OpenAI 兼容服务器）、读取脚本（JSON・行格式）、根据脚本生成分格模板（SVG）并计算对话气泡的位置与换行、把 OCR 结果转换为 MOSS-Image 布局、获取素材・模型・Nanobanana 历史・队列，以及调整显存。保存・删除素材和发送到 Eagle 仅在勾选"允许写入类工具"时可用。
 - **连接方式**：Streamable HTTP（`POST /ccc/mcp`，仅 JSON 响应）。无法注册 URL 的应用（如 Claude Desktop）请使用附带的 stdio 桥接 `tools/ccc_mcp_stdio.py`（仅用标准库，Python 3.9 以上）。设置标签中会显示配置示例。
 - **安全限制**：连接时始终需要令牌（Bearer）。浏览器中打开的其他网站（Origin 不是 localhost）的连接会被拒绝。令牌和设置保存在插件文件夹的 `mcp_token.txt`・`mcp_config.json` 中，不纳入 git。如果用 `--listen` 将 ComfyUI 公开到局域网，同一局域网内的设备只要有令牌也能连接。若使用 localhost・IP 地址以外的主机名打开并修改这些设置，请在环境变量 `CCC_MCP_ALLOWED_HOSTS`（逗号分隔）中写入主机名。
 
@@ -344,7 +344,7 @@ claude mcp add --transport http comic-creator http://127.0.0.1:8188/ccc/mcp --he
 
 ## 使用手册
 
-附带不含截图的入门手册（适用于 v1.74.0）。简体中文版位于 [docs/manual/zh/](docs/manual/zh/)，日文版位于 [docs/manual/ja/](docs/manual/ja/)，英文版位于 [docs/manual/en/](docs/manual/en/)。请从各文件夹的 `00_目录.md`（日文为 `00_目次.md`，英文为 `00_Contents.md`）开始阅读。
+附带不含截图的入门手册（适用于 v1.76.0）。简体中文版位于 [docs/manual/zh/](docs/manual/zh/)，日文版位于 [docs/manual/ja/](docs/manual/ja/)，英文版位于 [docs/manual/en/](docs/manual/en/)。请从各文件夹的 `00_目录.md`（日文为 `00_目次.md`，英文为 `00_Contents.md`）开始阅读。
 
 带截图的 EPUB 版（日文、英文、中文）发布在 [Google 云端硬盘共享文件夹](https://drive.google.com/drive/folders/1FE3RyYejQftbsK1kBnFwEi1SEjfJHF4Z) 中。
 

@@ -39,6 +39,7 @@
 | WeVisOne-VL | An AI that finds things in an image and makes boxes or cut-outs. Usable for OCR layout detection and Image tab cut-outs (trial) | Chapters 9 and 10 |
 | MCP | Model Context Protocol, a standard way of connecting AI agents to outside tools. Comic Creator has a built-in MCP server | Chapter 13 |
 | Token | The password for connecting to the MCP server. Treat it like a password | Chapter 13 |
+| Character reference | Drawing the same character in any number of panels from its reference pictures. MOSS-Image uses SnapRef Moss (a third-party adapter) for it | Chapters 10 and 11 |
 | Kinsoku | Japanese line-breaking rules: adjusting line breaks so that marks such as 、 and 。 do not start a line and opening brackets do not end one | Chapter 7 |
 | dpi | Dots per inch. How fine a print is | Chapter 5 |
 

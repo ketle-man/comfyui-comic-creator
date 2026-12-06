@@ -65,7 +65,7 @@ export const DEFAULT_AI_SETTINGS = Object.freeze({
     geminiModel: '',
     geminiThinkingLevel: '',   // Gemini 4 の思考レベル（''=モデル既定。geminiThinkingLevels を参照）
     // 画像生成（Chatの画像生成ボタン）。エンジンの選択はChat側、各エンジンの設定は設定タブ
-    imageEngine: 'local',            // 'local'（Workflow Studio経由）| 'gemini'（Nanobanana）
+    imageEngine: 'local',            // 'local'（Workflow Studio経由）| 'gemini'（Nanobanana）| 'moss'（MOSS-Image）
     imgLocalWfEnabled: false,        // 専用ワークフローを使う
     imgLocalWfFile: '',
     imgLocalWidth: 1024,
@@ -74,6 +74,8 @@ export const DEFAULT_AI_SETTINGS = Object.freeze({
     imgGeminiModel: 'gemini-3.1-flash-image',
     imgGeminiResolution: '1024x1024',
     imgGeminiImageSize: '',
+    imgMossWidth: 1024,              // MOSS-Image のサイズ（モデル等は MOSS-Image タブの設定を使う）
+    imgMossHeight: 1024,
     // フキダシ・意思決定モデル（接続先・モデル・しきい値はWorkflow Studioの設定を共有、decision-client.js）
     balloonAutoFit: true,            // フキダシと文字の大きさをセリフの量に合わせる（OFF=従来の均等配置）
     decisionBubbleType: false,       // セリフからフキダシの形を推定する

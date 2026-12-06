@@ -140,7 +140,7 @@ ComfyUI 上で動作するマンガページ作成 SPA（シングルページ�
 - AI エンジンはローカル LLM（Ollama / LM Studio / Lemonade / Unsloth）または Gemini（Nanobanana と API キー共通）。設定はこのアプリ内に保存（Unsloth は `.env` の `UNSLOTH_API_KEY`。Unsloth Desktop で Keyless API access を有効にしていればキー不要）。ストーリー・脚本の作成時は、そのときの UI 設定言語（日本語/English/中文）で書くよう AI へ指示する（実際にその言語で書かれるかは使用モデル次第）。「サンプル」ボタンで読み込むお題・ストーリー・脚本も同じ UI 設定言語の内容（3 言語分の翻訳をあらかじめ用意）が読み込まれる
 - Gemini 4（gemini-4-hydrogen / neon / carbon / argon）では**思考レベル**（LOW〜XHIGH、XHIGH は Hydrogen・Neon のみ）を選べる。下げるほど速く安くなる（MOSS-Image の「AIでレイアウト作成」でも選択可）
 - 右ペインは **Chat／画像生成／設定** の 3 タブ構成。Chat でストーリー・脚本を相談・編集（返答を「ストーリーに反映」「脚本に反映」「画像プロンプトへ」、元に戻せる）。Auto 向けツール（脚本化・セリフ推敲・ストーリー整理・キャラクター設定）も含め、ツールが送る依頼文・Chat の回答言語ともに UI 設定言語（日本語/English/中文）に対応
-- 画像生成タブでローカル（Workflow Studio）／ Gemini をラジオボタンで選択し、AI による画像プロンプト作成から生成まで行える。脚本タブの各コマにある**「Send Chat Image」**ボタンで、そのコマの背景描写・演技指示をワンクリックで画像生成タブのプロンプトへ送信できる（右ペインも自動的にそのタブへ切替、既存の入力は上書き）。生成画像は `output/cc_auto` に保存
+- 画像生成タブでローカル（Workflow Studio）／ Gemini ／ MOSS-Image をラジオボタンで選択し（MOSS-Image はモデル等に MOSS-Image タブの設定を使い、キャラ参照ではコマのセリフの話者名と一致したキャラを参照する。参照するキャラはオートレイアウトのコマのプロパティで変えられる）、AI による画像プロンプト作成から生成まで行える。脚本タブの各コマにある**「Send Chat Image」**ボタンで、そのコマの背景描写・演技指示をワンクリックで画像生成タブのプロンプトへ送信できる（右ペインも自動的にそのタブへ切替、既存の入力は上書き）。生成画像は `output/cc_auto` に保存
 - **オートレイアウトサブタブ** — 脚本から重要度按分の再帰二分割でコマ割りを自動生成（バランス／非対称／斜め継ぎ目／縦 1 列／横 1 列、右から左・左から右の読み順、外側余白とは独立したコマ間余白）。「生成」ボタンは押すたびにランダムなレイアウトになる（非対称・斜め継ぎ目スタイル）。コマ選択でフキダシ・画像を割り当て（画像は AI プロンプト作成 → 生成、生成済み画像一覧から選ぶことも可能）。「詳細編集」でレイアウトタブへ転送（画像とフキダシが重なる場合はフキダシが常に前面）
 - **フキダシの自動サイズ調整** — オートレイアウトの転送とスクリプトタブの「フキダシを自動生成」で、セリフの文字数からフキダシと文字の大きさを決めてコマに収める（既定サイズを上限に、収まらないときだけ文字を縮小。叫びはやや大きく、ナレーションはやや小さく。読み始め側から横並び／縦積みのうち文字を大きく保てる方で配置）。設定タブでON/OFF可能（OFFで従来の均等配置）
 - **意思決定モデル連携** — Workflow Studio の「意思決定モデル」設定（Unsloth の Laya／Ollama 0.35+ の tev1・nimble 等）を共有し、セリフから**フキダシの形**（通常／思考／叫び／ナレーション）、コマの前後関係から**コマの重要度**（オートレイアウトのコマの大きさに反映）を推定。確率がしきい値以上のものだけ書き換える。項目ごとに ON/OFF でき、脚本作成・Chat からの反映の直後に自動実行、または脚本タブの「意思決定モデルで推定」ボタンで実行。WS と同じアドレス（host:port）で開いている必要がある
@@ -283,7 +283,7 @@ Comic Creator には MCP サーバーが組み込まれています（追加の�
 claude mcp add --transport http comic-creator http://127.0.0.1:8188/ccc/mcp --header "Authorization: Bearer <token>"
 ```
 
-- **できること**: MOSS-Image・Nanobanana の画像生成（生成した画像の縮小版を AI が見て確認できる）、生成画像の取得、ストーリー・脚本の作成（Auto タブと同じプロンプト。Gemini またはローカルの OpenAI 互換サーバー）、脚本の読み取り（JSON・行形式）、脚本からのコマ割りテンプレート（SVG）とフキダシの配置・折り返しの計算、OCR 結果の MOSS-Image レイアウトへの変換、アセット・モデル・Nanobanana 履歴・キューの取得、VRAM 調整。アセットの保存・削除と Eagle への送信は「書き込み系のツールを許可する」をオンにしたときだけ使えます。
+- **できること**: MOSS-Image・Nanobanana の画像生成（生成した画像の縮小版を AI が見て確認できる。MOSS-Image はキャラ参照（SnapRef Moss）も使え、参照画像は input・output フォルダの画像を指定する）、生成画像の取得、ストーリー・脚本の作成（Auto タブと同じプロンプト。Gemini またはローカルの OpenAI 互換サーバー）、脚本の読み取り（JSON・行形式）、脚本からのコマ割りテンプレート（SVG）とフキダシの配置・折り返しの計算、OCR 結果の MOSS-Image レイアウトへの変換、アセット・モデル・Nanobanana 履歴・キューの取得、VRAM 調整。アセットの保存・削除と Eagle への送信は「書き込み系のツールを許可する」をオンにしたときだけ使えます。
 - **接続**: Streamable HTTP（`POST /ccc/mcp`、JSON 応答のみ）。URL を登録できないアプリ（Claude Desktop など）は、同梱の stdio ブリッジ `tools/ccc_mcp_stdio.py`（標準ライブラリのみ、Python 3.9 以上）を使います。設定タブに設定例が表示されます。
 - **安全のための制限**: 接続には常にトークン（Bearer）が必要です。ブラウザで開いた他のサイトからの接続（Origin が localhost 以外）は拒否します。トークンと設定はプラグインフォルダの `mcp_token.txt`・`mcp_config.json` に保存され、git には含まれません。ComfyUI を `--listen` で LAN に公開している場合は、同じ LAN の機器からもトークンがあれば接続できます。localhost・IP アドレス以外のホスト名で開いて設定する場合は、環境変数 `CCC_MCP_ALLOWED_HOSTS`（カンマ区切り）にホスト名を書いてください。
 
@@ -344,7 +344,7 @@ claude mcp add --transport http comic-creator http://127.0.0.1:8188/ccc/mcp --he
 
 ## マニュアル
 
-画像なしの入門マニュアル（v1.74.0対応）を同梱しています。日本語は [docs/manual/ja/](docs/manual/ja/)、英語は [docs/manual/en/](docs/manual/en/)、中国語（簡体字）は [docs/manual/zh/](docs/manual/zh/) です。目次は各フォルダの `00_目次.md`（英語は `00_Contents.md`、中国語は `00_目录.md`）から。
+画像なしの入門マニュアル（v1.76.0対応）を同梱しています。日本語は [docs/manual/ja/](docs/manual/ja/)、英語は [docs/manual/en/](docs/manual/en/)、中国語（簡体字）は [docs/manual/zh/](docs/manual/zh/) です。目次は各フォルダの `00_目次.md`（英語は `00_Contents.md`、中国語は `00_目录.md`）から。
 
 画像入りの EPUB 版（日本語・英語・中国語）は [Google ドライブの共有フォルダ](https://drive.google.com/drive/folders/1FE3RyYejQftbsK1kBnFwEi1SEjfJHF4Z) で公開しています。
 
