@@ -15,7 +15,7 @@
 
 **内包テキストの折り返し**（`09f-bubble-text.js`、`balloon-fit-core.js`、`py/mcp_server/comic_logic.py`）
 - 主軸（横書きは横、縦書きは縦）の折り返し長を標準で 1.2 倍にした（`BUBBLE_TEXT_WRAP_BASE`／`WRAP_BASE`／`_WRAP_BASE`。フキダシ自動サイズと MCP の計算も同じ値に揃えた）。
-- プロパティタブに「折り返し幅」（50〜200%、`data-wrap-scale`）と「余白」（0〜1.5em、`data-text-padding-em`）を追加。既定値のときは属性を消す。
+- プロパティタブに「折り返し幅」（50〜200%、`data-text-wrap-scale`）と「余白」（0〜1.5em、`data-text-padding-em`）を追加。既定値のときは属性を消す。
 - 実地確認: 縦書きの例で、標準は7字→8字で改行、150% ではさらに後ろで改行。既存のフキダシは、編集して描き直すまで以前の改行のまま。
 
 **レイアウトタブの上部・アセット**（`templates/index.html`、`static/css/style.css`、`moss-layout-assets.js`、`01-state.js`）
