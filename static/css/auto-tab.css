@@ -101,6 +101,14 @@
   flex: 0 0 84px;
 }
 
+/* 画像生成のサイズ欄: 全体の input[type=number] は幅 60px で、4桁（1024 など）が切れるため広げる */
+input[type="number"].auto-size-input {
+  width: 84px;
+  flex: 0 0 84px;
+  box-sizing: border-box;
+  padding-right: 4px;
+}
+
 .auto-theme {
   width: 100%;
   min-height: 160px;

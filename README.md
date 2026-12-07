@@ -249,7 +249,7 @@ MOSS-Image タブの「キャラ参照」で、キャラの参照画像（最大
 2. 重み `snapref_moss_v1_pre1.safetensors` を `models/snapref_moss/` へ置く
 3. ComfyUI を再起動する（背景の自動切り抜きには ComfyUI の Python に `onnxruntime` が必要）
 
-「白黒で描く」で参照画像を線画＋トーンに変換するには、[comfyui_controlnet_aux](https://github.com/Fannovel16/comfyui_controlnet_aux) と comfyui-mangascreen も必要です（無ければ灰色に変換します）。参照が効くのは1回の生成で1人だけです。1ページに複数のキャラを出すときは、コマ単位モードでコマごとにキャラを選べます。
+「白黒で描く」で参照画像を線画＋トーンに変換するには、[comfyui_controlnet_aux](https://github.com/Fannovel16/comfyui_controlnet_aux) と comfyui-mangascreen も必要です（無ければ灰色に変換します）。参照が効くのは1回の生成で1人だけです。1ページに複数のキャラを出すときは、コマ単位モードでコマごとにキャラを選べます。管理画面の「サンプル」で、Auto タブのサンプルの登場人物（ポチ・ミケ）を参照画像つきで追加できます。
 
 ### OCR タブを使う場合
 
@@ -344,7 +344,7 @@ claude mcp add --transport http comic-creator http://127.0.0.1:8188/ccc/mcp --he
 
 ## マニュアル
 
-画像なしの入門マニュアル（v1.76.0対応）を同梱しています。日本語は [docs/manual/ja/](docs/manual/ja/)、英語は [docs/manual/en/](docs/manual/en/)、中国語（簡体字）は [docs/manual/zh/](docs/manual/zh/) です。目次は各フォルダの `00_目次.md`（英語は `00_Contents.md`、中国語は `00_目录.md`）から。
+画像なしの入門マニュアル（v1.77.0対応）を同梱しています。日本語は [docs/manual/ja/](docs/manual/ja/)、英語は [docs/manual/en/](docs/manual/en/)、中国語（簡体字）は [docs/manual/zh/](docs/manual/zh/) です。目次は各フォルダの `00_目次.md`（英語は `00_Contents.md`、中国語は `00_目录.md`）から。
 
 画像入りの EPUB 版（日本語・英語・中国語）は [Google ドライブの共有フォルダ](https://drive.google.com/drive/folders/1FE3RyYejQftbsK1kBnFwEi1SEjfJHF4Z) で公開しています。
 
