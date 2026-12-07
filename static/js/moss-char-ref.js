@@ -20,6 +20,13 @@ const ROLES = ['face', 'body', 'other'];
 // 「manga」を入れると、DMD など CFG 1 の設定で意味のない文字やフキダシが描き込まれやすい（2026-12-04 実測）ので使わない
 const MONO_PROMPT = 'Monochrome black and white ink illustration with screentone shading, greyscale.';
 const MONO_NEGATIVE = 'color, colorful, colored, saturated';
+// サンプルキャラ: Auto タブの「サンプル」の話者（ポチ・ミケ）と同じ名前にして、Auto の MOSS-Image 生成でそのまま参照されるようにする。
+// 画像は MOSS-Image（DMD 8step）で生成した全身図と、そこから切り抜いた顔（static/img/charref_samples、2026-12-07）
+const SAMPLE_DIR = '/ccc_static/img/charref_samples/';
+const SAMPLE_CHARS = [
+    { key: 'pochi', appearance: 'A cute anthropomorphic Shiba Inu dog astronaut with orange and white fur, pointed ears and a curled tail, wearing a white space suit with orange stripes and a dog-bone patch on the chest.' },
+    { key: 'mike', appearance: 'A cute anthropomorphic calico cat with white fur and orange and black patches, wearing a navy blue mission control uniform jacket and a headset with a microphone, calm half-closed eyes.' },
+];
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -237,6 +244,27 @@ function describeAutoPanelChars(names, charId) {
     return { refName: ref ? (ref.name || t('charRef.unnamed')) : '', describedNames: described.map((c) => c.name || t('charRef.unnamed')) };
 }
 
+/** サンプルキャラ（ポチ・ミケ。名前は表示言語に合わせる）のうち、同じ名前のキャラが無いものを追加する。追加したキャラを返す */
+async function addSampleChars() {
+    const have = new Set(_chars.map((c) => nameKey(c.name)));
+    const added = [];
+    let stamp = Date.now();
+    for (const s of SAMPLE_CHARS) {
+        const name = t('charRef.sampleName_' + s.key);
+        if (have.has(nameKey(name))) continue;
+        const images = [];
+        for (const role of ['face', 'body']) images.push({ role, weight: 1, dataUrl: await shrinkToDataUrl(`${SAMPLE_DIR}${s.key}_${role}.webp`) });
+        const rec = await saveChar({ id: `${ID_PREFIX}${stamp++}`, name, appearance: s.appearance, images });
+        _chars.push(rec);
+        added.push(rec);
+    }
+    if (added.length) {
+        _chars.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+        renderPanel();
+    }
+    return added;
+}
+
 /** コマ単位モードのコマごとの選択欄用。available が false なら欄を出さない */
 function getCharChoices() {
     const available = _inited && !!_caps?.available && !!_caps?.adapter;
@@ -262,6 +290,7 @@ function openManager() {
                     <button type="button" class="btn small" data-act="add">${esc(t('charRef.add'))}</button>
                     <button type="button" class="btn small secondary" data-act="dup">${esc(t('charRef.duplicate'))}</button>
                     <button type="button" class="btn small secondary" data-act="del">${esc(t('charRef.delete'))}</button>
+                    <button type="button" class="btn small secondary" data-act="samples" title="${esc(t('charRef.samplesTitle'))}">${esc(t('charRef.samples'))}</button>
                 </div>
             </div>
             <div id="mcr-edit" style="flex:1; min-width:0; overflow:auto; max-height:70vh; display:flex; flex-direction:column; gap:8px;"></div>
@@ -422,6 +451,17 @@ function openManager() {
                 _chars = _chars.filter((x) => x.id !== c.id);
                 editId = _chars[0]?.id || null;
                 monoPreviews.clear(); renderList(); renderEdit(); renderPanel();
+                break;
+            }
+            case 'samples': {
+                el.disabled = true;
+                try {
+                    const added = await addSampleChars();
+                    if (added.length) { editId = added[0].id; monoPreviews.clear(); renderList(); renderEdit(); }
+                    setStatus(added.length ? t('charRef.samplesAdded', added.map((c) => c.name).join(t('charRef.nameSep'))) : t('charRef.samplesExist'));
+                } catch (err) {
+                    setStatus(t('charRef.samplesFailed', err.message || String(err)), '#e57373');
+                } finally { el.disabled = false; }
                 break;
             }
             case 'pick': $q('#mcr-file')?.click(); break;

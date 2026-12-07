@@ -249,7 +249,7 @@ You are set when the status at the top of the MOSS-Image tab shows "ready". Rest
 2. Put the weights `snapref_moss_v1_pre1.safetensors` in `models/snapref_moss/`
 3. Restart ComfyUI (automatic background removal needs `onnxruntime` in ComfyUI's Python)
 
-To turn the pictures into line art + tone with "Draw in black and white", [comfyui_controlnet_aux](https://github.com/Fannovel16/comfyui_controlnet_aux) and comfyui-mangascreen are also needed (otherwise grayscale is used). Only one character per generation follows a reference; to put several characters on a page, choose a character for each panel in per-panel mode.
+To turn the pictures into line art + tone with "Draw in black and white", [comfyui_controlnet_aux](https://github.com/Fannovel16/comfyui_controlnet_aux) and comfyui-mangascreen are also needed (otherwise grayscale is used). Only one character per generation follows a reference; to put several characters on a page, choose a character for each panel in per-panel mode. "Samples" in the manager adds the characters of the Auto tab sample (Pochi and Mike) with reference pictures.
 
 ### To use the OCR tab
 
@@ -344,7 +344,7 @@ See the in-app **Help** tab (available in Japanese, English, and Chinese, with s
 
 ## Manual
 
-A text-only beginner manual (for v1.76.0) is included: Japanese in [docs/manual/ja/](docs/manual/ja/), English in [docs/manual/en/](docs/manual/en/), and Simplified Chinese in [docs/manual/zh/](docs/manual/zh/). Start from `00_Contents.md` (English), `00_目次.md` (Japanese), or `00_目录.md` (Chinese).
+A text-only beginner manual (for v1.77.0) is included: Japanese in [docs/manual/ja/](docs/manual/ja/), English in [docs/manual/en/](docs/manual/en/), and Simplified Chinese in [docs/manual/zh/](docs/manual/zh/). Start from `00_Contents.md` (English), `00_目次.md` (Japanese), or `00_目录.md` (Chinese).
 
 The illustrated EPUB edition (Japanese, English, Chinese) is available in [this shared Google Drive folder](https://drive.google.com/drive/folders/1FE3RyYejQftbsK1kBnFwEi1SEjfJHF4Z).
 

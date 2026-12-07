@@ -224,6 +224,7 @@ Panel sizes are decided by the script's "Importance". Asymmetric and Diagonal se
 > Choose the image engine used by "Generate & assign" and similar buttons under "Image generation" in the "Settings" tab of the right pane: "Local (Workflow Studio)", "Gemini (Nanobanana)" or "MOSS-Image" (MOSS-Image from v1.76.0).
 > With MOSS-Image, the model, LoRA, steps, CFG, seed and negative prompt come from the settings chosen on the MOSS-Image tab (choose the fast preset there to make Auto faster too). Only the size is set in the Settings tab.
 > With character reference installed (Chapter 10, 10-6), the speaker names in the panel are matched against the character reference names: the first match that has pictures is used as the reference, and other matches add only their appearance description. Change the referenced character with "Character reference" in the panel properties (Auto, None or a registered character). Black and white and "Also add this character's appearance description to the prompt" follow the Character reference section of the MOSS-Image tab.
+> Press "Samples" in the character reference manager to add "Pochi" and "Mike", and you can try this right away with the "Sample" script in 11-5.
 
 In "Details" on the left, set the default font, default size, and panel border width for balloon text (the Font tab's "Set as default font" also changes it).
 

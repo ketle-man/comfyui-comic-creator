@@ -249,7 +249,7 @@ MOSS-Image 标签页的“角色参考”可以根据角色的参考图（最多
 2. 把权重 `snapref_moss_v1_pre1.safetensors` 放到 `models/snapref_moss/`
 3. 重启 ComfyUI（自动去除背景需要在 ComfyUI 的 Python 中安装 `onnxruntime`）
 
-要用“以黑白绘制”把参考图转换为线稿＋网点，还需要 [comfyui_controlnet_aux](https://github.com/Fannovel16/comfyui_controlnet_aux) 和 comfyui-mangascreen（没有则转为灰度）。一次生成中只有一个角色能按参考绘制。要在一页中出现多个角色，可在分镜单位模式下为每个分镜选择角色。
+要用“以黑白绘制”把参考图转换为线稿＋网点，还需要 [comfyui_controlnet_aux](https://github.com/Fannovel16/comfyui_controlnet_aux) 和 comfyui-mangascreen（没有则转为灰度）。一次生成中只有一个角色能按参考绘制。要在一页中出现多个角色，可在分镜单位模式下为每个分镜选择角色。在管理画面中点击“示例”，可以添加带参考图的 Auto 标签页示例登场人物（小八、阿三）。
 
 ### 使用 OCR 标签页
 
@@ -344,7 +344,7 @@ claude mcp add --transport http comic-creator http://127.0.0.1:8188/ccc/mcp --he
 
 ## 使用手册
 
-附带不含截图的入门手册（适用于 v1.76.0）。简体中文版位于 [docs/manual/zh/](docs/manual/zh/)，日文版位于 [docs/manual/ja/](docs/manual/ja/)，英文版位于 [docs/manual/en/](docs/manual/en/)。请从各文件夹的 `00_目录.md`（日文为 `00_目次.md`，英文为 `00_Contents.md`）开始阅读。
+附带不含截图的入门手册（适用于 v1.77.0）。简体中文版位于 [docs/manual/zh/](docs/manual/zh/)，日文版位于 [docs/manual/ja/](docs/manual/ja/)，英文版位于 [docs/manual/en/](docs/manual/en/)。请从各文件夹的 `00_目录.md`（日文为 `00_目次.md`，英文为 `00_Contents.md`）开始阅读。
 
 带截图的 EPUB 版（日文、英文、中文）发布在 [Google 云端硬盘共享文件夹](https://drive.google.com/drive/folders/1FE3RyYejQftbsK1kBnFwEi1SEjfJHF4Z) 中。
 

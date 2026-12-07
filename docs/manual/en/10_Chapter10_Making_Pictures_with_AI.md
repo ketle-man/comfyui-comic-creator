@@ -455,6 +455,8 @@ Without it, the section says "Character reference needs SnapRef Moss (ComfyUI-Sn
 3. Add reference pictures ("Choose files", drag and drop, or paste with Ctrl+V). For each picture you can choose "Face", "Full body" or "Other" and a "Weight".
 4. Change "Strength" and "Fidelity" if needed. Changes are saved automatically.
 
+To try it first, press "Samples" under the list. "Pochi" (an astronaut Shiba Inu) and "Mike" (a mission control cat), the characters of the Auto tab "Sample", are added with reference pictures (face and full body) and appearance descriptions (from v1.77.0; nothing is added when a character with the same name exists).
+
 - **Reference pictures**: up to four, of the same character only. A face close-up plus a full-body picture works best (with the face alone, small items such as ribbons tend to go missing). Transparent PNGs work too.
 - **Appearance description**: write it without the name, as a sentence that describes that one person on its own (for example "A girl with a black bob haircut, a red ribbon, wearing a navy sailor school uniform."). When prompt translation is on, it is translated into English.
 - **Strength**: how strongly the reference works. 1 is standard, 0 means no reference, up to 2.
