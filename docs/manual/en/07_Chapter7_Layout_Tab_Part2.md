@@ -52,19 +52,20 @@ Depending on the type, these extra settings appear:
 
 ### Adding dialogue
 
-Select a balloon and press "Embed Text" to open the "Embed Text" window (Chapter 4, 4-5).
+Select a balloon and press "Embed Text". The far-right area switches to the "Properties" tab, where you type the dialogue (Chapter 4, 4-5). What you type and the settings you change appear in the balloon right away. See 7-6 for details.
 
 | Item | Description |
 | --- | --- |
 | Text | The dialogue. Line breaks are allowed |
-| Font size, Line height | Size of the characters and spacing between lines |
+| pt, Line height | Size of the characters and spacing between lines |
 | Vertical | Check for vertical text |
-| Text color | Black, White, Red, Blue |
+| Text color | Choose a color |
 | Bold | Check for bold |
 | Vertical / horizontal alignment | Where the text sits inside the balloon |
 | Font | Choose from three tabs: Google, System, Category |
+| Wrap width, Padding | How long each line (column for vertical text) may be, and the space to the balloon outline |
 
-Dialogue wraps automatically to fit the balloon. The balloon itself does not grow, so if text overflows, enlarge the balloon with its handles. Double-click a balloon to edit its dialogue.
+Dialogue wraps automatically to fit the balloon. The balloon itself does not grow, so if text overflows, enlarge the balloon with its handles. If lines break too early, increase "Wrap width". To edit the dialogue, double-click the balloon, or select it and open the "Properties" tab.
 
 Line breaks follow Japanese line-breaking rules (kinsoku). Marks such as 、 。 ！ ？, closing brackets, small kana, and the long-vowel mark ー are kept from starting a line, and opening brackets are kept from ending one. Two-character pairs such as ……, ——, and ！？ are never split. Usually the last character of the previous line is moved down to the next line; when that would make the previous line too short, a mark such as ！ is placed slightly past the end of the previous line instead.
 
@@ -73,10 +74,10 @@ Line breaks follow Japanese line-breaking rules (kinsoku). Marks such as 、 。
 When you select a balloon that has dialogue, a purple dotted box appears around the text, with a small triangle corner at its lower left.
 
 - **Drag the triangle corner**: moves only the dialogue, leaving the balloon where it is (on a rotated balloon, it moves along the balloon's direction).
-- **Double-click the triangle corner or the balloon**: opens the dialogue input screen, as before.
+- **Double-click the triangle corner or the balloon**: moves to the "Text" box in the "Properties" tab.
 
 > **Caution**
-> If you change the vertical alignment or text alignment in the input screen, the offset you dragged is reset and the alignment takes priority.
+> If you change the vertical alignment or text alignment in "Properties", the offset you dragged is reset and the alignment takes priority.
 
 > **Tip**
 > Burst and Cloud balloons have bumpy outlines, so the text area is a little inside the shape.
@@ -109,10 +110,10 @@ To place text without a balloon, use "Text" in the tool pane. Use it for titles,
 1. Press "Text" in the tool pane.
 2. Choose the font, "Vertical" (whether to write vertically), and "Color:".
 3. Press the "T" button to enter text-placing mode.
-4. In the preview, click where you want the text. The "Text Input" window opens.
-5. Type the text and press OK. Line breaks are allowed.
+4. In the preview, click where you want the text. Placeholder text "Text" is placed and selected in the "Properties" tab at the far right.
+5. Just type to replace the placeholder. Line breaks are allowed. What you type appears in the preview right away.
 
-Double-click placed text to retype it.
+To retype placed text, double-click it, or select it and open the "Properties" tab. In "Properties" you can also change pt (size), Vertical, Text color, and the font.
 
 ### Changing size and shape
 
@@ -331,9 +332,51 @@ Creates a pattern image the size of the selected panel (or overlay).
 
 You can set color, opacity, size (repeat spacing), and rotation. Uncheck "Transparent background" to fill the background with the background color.
 
+## 7-6 Properties Tab: Fixing Dialogue and Text in Place
+
+The "Properties" tab, next to "Layers" at the far right, lets you fix the selected text or balloon dialogue in place. What you type appears in the preview right away, so there is no window to close before checking the result (see Chapter 4, 4-5 for a screen example).
+
+| How to open | What happens |
+| --- | --- |
+| Press the "Properties" tab | The selected text or balloon is shown. Selecting something else updates it |
+| Double-click text or a balloon | The "Properties" tab opens and moves to the "Text" box |
+| Press "Embed Text" | Same as above, for the selected balloon |
+| In the "Text" sub-tab, click an empty spot in the preview | Places placeholder text "Text" and selects it in the "Text" box |
+
+When something other than text or a balloon is selected, "Select a text or speech bubble" is shown.
+
+### For text
+
+| Item | Description |
+| --- | --- |
+| Text | The text. Line breaks are allowed. "Insert" adds the selected cell from the Script tab |
+| pt | Size of the characters |
+| Vertical | Check for vertical text |
+| Text color | Choose a color |
+| Style | Opens the style window for outlines, shadows, etc. (same as 7-2) |
+| Font | Choose from three tabs: Google, System, Category |
+
+### For balloons
+
+In addition to the items in the "Adding dialogue" table in 7-1 (Text, pt, Line height, Vertical, Text color, Bold, alignment, Font), two items adjust wrapping. For the square, rounded square, and oval text boxes, you can also change the fill color and border.
+
+| Item | Description |
+| --- | --- |
+| Wrap width | How long each line (column for vertical text) may be. 50-200% (100% is normal). Larger values break lines later |
+| Padding | Space between the balloon outline and the text. 0-1.5 (relative to the font size; 0.5 is normal). Smaller values fit more text but bring it closer to the outline |
+
+Both are saved per balloon.
+
+> **Tip**
+> If lines break too early at a comfortable font size, increase "Wrap width" little by little. If text sticks out of the outline, enlarge the balloon with its handles or reduce "Wrap width" again.
+
+> **Caution**
+> Changes are saved automatically once you stop typing. Pressing "↶" (Undo) returns the selected text or balloon to its state before you started editing, in one step.
+
 > **Chapter summary**
 > - There are seven balloon types. Add dialogue with "Embed Text", and split long dialogue with "Add Extension"
 > - To place text alone, turn on "T" in "Text" and click. Use "Style" for outlines, shadows, and gradients
 > - Use "Draw" for shapes and "Paint" for brush drawing. Pen pressure is supported
 > - Use "Mask" to hide or show parts of an image. The original is not erased, so you can fix it anytime
 > - Halftone is under "Image"; speed lines, vignette, and background patterns are under "Manga"
+> - Fix dialogue and text in place in the "Properties" tab at the far right. If lines break too early, increase "Wrap width"

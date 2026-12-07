@@ -433,7 +433,7 @@ async function switchTab(tabId) {
     } else if (document.querySelector('.asset-panel-tab-btn.active')?.dataset.panelTab === 'mosslayouts') {
         document.querySelector(`.asset-panel-tab-btn[data-panel-tab="${tabId === 'project' ? 'script' : 'assets'}"]`)?.click();
     }
-    applyMossAssetPanel(tabId === 'moss');
+    applyMossAssetPanel(tabId === 'moss', tabId === 'layout');
     // アセット挿入ボタンの文言をタブに応じて切替（レイアウト=コマへ挿入／Image=レイヤーとして挿入）
     const assetInsertBtn = document.getElementById('asset-insert-btn');
     if (assetInsertBtn) assetInsertBtn.textContent = tabId === 'image' ? t('asset.insertAsLayer') : t('asset.insertToPanel');

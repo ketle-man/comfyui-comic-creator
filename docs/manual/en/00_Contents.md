@@ -2,7 +2,7 @@
 
 Author: ketle-man
 
-Target version: v1.77.0 (`pyproject.toml`)
+Target version: v1.78.0 (`pyproject.toml`)
 
 ## Editions
 
@@ -71,6 +71,7 @@ One source manuscript is maintained; at build time `[Image: ...]` lines are remo
 - 7-3 Drawing Shapes and Painting (Draw)
 - 7-4 Mask: Hiding or Showing Parts
 - 7-5 Adding Manga Effects
+- 7-6 Properties Tab: Fixing Dialogue and Text in Place
 
 ### Chapter 8 Font Tab (08)
 - 8-1 Finding and Comparing Fonts

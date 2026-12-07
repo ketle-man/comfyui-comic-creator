@@ -11,7 +11,7 @@ When something does not work, try these three things first. They solve most prob
 | 3 | Search the "Help" tab for the feature you are having trouble with | Unclear button meanings, version differences from this book |
 
 > **Caution**
-> Before reloading, press "Save" in the Layout tab for the page you are working on.
+> Before reloading, press "💾" (Save) in the Layout tab for the page you are working on.
 
 ## 14-2 Problems and Solutions
 
@@ -38,7 +38,7 @@ When something does not work, try these three things first. They solve most prob
 | Problem | Cause | Solution |
 | --- | --- | --- |
 | An image went into the wrong panel | It was dropped outside a panel | Drop it on the panel you want. Afterwards, "Move" in the layer panel can move it |
-| You can no longer grab an image | It went outside the panel | Select it in the layer panel and press "OC" (Chapter 6) |
+| You can no longer grab an image | It went outside the panel | Select it in the layer panel and press "⊕" (OC) (Chapter 6) |
 | An image or balloon cannot be selected or moved | It is locked (🔒) | Unlock it (🔓) in the layer panel |
 | Balloons cannot be moved | "Edit: OFF" | Set "Edit: ON" in "Balloon" |
 | Dialogue overflows a balloon | The balloon is too small | Enlarge the balloon with its handles (Chapter 7) |

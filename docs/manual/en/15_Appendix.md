@@ -53,13 +53,12 @@
 | Alt + drag a handle | Resize an image without keeping its aspect ratio |
 | Shift + drag a blue handle | Slant text |
 | Alt + click 👁 in the layer panel | Show / hide all items of the same kind |
-| Double-click (text, balloon) | Retype the text |
+| Double-click (text, balloon) | Retype the text in the "Properties" tab at the far right |
 | Double-click (image) | Open in the Image tab |
-| Ctrl+Enter | Confirm in the "Text Input" window (Esc closes it) |
 | Esc (Polygon, Vector Curve) | Remove the last point |
 | Enter (Vector Curve) | Finish without closing |
 
-In the Layout tab, use the "Undo" button in the control bar to undo.
+In the Layout tab, use the "↶" (Undo) button in the control bar to undo.
 
 ### MOSS-Image tab (layout editor)
 

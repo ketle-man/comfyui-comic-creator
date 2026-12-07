@@ -2,6 +2,32 @@
 
 ---
 
+## 2026-12-07（v1.78.0: レイアウトタブのプロパティタブ・アセット折りたたみ・上部1行化、内包テキストの折り返し調整）
+
+**きっかけ**
+- テキストとフキダシの内包テキストの修正はモーダルで行っていたため、直すたびにモーダルを閉じないと仕上がりを確かめられなかった。見やすい文字サイズにすると、内包テキストが早く改行されてしまう問題もあった。
+
+**プロパティタブ**（`static/js/main/30-properties-panel.js` 新規、`templates/index.html`、`04b-layer-panel-render.js`、`09e-text-tool.js`、`09f-bubble-text.js`）
+- 右ペインを「レイヤー」「プロパティ」のタブにした。選んだタブは localStorage `ccc_side_panel_tab` に保存する。選択を変えると `renderLayerPanel()` の最後から `refreshPropertiesPanel()` が呼ばれ、内容が切り替わる。
+- テキスト入力ダイアログ（`text-input-dialog`）と「テキストを内包」モーダルを廃止し、プロパティタブに入力欄を移した。入力すると、その場でプレビューに反映される（保存は 500ms のデバウンス）。元に戻す履歴は対象ごとに1回だけ積む。ダブルクリックと「テキストを内包」はプロパティタブの「テキスト」欄へフォーカスを移す。テキストツールでクリックすると仮の文字「テキスト」を置いて選ぶ。
+- プロパティ内のキー操作は stopPropagation し、Backspace などでオブジェクトが消えないようにした。
+- **【落とし穴】** 初期化をモジュールの最上位で行うと、プロパティタブが保存されている状態で読み込んだとき `Cannot access 'state' before initialization` でアプリ全体が止まった（作品一覧が空・タブ切替不可）。`setTimeout` で初期化を遅らせ、`_inited` で refresh をガードして解消した。
+
+**内包テキストの折り返し**（`09f-bubble-text.js`、`balloon-fit-core.js`、`py/mcp_server/comic_logic.py`）
+- 主軸（横書きは横、縦書きは縦）の折り返し長を標準で 1.2 倍にした（`BUBBLE_TEXT_WRAP_BASE`／`WRAP_BASE`／`_WRAP_BASE`。フキダシ自動サイズと MCP の計算も同じ値に揃えた）。
+- プロパティタブに「折り返し幅」（50〜200%、`data-text-wrap-scale`）と「余白」（0〜1.5em、`data-text-padding-em`）を追加。既定値のときは属性を消す。
+- 実地確認: 縦書きの例で、標準は7字→8字で改行、150% ではさらに後ろで改行。既存のフキダシは、編集して描き直すまで以前の改行のまま。
+
+**レイアウトタブの上部・アセット**（`templates/index.html`、`static/css/style.css`、`moss-layout-assets.js`、`01-state.js`）
+- ページ：とコマ：の行、コマ枠線幅以降のボタンを1行にまとめ、多くをアイコン化した（🗑 ▣ ✕ ↶ 🖼 🖌 ⊕ ✨Generate、右端に 💾 ⏏）。Generate は ✨Generate にして OC の右隣へ。アイコンボタンは `data-i18n-title` だけを使う（`data-i18n` は textContent を上書きするため）。
+- アセットパネルをレイアウトタブでも折りたためるようにした（localStorage `ccc_layout_asset_open`、既定は開く）。
+
+**ヘルプ・README・マニュアル**
+- ヘルプ（`22-help-tab.js`、日英中）に「プロパティタブ」の節を追加し、上部の操作ボタン・フキダシ・テキスト・Generate などの記述を更新。README 3言語のレイアウトタブの節を更新。
+- マニュアル（原稿 `manual/{ja,en,zh}`、同梱版 `docs/manual/`、v1.78.0 表記）: 第3章（操作バーのアイコン表・アセットの折りたたみ・右ペインのタブ）、第4章（セリフはプロパティで入力。撮影番号 018 のキャプションを「プロパティタブ（フキダシのテキスト）」に変更。009（レイアウトタブの画面構成）と 018 は日本語・中文で撮り直し済み（作品「猫咖啡馆的早晨」1ページ目。日本語版はセリフとレイヤー名を表示だけ日本語に置き換えて撮影し、保存はしていない））、第7章に「7-6 プロパティタブ」を追加、第6・9・10・14章と付録のボタン名をアイコン表記に。画像枠は増やしていない（7-6 は第4章の画像を参照）。`check_translation.py`（en・zh）problems 0、`cc_bundle_manual.py --check` mismatch 0。EPUB は表紙・metadata を v1.78.0 にして作り直し、`kindle/release/ComicCreator_manual_v1.78.0_{ja,en,zh}.epub`（圧縮後 5.3／5.3／4.9 MB、画像58枚＋表紙）。Google ドライブにアップロード済み。
+
+---
+
 ## 2026-12-07（v1.77.0: キャラ参照のサンプルキャラ、Auto の画像生成サイズ欄の見切れ修正、マニュアルに画像3枚）
 
 **サンプルキャラ**（`static/js/moss-char-ref.js`、`static/img/charref_samples/`）

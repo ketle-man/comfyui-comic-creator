@@ -36,7 +36,7 @@ First, let's go through the most common task: adding text to an image and saving
 8. Press "PNG" in the action bar to save.
 
 > **Caution**
-> In the text input box, **Enter starts a new line** and **Ctrl+Enter (⌘+Enter on Mac) confirms**. This is the same as the Layout tab's text input window. Esc cancels.
+> In the text input box, **Enter starts a new line** and **Ctrl+Enter (⌘+Enter on Mac) confirms**. Esc cancels.
 
 > **Tip**
 > "Insert" in the text tool's option bar opens the "Insert text" screen, where you can insert a Script tab cell or text read in the OCR tab (10-8). OCR text goes in as text layers at the positions of the detected boxes (two or more are grouped into an "OCR" group).
@@ -56,7 +56,7 @@ First, let's go through the most common task: adding text to an image and saving
 | ↩ ↪ | Undo (Ctrl+Z) / Redo (Ctrl+Y) |
 
 > **Tip**
-> In the Layout tab, double-click an image in a panel or press "Edit in Image tab" to open it in the Image tab. When you finish editing, press "Layout" to write it back to the original image (9-6).
+> In the Layout tab, double-click an image in a panel or press "🖌" (Edit in Image tab) in the control bar to open it in the Image tab. When you finish editing, press "Layout" to write it back to the original image (9-6).
 
 > **Caution**
 > "Open PSD" and saving as PSD require the `psd-tools` package (Chapter 2, 2-3).

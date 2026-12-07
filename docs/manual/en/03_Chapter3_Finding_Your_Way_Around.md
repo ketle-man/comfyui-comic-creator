@@ -55,7 +55,7 @@ The tab you will use the longest is the "Layout" tab. From left to right, the sc
 | ③ | Control bar (top) | Operations used with any tool, such as page navigation, saving, and panel selection |
 | ④ | Tool settings (below ③) | Settings for the tool selected in ② |
 | ⑤ | Preview (center) | The page being edited. Click and drag here to edit directly |
-| ⑥ | Layer panel (far right) | A list of panels, images, balloons, etc. on the page, and their stacking order |
+| ⑥ | Layer panel (far right) | A list of panels, images, balloons, etc. on the page, and their stacking order. Switch to the "Properties" tab to edit the selected text or balloon dialogue |
 
 ### ① Asset panel
 
@@ -72,7 +72,7 @@ At the top of the asset panel is a row of one-letter tabs. Hover over one to see
 
 If a list is out of date, press "↺" (Refresh asset list) at the top right.
 
-The asset panel is not shown on the "Page" tab. On the "Image" tab only A, F, and I are shown; on the "Script" tab only S (Saved Works / Page Works); on the "MOSS-Image" tab only L (saved layouts). On the MOSS-Image tab the asset panel can be opened and collapsed with ▶ / ◀ (it starts collapsed).
+The asset panel is not shown on the "Page" tab. On the "Image" tab only A, F, and I are shown; on the "Script" tab only S (Saved Works / Page Works); on the "MOSS-Image" tab only L (saved layouts). On the Layout tab and the MOSS-Image tab, the asset panel can be collapsed and opened with ◀ / ▶ at its top right (it starts open on the Layout tab and collapsed on the MOSS-Image tab). Collapsing it gives the preview more room.
 
 ### ② Tool pane
 
@@ -92,28 +92,32 @@ The tool pane is shown only on the Layout tab. Pressing a button switches the se
 
 ### ③ Control bar
 
+The control bar fits on one row, and most buttons are shown as icons. Hover over an icon to see its name and description. This book writes them as an icon followed by the name, such as "🗑 (Delete Page)".
+
 | Item | What it does |
 | --- | --- |
 | Page: ◀ ▶ | Switch to the previous or next page of the current work |
 | "3 / 12" display | Current page number / number of pages in the work |
-| Delete Page | Move the current page to the trash |
-| Save | Save the current page and register it to the work |
+| 🗑 (Delete Page) | Move the current page to the trash |
 | Panel: | Choose the panel to work on (you can also click a panel in the preview) |
-| Panel border: | Thickness of panel borders |
-| Delete | Delete the selected image, balloon, etc. |
-| Undo | Undo the last operation |
-| Insert Image | Add a chosen image file to the panel |
-| Edit in Image tab | Open the selected image in the Image tab |
-| Generate | Generate images with Workflow Studio (Chapter 10) |
-| OC | Move the selected object to the center of the panel (or of the page, for the overlay) |
-| Close | Close the current work. Saved data is not lost |
+| ▣ (Panel border) | Thickness of panel borders. Enter a number in the box to its right |
+| ✕ (Delete) | Delete the selected image, balloon, etc. |
+| ↶ (Undo) | Undo the last operation |
+| 🖼 (Insert Image) | Add a chosen image file to the panel |
+| 🖌 (Edit in Image tab) | Open the selected image in the Image tab |
+| ⊕ (OC) | Move the selected object to the center of the panel (or of the page, for the overlay) |
+| ✨Generate | Generate images with Workflow Studio (Chapter 10) |
+| 💾 (Save) | Save the current page and register it to the work (far right) |
+| ⏏ (Close work) | Close the current work. Saved data is not lost (far right) |
 
 > **Tip**
 > You can also add images by dragging and dropping them from a folder on your PC onto the preview.
 
 ### ⑥ Layer panel
 
-Everything on the page is listed here. Items higher in the list appear in front.
+At the top of the far-right area are two tabs, "Layers" and "Properties". Use "Layers" most of the time, and switch to "Properties" to fix text or balloon dialogue (Chapter 7, 7-6). The tab you chose opens again next time.
+
+The "Layers" tab lists everything on the page. Items higher in the list appear in front.
 
 - Click a row to select that item (and the panel containing it)
 - Use "↑" and "↓" to change the stacking order
@@ -150,7 +154,7 @@ The "Help" tab is a manual built into Comic Creator. It covers features in even 
 Help is available in Japanese, English, and Chinese, and follows the language chosen in the "Settings" tab.
 
 > **Tip**
-> This book is based on v1.77.0. If button names or positions differ from this book, search the Help tab to find the explanation for your current version.
+> This book is based on v1.78.0. If button names or positions differ from this book, search the Help tab to find the explanation for your current version.
 
 > **Chapter summary**
 > - The twelve tabs fall into three groups: "Create", "Create with AI", and "Support". The ones you use most are "Page" and "Layout"

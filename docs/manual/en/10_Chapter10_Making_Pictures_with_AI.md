@@ -156,7 +156,7 @@ With ComfyUI-Workflow-Studio (Workflow Studio below) installed, you can generate
 
 ### "Generate" in the Layout tab
 
-Press "Generate" in the Layout tab's control bar to open the generation window.
+Press "✨Generate" (to the right of "⊕") in the Layout tab's control bar to open the generation window.
 
 | Item | Description |
 | --- | --- |

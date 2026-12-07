@@ -477,6 +477,11 @@ def estimate_measure(text, font_svg):
     return sum(0.55 if _NARROW_RE.match(ch) else 1.0 for ch in text) * font_svg
 
 
+# Line-direction wrap multiplier (same as BUBBLE_TEXT_WRAP_BASE in main/09f-bubble-text.js
+# and WRAP_BASE in balloon-fit-core.js).
+_WRAP_BASE = 1.2
+
+
 def _text_factors(shape_type):
     return (math.sqrt(2) if shape_type in _OVAL_SHAPES else 1), (0.75 if shape_type in _ROUGH_SHAPES else 1)
 
@@ -557,7 +562,7 @@ def balloon_text_lines(text, rx, ry, shape_type, font_pt, vertical=True, measure
     pad = fs * 0.5
     k, safety = _text_factors(shape_type)
     rng = (ry if vertical else rx) * safety / k
-    lines, _ = wrap_lines(text, fs, max(fs, (rng - pad) * 2), vertical, measure or estimate_measure)
+    lines, _ = wrap_lines(text, fs, max(fs, max(0, rng - pad) * 2 * _WRAP_BASE), vertical, measure or estimate_measure)
     return lines
 
 
@@ -578,8 +583,8 @@ def _balloon_for_text(text, pt, chars, shape_type, vertical, measure, lh_mult):
     lines, max_line = wrap_lines(text, fs, max(fs, chars * fs), vertical, measure)
     along = max(max_line, fs)
     across = len(lines) * lh
-    w = across if vertical else along
-    h = along if vertical else across
+    w = across if vertical else along / _WRAP_BASE
+    h = along / _WRAP_BASE if vertical else across
     return {"rx": (k * (w / 2 + pad) / safety) * 1.02, "ry": (k * (h / 2 + pad) / safety) * 1.02, "lines": len(lines)}
 
 
