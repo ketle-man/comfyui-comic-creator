@@ -84,9 +84,9 @@ The image is aligned to the top left of the panel and sized to the full width of
 | --- | --- |
 | Move it | Drag the image |
 | Resize it | Select the image and drag the handles (round dots) that appear around it |
-| Center it in the panel | Select the image and press "OC" in the control bar |
-| Undo a mistake | Press "Undo" in the control bar |
-| Remove the image | Select the image and press "Delete" in the control bar (the Delete key also works) |
+| Center it in the panel | Select the image and press "⊕" (OC) in the control bar |
+| Undo a mistake | Press "↶" (Undo) in the control bar |
+| Remove the image | Select the image and press "✕" (Delete) in the control bar (the Delete key also works) |
 
 Put images into the remaining panels in the same way.
 
@@ -113,19 +113,19 @@ Drag the handles around the balloon to resize it. Change the direction and lengt
 ### Add dialogue
 
 1. Click the balloon to select it.
-2. Press "Embed Text". The "Embed Text" window opens.
+2. Press "Embed Text". The far-right area switches to the "Properties" tab, ready for typing in the "Text" box.
 
 3. Type the dialogue in "Text". You can use line breaks.
 4. Check "Vertical" if you want vertical text.
-5. Adjust "Font size:" and other settings, then press "Create".
+5. Adjust "pt" (the size of the characters) and other settings. There is no "Create" or "OK" button to press; changes are saved automatically.
 
-The dialogue is wrapped automatically inside the balloon. To change it later, double-click the balloon to open this window again.
+The dialogue is wrapped automatically inside the balloon. To change it later, select the balloon and open the "Properties" tab, or double-click the balloon.
 
 ## 4-6 Save and Add More Pages
 
 ### Save
 
-Press "Save" in the control bar. The current page is saved and registered to the work.
+Press "💾" (Save) at the right end of the control bar. The current page is saved and registered to the work.
 
 > **Tip**
 > Each operation on images and balloons is recorded in the browser as you go. Even so, it is a good habit to press "Save" at good stopping points.
@@ -166,5 +166,5 @@ Open the exported PNGs in an image viewer to check your pages. Your first page i
 > - "A4縦_3コマ" and "A4横_3コマ" are there from the start. To make your own, use "Page" tab > "Templates" > "Create Template"
 > - Create a work with "Page" tab > "Works" > "New Work". The screen then switches to the "Layout" tab
 > - Add pages to the work with the asset panel's "T" tab > "Insert as Page"
-> - Drag and drop images onto panels. Balloons: "Balloon" > "Insert". Dialogue: "Embed Text"
+> - Drag and drop images onto panels. Balloons: "Balloon" > "Insert". Dialogue: press "Embed Text" and type in "Properties" at the far right
 > - To export, select the work in "Works" and press "Export". Always check the "Pages:" range

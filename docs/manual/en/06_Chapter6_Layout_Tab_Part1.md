@@ -24,7 +24,7 @@ Choose the place by clicking a panel in the preview, or by clicking the "Overlay
 | Method | Steps |
 | --- | --- |
 | Drag and drop | Drop an image file from your PC onto the panel you want (Chapter 4, 4-4) |
-| Insert Image | Select a panel, press "Insert Image" in the control bar, and choose a file |
+| Insert Image | Select a panel, press "🖼" (Insert Image) in the control bar, and choose a file |
 | Asset panel | Choose an asset in the asset panel's "A" tab and press "Insert into Panel" (6-5) |
 
 The image is aligned to the top left of the panel and sized to the full width of the panel.
@@ -39,11 +39,11 @@ Click an image to show handles around it.
 | Resize | Drag a green handle (the aspect ratio is kept) |
 | Free transform | Hold Alt while dragging a green handle (the image stretches too) |
 | Rotate | Drag the yellow handle |
-| Re-center | Press "OC" in the control bar |
-| Delete | "Delete" in the control bar, or the Delete / Backspace key |
+| Re-center | Press "⊕" (OC) in the control bar |
+| Delete | "✕" (Delete) in the control bar, or the Delete / Backspace key |
 
 > **Tip**
-> If you move an image outside the panel and can no longer grab it, select its row in the layer panel and press "OC" to bring it back to the center of the panel.
+> If you move an image outside the panel and can no longer grab it, select its row in the layer panel and press "⊕" (OC) to bring it back to the center of the panel.
 
 ## 6-2 The Layer Panel
 
@@ -53,7 +53,7 @@ The layer panel lists what is on the page in the order "panel → items inside i
 
 | Button | What it does |
 | --- | --- |
-| ✕ | Delete the panel (its images, balloons, and sub-panels are deleted too; "Undo" brings them back) |
+| ✕ | Delete the panel (its images, balloons, and sub-panels are deleted too; "↶" (Undo) brings them back) |
 | □ / − | Show (□) / hide (−) the panel's border |
 | 🔓 / 🔒 | Lock / unlock everything inside the panel at once |
 
