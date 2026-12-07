@@ -999,7 +999,7 @@ const LANGUAGES = {
 
         // -- レイアウトタブ: フキダシ+テキスト作成モーダル --
         'bubbleText.openBtn': 'テキストを内包',
-        'bubbleText.openBtnTitle': '選択中のフキダシにテキストを内包・編集します',
+        'bubbleText.openBtnTitle': '選択中のフキダシのテキストを右ペインの「プロパティ」で編集します',
         'bubbleText.modalTitle': 'テキストを内包',
         'bubbleText.modalTitleEdit': '内包テキストを編集',
         'bubbleText.textLabel': 'テキスト',
@@ -1021,6 +1021,18 @@ const LANGUAGES = {
         'bubbleText.textRequired': 'テキストを入力してください',
         'bubbleText.selectShapeFirst': 'まず対象のフキダシを選択してください',
         'bubbleText.scriptInsertTitle': 'スクリプトタブのプロットで選択中のセル（シーン／要素／セリフ・説明等）を、内包テキストとして挿入します',
+        // -- レイアウトタブ: 右ペインのプロパティタブ（30-properties-panel.js） --
+        'props.tab': 'プロパティ',
+        'props.tabTitle': '選択中のテキスト・フキダシの内容をその場で編集します',
+        'props.empty': 'テキストまたはフキダシを選択してください',
+        'props.titleText': 'テキスト',
+        'props.titleBubble': 'フキダシのテキスト',
+        'props.wrapLabel': '折り返し幅:',
+        'props.wrapTitle': '1行（縦書きは1列）に詰める長さ。大きくすると改行が遅くなります（100%が標準）',
+        'props.paddingLabel': '余白:',
+        'props.paddingTitle': 'フキダシの輪郭とテキストの間の余白（文字サイズに対する割合）',
+        'asset.collapseTitle': 'アセットをたたむ（プレビューを広く使えます）',
+        'asset.expandTitle': 'アセットを開く',
 
         // -- レイアウトタブ: テキストサブタブ --
         'layout.fontTabSystem': 'システム',
@@ -3274,7 +3286,7 @@ const LANGUAGES = {
 
         // -- Layout tab: Bubble+Text creation modal --
         'bubbleText.openBtn': 'Embed Text',
-        'bubbleText.openBtnTitle': 'Embed or edit text in the selected speech bubble',
+        'bubbleText.openBtnTitle': 'Edit the text of the selected speech bubble in the Properties tab of the right pane',
         'bubbleText.modalTitle': 'Embed Text',
         'bubbleText.modalTitleEdit': 'Edit Embedded Text',
         'bubbleText.textLabel': 'Text',
@@ -3296,6 +3308,18 @@ const LANGUAGES = {
         'bubbleText.textRequired': 'Please enter text',
         'bubbleText.selectShapeFirst': 'Please select a speech bubble first',
         'bubbleText.scriptInsertTitle': 'Insert the selected cell (scene/element/dialogue etc.) from the Script tab plot as the embedded text',
+        // -- Layout tab: Properties tab in the right pane --
+        'props.tab': 'Properties',
+        'props.tabTitle': 'Edit the selected text or speech bubble in place',
+        'props.empty': 'Select a text or speech bubble',
+        'props.titleText': 'Text',
+        'props.titleBubble': 'Speech bubble text',
+        'props.wrapLabel': 'Wrap width:',
+        'props.wrapTitle': 'How long each line (column for vertical text) may be. Larger values wrap later (100% is the default)',
+        'props.paddingLabel': 'Padding:',
+        'props.paddingTitle': 'Space between the bubble outline and the text (relative to the font size)',
+        'asset.collapseTitle': 'Collapse the assets (more room for the preview)',
+        'asset.expandTitle': 'Open the assets',
 
         'layout.fontTabSystem': 'System',
         'layout.fontTabCategory': 'Category',
@@ -5526,7 +5550,7 @@ const LANGUAGES = {
 
         // -- 布局标签: 对话框+文字创建弹窗 --
         'bubbleText.openBtn': '内嵌文字',
-        'bubbleText.openBtnTitle': '在选中的对话框中内嵌或编辑文字',
+        'bubbleText.openBtnTitle': '在右侧面板的“属性”标签中编辑选中对话框的文字',
         'bubbleText.modalTitle': '内嵌文字',
         'bubbleText.modalTitleEdit': '编辑内嵌文字',
         'bubbleText.textLabel': '文字',
@@ -5548,6 +5572,18 @@ const LANGUAGES = {
         'bubbleText.textRequired': '请输入文字',
         'bubbleText.selectShapeFirst': '请先选择一个对话框',
         'bubbleText.scriptInsertTitle': '将脚本标签页情节中选中的单元格（场景／要素／台词・说明等）作为内嵌文字插入',
+        // -- 布局标签页: 右侧面板的属性标签 --
+        'props.tab': '属性',
+        'props.tabTitle': '直接编辑选中的文字或对话框的内容',
+        'props.empty': '请选择文字或对话框',
+        'props.titleText': '文字',
+        'props.titleBubble': '对话框文字',
+        'props.wrapLabel': '换行宽度:',
+        'props.wrapTitle': '每行（竖排为每列）可容纳的长度。数值越大换行越晚（100%为标准）',
+        'props.paddingLabel': '边距:',
+        'props.paddingTitle': '对话框轮廓与文字之间的边距（相对于字号的比例）',
+        'asset.collapseTitle': '收起素材（预览区域更宽）',
+        'asset.expandTitle': '打开素材',
 
         'layout.fontTabSystem': '系统',
         'layout.fontTabCategory': '类别',

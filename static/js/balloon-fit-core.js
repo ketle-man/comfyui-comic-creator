@@ -35,6 +35,9 @@ export function shapeFontScale(shapeType) {
     return SHAPE_FONT_SCALE[shapeType] || 1;
 }
 
+// 行（列）方向の折り返し長さの既定倍率（09f-bubble-text.js の BUBBLE_TEXT_WRAP_BASE と同じ値）
+const WRAP_BASE = 1.2;
+
 function textFactors(shapeType) {
     return { k: OVAL_SHAPES.has(shapeType) ? Math.SQRT2 : 1, safety: ROUGH_SHAPES.has(shapeType) ? 0.75 : 1 };
 }
@@ -47,7 +50,8 @@ export function wrapLines(text, fontSvg, maxExtent, vertical, measure) {
 }
 
 // 文字サイズpt・1行の上限charsで折り返したとき、テキストが収まるフキダシの半径(rx, ry)。
-// 09f側は hRange = rx*safety/k、折返し幅 = (hRange - padding)*2 なので、その逆算。
+// 09f側は range = rx*safety/k、行方向の折返し幅 = (range - padding)*2*WRAP_BASE、
+// 行を重ねる方向の幅 = (range - padding)*2 なので、その逆算。
 function balloonForText(text, pt, chars, shapeType, vertical, measure, lineHeightMult) {
     const fs = Math.round(pt * PT_TO_SVG);
     const pad = fs * 0.5;
@@ -56,8 +60,9 @@ function balloonForText(text, pt, chars, shapeType, vertical, measure, lineHeigh
     const { lines, maxLineExtent } = wrapLines(text, fs, Math.max(fs, chars * fs), vertical, measure);
     const along = Math.max(maxLineExtent, fs);   // 1行（1列）の長さ
     const across = lines.length * lh;            // 行（列）を重ねた厚み
-    const w = vertical ? across : along;
-    const h = vertical ? along : across;
+    // 行方向は WRAP_BASE 倍まで使えるので、その分だけ小さい半径で足りる
+    const w = vertical ? across : along / WRAP_BASE;
+    const h = vertical ? along / WRAP_BASE : across;
     // 1.02: 丸め誤差で09f側の折り返しが1行増えないための余裕
     return {
         rx: (k * (w / 2 + pad) / safety) * 1.02,

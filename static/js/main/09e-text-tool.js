@@ -20,6 +20,7 @@ import { state } from './01-state.js';
 import { _clearObjectSelection } from './08-panels-images.js';
 import { _scriptMangaGetSelectedDialogue } from './21a-script-manga.js';
 import { getOcrTextItems } from './29-ocr-tab.js';
+import { focusPropertiesFor } from './30-properties-panel.js';
 import { fitFontSize } from '../ocr-core.js';
 import { _fontMgrGroupOpen, _fontMgrLoadStyles, _fontMgrRenderTextStylePreview, _fontMgrToggleGroup } from './19-font-manager.js';
 import { _fontMgrLoadPresets } from './20-font-presets.js';
@@ -81,6 +82,9 @@ function initTextTools(textSvgEl, _imageSvgEl) {
     };
 
     textSvgEl.addEventListener('mousedown', (e) => {
+        // レイヤーパネルやプロパティ経由（新規作成直後など）で選択されたテキストにも
+        // ハンドル操作が効くよう、ローカルの選択をstateに合わせる
+        if (state.selectedTextEl !== selectedText) selectedText = state.selectedTextEl;
         // リサイズ・回転ハンドル
         const handle = e.target.closest('.text-handle');
         if (handle && selectedText) {
@@ -178,7 +182,7 @@ function initTextTools(textSvgEl, _imageSvgEl) {
         if (!state.balloon.isTextMode) return;
         if (e.target.closest('text') || e.target.closest('.text-handle')) return;
 
-        // 何もないところをクリックで新規追加
+        // 何もないところをクリックで新規追加（入力モーダルは出さず、仮の文字で作ってプロパティで編集する）
         const pt = getSvgPt(e.clientX, e.clientY);
         openTextInputDialog(pt.x, pt.y);
     });
@@ -187,12 +191,10 @@ function initTextTools(textSvgEl, _imageSvgEl) {
     textSvgEl.addEventListener('dblclick', (e) => {
         const textEl = e.target.closest('text');
         if (!textEl || textEl.closest('svg') !== textSvgEl || textEl.closest('.balloon-shape')) return;
-        if (_isObjectLocked(textEl)) return; // ロック中は編集モーダルを開かない
+        if (_isObjectLocked(textEl)) return; // ロック中は編集しない
         e.preventDefault();
         e.stopPropagation();
-        const x = parseFloat(textEl.getAttribute('x'));
-        const y = parseFloat(textEl.getAttribute('y'));
-        openTextInputDialog(x, y, textEl);
+        openTextInputDialog(0, 0, textEl);
     });
 
     _textToolsDocMouseMove = (e) => {
@@ -362,35 +364,31 @@ function initTextTools(textSvgEl, _imageSvgEl) {
     document.addEventListener('mouseup', _textToolsDocMouseUp);
 }
 
-function openTextInputDialog(x, y, editTextEl = null) {
-    state.pendingTextPosition = { x, y };
-    state.pendingEditTextEl = editTextEl;
-    const input = document.getElementById('text-input-field');
-    const dialog = document.getElementById('text-input-dialog');
-    if (input && dialog) {
-        if (editTextEl) {
-            // 既存テキストの内容を復元（tspanを改行で結合）
-            const lines = Array.from(editTextEl.querySelectorAll('tspan')).map(ts => ts.textContent);
-            input.value = lines.length > 0 ? lines.join('\n') : editTextEl.textContent;
-            // フォントファミリーをUIに同期
-            syncFontFamilyUI(editTextEl);
-        } else {
-            input.value = '';
-        }
-        dialog.style.display = 'flex';
-
-        const focusInput = () => {
-            input.focus();
-            if (document.activeElement !== input) {
-                input.click();
-                input.focus();
-            }
-            input.select();
-        };
-
-        setTimeout(focusInput, 50);
-        setTimeout(focusInput, 150);
+// 旧「テキスト入力」モーダルの入口。モーダルは廃止し、右ペインの「プロパティ」で編集する。
+// editTextEl あり: そのテキストを選択してプロパティの本文欄へフォーカスする。
+// editTextEl なし: (x, y) に仮の文字でテキストを作り、選択して本文欄を全選択する（そのまま打てば置き換わる）
+async function openTextInputDialog(x, y, editTextEl = null) {
+    let textEl = editTextEl;
+    if (!textEl) {
+        state.pendingTextPosition = { x, y };
+        state.pendingEditTextEl = null;
+        textEl = await applyTextInput(t('textTool.defaultText'));
+        if (!textEl) return;
     }
+    _selectTextElement(textEl);
+    focusPropertiesFor(textEl, { selectAll: !editTextEl });
+}
+
+// テキスト要素を単独選択する（レイヤーパネルの行クリックと同じ手順）
+function _selectTextElement(textEl) {
+    const svgEl = getPanelLayerSvg();
+    _clearObjectSelection();
+    state.selectedTextEl = textEl;
+    if (!textEl.dataset.angle) textEl.dataset.angle = '0';
+    syncFontFamilyUI(textEl);
+    if (svgEl) renderTextHandles(textEl, svgEl);
+    syncPanelSelectionToObject(textEl);
+    renderLayerPanel();
 }
 
 // テキスト要素の縦書き/横書きを切り替え、tspanの配置を再構築する
@@ -486,10 +484,10 @@ function _setTextElVertical(textEl, isVertical, keepCenter = false) {
     }
 }
 
-async function applyTextInput() {
+// state.pendingTextPosition の位置に text を新規作成する（state.pendingEditTextEl があればその内容を置き換える）。
+// 戻り値: 作成/更新したtext要素
+async function applyTextInput(text) {
     if (!state.pendingTextPosition) return;
-
-    const text = document.getElementById('text-input-field').value;
     if (!text) return;
 
     // 統合SVGを取得
@@ -576,7 +574,6 @@ async function applyTextInput() {
         await savePanelSvg(state.selectedPanelId || 'panel-0', overlaySvgEl);
     }
 
-    document.getElementById('text-input-dialog').style.display = 'none';
     state.pendingTextPosition = null;
     state.pendingEditTextEl = null;
     return resultTextEl;
@@ -610,9 +607,7 @@ async function insertScriptDialogueText() {
     const { x, y } = _getSelectedPanelCenter(overlaySvgEl);
     state.pendingTextPosition = { x, y };
     state.pendingEditTextEl = null;
-    const input = document.getElementById('text-input-field');
-    if (input) input.value = text;
-    await applyTextInput();
+    await applyTextInput(text);
 }
 
 // OCRタブの検出テキストを、オーバーレイに1件ずつテキスト要素として挿入する。
@@ -1082,10 +1077,7 @@ async function insertPresetPlaceholderText(preset) {
     const { x, y } = _getSelectedPanelCenter(overlaySvgEl);
     state.pendingTextPosition = { x, y };
     state.pendingEditTextEl = null;
-    const input = document.getElementById('text-input-field');
-    if (input) input.value = t('textTool.defaultText');
-
-    const createdEl = await applyTextInput();
+    const createdEl = await applyTextInput(t('textTool.defaultText'));
     if (createdEl) {
         _fontMgrApplyStyleAttrsToTextEl(createdEl, overlaySvgEl, style);
         await saveTextSvg(overlaySvgEl);
@@ -1128,10 +1120,7 @@ async function insertStylePlaceholderText(style) {
     const { x, y } = _getSelectedPanelCenter(overlaySvgEl);
     state.pendingTextPosition = { x, y };
     state.pendingEditTextEl = null;
-    const input = document.getElementById('text-input-field');
-    if (input) input.value = t('textTool.defaultText');
-
-    const createdEl = await applyTextInput();
+    const createdEl = await applyTextInput(t('textTool.defaultText'));
     if (createdEl) {
         _fontMgrApplyStyleAttrsToTextEl(createdEl, overlaySvgEl, style);
         await saveTextSvg(overlaySvgEl);

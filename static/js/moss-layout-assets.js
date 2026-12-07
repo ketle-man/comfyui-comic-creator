@@ -362,38 +362,48 @@ async function refreshAll() {
     if (_pmInited) await renderMossLayoutManager();
 }
 
-// ─── 折りたたみ（MOSS タブのときだけ） ───
-function isOpen() {
-    try { return localStorage.getItem(OPEN_KEY) === '1'; } catch { return false; }
+// ─── 折りたたみ（MOSS タブとレイアウトタブ） ───
+// MOSS は既定で閉じる（開くと右端の生成列を隠す）、レイアウトは既定で開く。開閉状態はタブごとに覚える
+const LAYOUT_OPEN_KEY = 'ccc_layout_asset_open';
+let _collapseTab = null; // 'moss' | 'layout' | null（開閉ボタンを出しているタブ）
+
+function isOpen(tab = _collapseTab) {
+    try {
+        if (tab === 'layout') return localStorage.getItem(LAYOUT_OPEN_KEY) !== '0';
+        return localStorage.getItem(OPEN_KEY) === '1';
+    } catch { return tab === 'layout'; }
 }
 
 function setOpen(open) {
-    try { localStorage.setItem(OPEN_KEY, open ? '1' : '0'); } catch { /* 保存できなくても動作は継続 */ }
-    applyMossAssetPanel(true);
+    try { localStorage.setItem(_collapseTab === 'layout' ? LAYOUT_OPEN_KEY : OPEN_KEY, open ? '1' : '0'); } catch { /* 保存できなくても動作は継続 */ }
+    applyMossAssetPanel(_collapseTab === 'moss', _collapseTab === 'layout');
 }
 
 /**
- * タブ切り替えのたびに呼ぶ（01-state.js の switchTab）。onMoss: 今のタブが MOSS-Image か。
- * MOSS では開閉ボタンを出し、開閉状態に合わせてアセットペインと右端の生成列を切り替える。他のタブでは元に戻す
+ * タブ切り替えのたびに呼ぶ（01-state.js の switchTab）。onMoss: 今のタブが MOSS-Image か、onLayout: レイアウトか。
+ * MOSS / レイアウトでは開閉ボタンを出し、開閉状態に合わせてアセットペインを切り替える。他のタブでは元に戻す。
+ * MOSS では開いている間、右端の生成列を隠す
  */
-function applyMossAssetPanel(onMoss) {
+function applyMossAssetPanel(onMoss, onLayout = false) {
     initMossLayoutAssets();
+    _collapseTab = onMoss ? 'moss' : (onLayout ? 'layout' : null);
     const panel = $('asset-panel');
     const btn = $('asset-collapse-btn');
     const mossTab = $('moss-tab');
-    const open = onMoss && isOpen();
-    panel?.classList.toggle('collapsed', onMoss && !open);
-    mossTab?.classList.toggle('moss-assets-open', open);
+    const open = !!_collapseTab && isOpen();
+    panel?.classList.toggle('collapsed', !!_collapseTab && !open);
+    mossTab?.classList.toggle('moss-assets-open', onMoss && open);
     if (btn) {
-        btn.style.display = onMoss ? '' : 'none';
+        btn.style.display = _collapseTab ? '' : 'none';
         btn.textContent = open ? '◀' : '▶';
-        const key = open ? 'mossLayout.collapseTitle' : 'mossLayout.expandTitle';
+        const key = onMoss ? (open ? 'mossLayout.collapseTitle' : 'mossLayout.expandTitle')
+            : (open ? 'asset.collapseTitle' : 'asset.expandTitle');
         btn.dataset.i18nTitle = key;
         btn.title = t(key);
     }
-    if (open) renderMossLayoutAssets();
-    // 幅が変わるのでレイアウトエディタのキャンバスを合わせ直す（moss.js は resize イベントで再描画する）
-    if (onMoss) requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+    if (onMoss && open) renderMossLayoutAssets();
+    // 幅が変わるのでキャンバスを合わせ直す（moss.js などは resize イベントで再描画する）
+    if (_collapseTab) requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
 }
 
 function initMossLayoutAssets() {

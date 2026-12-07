@@ -40,6 +40,7 @@ import { pushHistory, savePanelSvg } from './07-pages.js';
 import { saveGroupAsAsset, ungroupLayer } from './05-groups-move.js';
 import { _isSubPanelFrameMode, deleteSubPanel, renderSubPanelHandles, toggleSubPanelFrameMode } from './24-sub-panels.js';
 import { deletePanel } from './24b-panel-deform.js';
+import { refreshPropertiesPanel } from './30-properties-panel.js';
 
 // ── Alt+クリックで「同じ種類のオブジェクトをページ全体で一括表示/非表示切替」 ──
 // ページ（=getPanelLayerSvg()が返す統合SVG。全コマ+オーバーレイ+下書きを含む）内から、
@@ -85,6 +86,7 @@ function renderLayerPanel() {
 
     if (!container || !state.activePage) {
         listEl.innerHTML = `<p class="empty-message" style="font-size:12px;">${t('layer.noObjects')}</p>`;
+        refreshPropertiesPanel();
         return;
     }
 
@@ -899,6 +901,9 @@ function renderLayerPanel() {
     // 「図形をPNG変換」ボタン: 図形レイヤー選択中のみ有効
     const shapeToPngBtn = document.getElementById('layer-draw-shape-to-png');
     if (shapeToPngBtn) shapeToPngBtn.disabled = !state.selectedDrawEl;
+
+    // 右ペインの「プロパティ」タブを選択中のテキスト／フキダシに合わせる
+    refreshPropertiesPanel();
 }
 
 // ── 選択中オブジェクトの不透明度スライダー同期 ──

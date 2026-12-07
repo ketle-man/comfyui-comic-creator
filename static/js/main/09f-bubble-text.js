@@ -4,7 +4,7 @@
 // 既存の09b-balloon-shapes系（尻尾付き・雲もこもこ/なみなみ等、以下h2タイプ）にも
 // 同じテキスト内包の仕組みを統合する。
 // フキダシの形状作成は09a/09b/09c/09d側（h2挿入ボタン・ハンドル操作）に任せ、
-// 本ファイルは「選択中のフキダシにテキストを内包・編集する」モーダルUIとレンダリングのみを担う
+// 本ファイルは「選択中のフキダシにテキストを内包する」適用処理とレンダリングを担う（編集UIは30-properties-panel.js）
 // （導線は「フキダシ形状の作成・調整」と「テキストの詳細設定」の2つに分離する方針）。
 // type="module" として読み込まれる（ESモジュール化 G4）。09a〜09fは相互に密結合しており
 // 循環importが多数発生するが、循環先シンボルの参照はすべて関数内部に閉じているため安全。
@@ -22,9 +22,15 @@ import { saveOverlaySvg, updateShapePath } from './09b-balloon-shapes.js';
 import { renderHandles } from './09c-balloon-handles.js';
 import { state } from './01-state.js';
 import { _fontMgr, _fontMgrCatLabel, _fontMgrCatNames, _fontMgrGoogleList, _fontMgrLoad } from './19-font-manager.js';
-import { _scriptMangaGetSelectedDialogue } from './21a-script-manga.js';
+import { focusPropertiesFor } from './30-properties-panel.js';
 
 const BUBBLE_TEXT_PT_TO_SVG = 3.528; // 09a-balloon-init.js のフォントサイズ変換係数を踏襲
+// 行（縦書きは列）方向の折り返し長さの既定倍率。内接矩形（楕円は√2で割る）だけで測ると、
+// 見やすい文字サイズでは早く改行されすぎるため、行方向だけ1.2倍まで使う。
+// balloon-fit-core.js の WRAP_BASE と MCP の comic_logic.py の _WRAP_BASE も同じ値にすること
+const BUBBLE_TEXT_WRAP_BASE = 1.2;
+// 余白（文字サイズに対する割合）の既定値
+const BUBBLE_TEXT_PADDING_EM = 0.5;
 
 let _bubbleTextMeasureCanvas = null;
 
@@ -94,7 +100,10 @@ function _bubbleTextAreaFor(el) {
 function _bubbleTextRenderText(el, area) {
     const fontFamily = el.dataset.fontFamily || 'BIZ UDPGothic';
     const fontSizeSvg = parseFloat(el.dataset.fontSizeSvg) || 40;
-    const padding = fontSizeSvg * 0.5;
+    // 余白と折り返し幅はプロパティでフキダシごとに調整できる（未設定なら既定値）
+    const padEmRaw = parseFloat(el.dataset.textPaddingEm);
+    const padding = fontSizeSvg * (Number.isFinite(padEmRaw) ? padEmRaw : BUBBLE_TEXT_PADDING_EM);
+    const wrapScale = (parseFloat(el.dataset.textWrapScale) || 100) / 100;
     const text = el.dataset.bubbleText || '';
     const vertical = el.dataset.bubbleTextVertical === '1';
     // align=主軸（横書き=水平、縦書き=垂直）、valign=副軸（横書き=垂直、縦書き=水平）。
@@ -111,8 +120,11 @@ function _bubbleTextRenderText(el, area) {
     // 楕円形状は対角線方向の実効半径がrx/ryそのものより小さい（内接矩形相当のrx/k, ry/k）ため、
     // 折り返し判定だけでなく寄せ位置の計算にも同じkを反映し、どの方向に寄せてもpadding分の
     // 見た目マージンを確保する（端に寄せすぎて輪郭に接触しないようにするため）
-    const hRange = area.rx / k;
-    const vRange = area.ry / k;
+    // 行方向（横書き=水平、縦書き=垂直）だけ、既定倍率×折り返し幅の分まで伸ばす。
+    // 寄せ位置の計算も同じ範囲を使い、上寄せ・下寄せでも伸ばした範囲の端から並べる
+    const stretch = (range) => Math.max(0, range - padding) * BUBBLE_TEXT_WRAP_BASE * wrapScale + padding;
+    const hRange = vertical ? area.rx / k : stretch(area.rx / k);
+    const vRange = vertical ? stretch(area.ry / k) : area.ry / k;
 
     const ns = 'http://www.w3.org/2000/svg';
     let textEl = el.querySelector('.bubbletext-text');
@@ -266,13 +278,15 @@ async function _bubbleTextSaveFor(el, overlaySvgEl) {
     }
 }
 
-// モーダルで指定した内容を、選択中のフキダシ(el)へ適用する（textbox-*・h2タイプ共通の入口）。
+// プロパティで指定した内容を、選択中のフキダシ(el)へ適用する（textbox-*・h2タイプ共通の入口）。
 // rx/ryは変更しない（箱のサイズはハンドル操作、またはtextbox-*の既存サイズをそのまま使う）。
-async function applyBubbleTextToShape(el, { text, fontSizePt, textAlign, textValign, fontFamily, vertical, textColor, fillColor, borderEnabled, lineHeightMult, bold }) {
+// opts.history=false で履歴を積まない、opts.save=false で保存しない（プロパティの逐次反映では
+// 呼び出し側が編集の最初に1回だけ履歴を積み、保存は間引いて行うため）
+async function applyBubbleTextToShape(el, { text, fontSizePt, textAlign, textValign, fontFamily, vertical, textColor, fillColor, borderEnabled, lineHeightMult, bold, wrapScale, paddingEm }, opts = {}) {
     const overlaySvgEl = el.ownerSVGElement || el.closest('svg');
     if (!overlaySvgEl) return null;
 
-    pushHistory();
+    if (opts.history !== false) pushHistory();
 
     const fontSizeSvg = Math.round((fontSizePt || 150) * BUBBLE_TEXT_PT_TO_SVG);
     const ff = fontFamily || el.dataset.fontFamily || state.balloon.fontFamily || 'BIZ UDPGothic';
@@ -291,6 +305,13 @@ async function applyBubbleTextToShape(el, { text, fontSizePt, textAlign, textVal
     el.dataset.textColor = textColor || '#000000';
     el.dataset.lineHeightMult = lineHeightMult || 1.4;
     el.dataset.textBold = bold ? '1' : '0';
+    // 折り返し幅(%)・余白(字)は渡されたときだけ更新する（既定値のときは属性を持たない）
+    if (wrapScale !== undefined) {
+        if (Math.round(wrapScale) === 100) delete el.dataset.textWrapScale; else el.dataset.textWrapScale = Math.round(wrapScale);
+    }
+    if (paddingEm !== undefined) {
+        if (Math.abs(paddingEm - BUBBLE_TEXT_PADDING_EM) < 1e-6) delete el.dataset.textPaddingEm; else el.dataset.textPaddingEm = paddingEm;
+    }
 
     const kind = _bubbleTextShapeKind(el.dataset.shapeType);
     if (kind) {
@@ -311,16 +332,16 @@ async function applyBubbleTextToShape(el, { text, fontSizePt, textAlign, textVal
 
     if (state.selectedShapeId === el.id) renderHandles(el);
 
-    await _bubbleTextSaveFor(el, overlaySvgEl);
+    if (opts.save !== false) await _bubbleTextSaveFor(el, overlaySvgEl);
 
     return el;
 }
 
-// モーダル内のフォント選択(Google/システム/カテゴリのタブ切替)を初期化する。
+// フォント選択(Google/システム/カテゴリのタブ切替)を初期化する（プロパティペインで使う）。
 // レイアウトタブの#font-family周り（09a-balloon-init.js/09d-balloon-tools.js）と同じ
 // データソース（_fontMgrGoogleList/queryLocalFonts/_fontMgr.favorites）を使うが、
 // グローバルな#font-family固定ではなくモーダル内の要素を対象にした独立実装
-// （モーダルは開閉のたびにDOMを作り直すため、対象要素を都度この関数へ渡す）。
+// （プロパティペインは選択が変わるたびにDOMを作り直すため、対象要素を都度この関数へ渡す）。
 function _bubbleTextInitFontTabs(dialog, preferredFont) {
     const tabs = dialog.querySelectorAll('.btm-font-tab');
     const favCatSel = dialog.querySelector('#btm-font-fav-cat');
@@ -418,243 +439,15 @@ function _bubbleTextInitFontTabs(dialog, preferredFont) {
     }
 }
 
-// ============================================================
-// モーダルUI（text-style-modal.js と同じ「動的<div>生成」パターン）
-// existingEl（選択中のフキダシ）は必須。呼び出し元(09a-balloon-init.js)で
-// フキダシ未選択時はアラートを出してこの関数を呼ばない。
-// ============================================================
-
+// 旧「テキストを内包」モーダルの入口。モーダルは廃止し、右ペインの「プロパティ」で編集する
+// （修正のたびにモーダルを閉じないと仕上がりを確認できなかったため）。
+// 呼び出し元（「テキストを内包」ボタン・ダブルクリック）はこの名前のまま使う。
 function openBubbleTextModal(existingEl) {
     if (!existingEl) return;
-
-    const isTextboxKind = !!_bubbleTextShapeKind(existingEl.dataset.shapeType);
-    const hasText = !!(existingEl.dataset.bubbleText && existingEl.dataset.bubbleText.trim());
-    let textAlign = existingEl.dataset.textAlign || 'center';
-    let textValign = existingEl.dataset.textValign || 'center';
-    let isVertical = existingEl.dataset.bubbleTextVertical === '1';
-
-    const overlay = document.createElement('div');
-    overlay.className = 'tsm-overlay';
-
-    const dialog = document.createElement('div');
-    dialog.className = 'tsm-dialog btm-dialog';
-    dialog.innerHTML = `
-        <div class="tsm-header">
-            <h3>${t(hasText ? 'bubbleText.modalTitleEdit' : 'bubbleText.modalTitle')}</h3>
-            <button type="button" id="btm-close-btn" class="tsm-close-btn" title="${t('common.close')}">×</button>
-        </div>
-        <div class="tsm-body btm-body">
-            <div class="btm-controls">
-                <div class="fontmgr-style-group" style="flex-direction:column; align-items:stretch;">
-                    <label class="fontmgr-style-group-label" style="display:flex; align-items:center; justify-content:space-between;">
-                        <span>${t('bubbleText.textLabel')}</span>
-                        <button type="button" id="btm-script-insert-btn" class="btn small" title="${t('bubbleText.scriptInsertTitle')}">Insert</button>
-                    </label>
-                    <textarea id="btm-text-input" placeholder="${t('bubbleText.textPlaceholder')}" rows="5"></textarea>
-                </div>
-                <div class="fontmgr-style-group">
-                    <label>${t('bubbleText.fontSizeLabel')}</label>
-                    <input type="number" id="btm-font-size" min="10" max="999" value="150" style="width:60px;" />
-                    <label style="margin-left:10px; display:flex; align-items:center; gap:4px;">
-                        <input type="checkbox" id="btm-vertical" /> ${t('bubbleText.verticalLabel')}
-                    </label>
-                    <label style="margin-left:10px;">${t('bubbleText.textColorLabel')}</label>
-                    <select id="btm-text-color">
-                        <option value="#000000">${t('common.black')}</option>
-                        <option value="#FFFFFF">${t('common.white')}</option>
-                        <option value="#FF0000">${t('common.red')}</option>
-                        <option value="#0000FF">${t('common.blue')}</option>
-                    </select>
-                    <label style="margin-left:10px; display:flex; align-items:center; gap:4px;">
-                        <input type="checkbox" id="btm-bold" /> ${t('bubbleText.boldLabel')}
-                    </label>
-                </div>
-                <div class="fontmgr-style-group">
-                    <label>${t('bubbleText.lineHeightLabel')}</label>
-                    <input type="range" id="btm-line-height" min="0.8" max="3" step="0.1" value="1.4" style="width:100px;" />
-                    <span id="btm-line-height-val" style="font-size:11px; min-width:24px;">1.4</span>
-                </div>
-                ${isTextboxKind ? `
-                <div class="fontmgr-style-group">
-                    <label>${t('bubbleText.fillColorLabel')}</label>
-                    <input type="color" id="btm-fill-color" value="#FFFFFF" />
-                    <label style="margin-left:10px; display:flex; align-items:center; gap:4px;">
-                        <input type="checkbox" id="btm-border-enable" checked /> ${t('bubbleText.borderLabel')}
-                    </label>
-                </div>` : ''}
-                <div class="fontmgr-style-group">
-                    <label class="fontmgr-style-group-label" id="btm-valign-label">${t('bubbleText.valignLabelH')}</label>
-                    <div class="btm-shape-btns">
-                        <button type="button" class="btn small secondary btm-valign-btn" data-valign="top"></button>
-                        <button type="button" class="btn small secondary btm-valign-btn" data-valign="center">${t('font.alignCenter')}</button>
-                        <button type="button" class="btn small secondary btm-valign-btn" data-valign="bottom"></button>
-                    </div>
-                    <label class="fontmgr-style-group-label" id="btm-align-label" style="margin-left:10px;">${t('font.alignLabel')}</label>
-                    <div class="btm-shape-btns">
-                        <button type="button" class="btn small secondary btm-align-btn" data-align="left"></button>
-                        <button type="button" class="btn small secondary btm-align-btn" data-align="center">${t('font.alignCenter')}</button>
-                        <button type="button" class="btn small secondary btm-align-btn" data-align="right"></button>
-                    </div>
-                </div>
-                <div class="fontmgr-style-group" style="flex-direction:column; align-items:stretch;">
-                    <label class="fontmgr-style-group-label">${t('bubbleText.fontLabel')}</label>
-                    <div class="btm-font-tabs">
-                        <span class="font-source-tab btm-font-tab active-font-tab" data-src="google" style="color:#66bb6a;">Google</span>
-                        <span class="font-source-tab btm-font-tab" data-src="system" style="color:#4fc3f7;" data-i18n="layout.fontTabSystem">${t('layout.fontTabSystem')}</span>
-                        <span class="font-source-tab btm-font-tab" data-src="favorites" style="color:#ff6e40;">${t('layout.fontTabCategory')}</span>
-                        <select id="btm-font-fav-cat" style="display:none; font-size:11px; max-width:90px;">
-                            <option value="">${t('layout.fontCatAll')}</option>
-                        </select>
-                        <span id="btm-font-reload" style="display:none; font-size:11px; cursor:pointer; color:#0066cc; text-decoration:underline; white-space:nowrap;">${t('layout.reloadFonts')}</span>
-                    </div>
-                    <select id="btm-font-family"></select>
-                </div>
-            </div>
-        </div>
-        <div class="tsm-footer">
-            <button type="button" id="btm-cancel-btn" class="btn secondary">${t('common.cancel')}</button>
-            <button type="button" id="btm-create-btn" class="btn primary">${t(hasText ? 'bubbleText.updateBtn' : 'bubbleText.createBtn')}</button>
-        </div>
-    `;
-    overlay.appendChild(dialog);
-    document.body.appendChild(overlay);
-
-    const $ = id => dialog.querySelector('#' + id);
-
-    // 整列ボタンのラベルは横書き=左/中央/右、縦書き=上/中央/下（各列内での位置の意味になるため）
-    const syncAlignLabels = () => {
-        const leftBtn = dialog.querySelector('.btm-align-btn[data-align="left"]');
-        const rightBtn = dialog.querySelector('.btm-align-btn[data-align="right"]');
-        leftBtn.textContent = isVertical ? t('bubbleText.alignTop') : t('font.alignLeft');
-        rightBtn.textContent = isVertical ? t('bubbleText.alignBottom') : t('font.alignRight');
-    };
-    syncAlignLabels();
-
-    const syncAlignButtons = () => {
-        dialog.querySelectorAll('.btm-align-btn').forEach(b => {
-            const active = b.dataset.align === textAlign;
-            b.classList.toggle('active', active);
-            b.classList.toggle('secondary', !active);
-        });
-    };
-    syncAlignButtons();
-
-    dialog.querySelectorAll('.btm-align-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            textAlign = btn.dataset.align;
-            syncAlignButtons();
-        });
-    });
-
-    // 副軸（横書き=上下、縦書き=左右）の整列ラベル・ボタン。延長フキダシを重ねて配置した際に
-    // テキストを隅へ寄せられるよう、主軸整列とは独立した2軸目として提供する
-    const syncValignLabels = () => {
-        const valignLabel = $('btm-valign-label');
-        const topBtn = dialog.querySelector('.btm-valign-btn[data-valign="top"]');
-        const bottomBtn = dialog.querySelector('.btm-valign-btn[data-valign="bottom"]');
-        valignLabel.textContent = isVertical ? t('bubbleText.valignLabelV') : t('bubbleText.valignLabelH');
-        topBtn.textContent = isVertical ? t('font.alignLeft') : t('bubbleText.alignTop');
-        bottomBtn.textContent = isVertical ? t('font.alignRight') : t('bubbleText.alignBottom');
-    };
-    syncValignLabels();
-
-    const syncValignButtons = () => {
-        dialog.querySelectorAll('.btm-valign-btn').forEach(b => {
-            const active = b.dataset.valign === textValign;
-            b.classList.toggle('active', active);
-            b.classList.toggle('secondary', !active);
-        });
-    };
-    syncValignButtons();
-
-    dialog.querySelectorAll('.btm-valign-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            textValign = btn.dataset.valign;
-            syncValignButtons();
-        });
-    });
-
-    const vertCheck = $('btm-vertical');
-    vertCheck.checked = isVertical;
-    vertCheck.addEventListener('change', () => {
-        isVertical = vertCheck.checked;
-        syncAlignLabels();
-        syncValignLabels();
-    });
-
-    // フォント選択（Google/システム/カテゴリのタブ切替。レイアウトタブのテキストツールと同じ構成）
-    const preferredFont = existingEl.dataset.fontFamily || state.balloon.fontFamily;
-    _bubbleTextInitFontTabs(dialog, preferredFont);
-
-    $('btm-text-input').value = existingEl.dataset.bubbleText || '';
-    $('btm-font-size').value = Math.round((parseFloat(existingEl.dataset.fontSizeSvg) || 0) / BUBBLE_TEXT_PT_TO_SVG) || 150;
-    const curLineHeight = parseFloat(existingEl.dataset.lineHeightMult) || 1.4;
-    $('btm-line-height').value = curLineHeight;
-    $('btm-line-height-val').textContent = curLineHeight.toFixed(1);
-    $('btm-line-height').addEventListener('input', (e) => {
-        $('btm-line-height-val').textContent = parseFloat(e.target.value).toFixed(1);
-    });
-    const presetColors = ['#000000', '#FFFFFF', '#FF0000', '#0000FF'];
-    const curTextColor = existingEl.dataset.textColor || '#000000';
-    $('btm-text-color').value = presetColors.includes(curTextColor.toUpperCase()) ? curTextColor.toUpperCase() : '#000000';
-    $('btm-bold').checked = existingEl.dataset.textBold === '1';
-
-    if (isTextboxKind) {
-        $('btm-fill-color').value = /^#[0-9a-f]{6}$/i.test(existingEl.getAttribute('fill')) ? existingEl.getAttribute('fill') : '#FFFFFF';
-        const strokeW = parseFloat(existingEl.getAttribute('stroke-width'));
-        $('btm-border-enable').checked = existingEl.getAttribute('stroke') !== 'none' && strokeW > 0;
-    }
-
-    const close = () => document.body.removeChild(overlay);
-    const onKeydown = (e) => { if (e.key === 'Escape') closeAndCleanup(); };
-    document.addEventListener('keydown', onKeydown);
-    const closeAndCleanup = () => { document.removeEventListener('keydown', onKeydown); close(); };
-
-    // スクリプトタブのプロットで選択中のセル（シーン／要素／セリフ・説明等）を、
-    // テキストエリアのカーソル位置に挿入する（09e-text-tool.js の insertScriptDialogueText と同じ取得元）
-    $('btm-script-insert-btn').addEventListener('click', () => {
-        const text = _scriptMangaGetSelectedDialogue();
-        if (text == null) { alert(t('textTool.selectScriptCell')); return; }
-        if (!text.trim()) { alert(t('textTool.emptyCell')); return; }
-        const textarea = $('btm-text-input');
-        const start = textarea.selectionStart ?? textarea.value.length;
-        const end = textarea.selectionEnd ?? textarea.value.length;
-        textarea.value = textarea.value.slice(0, start) + text + textarea.value.slice(end);
-        textarea.focus();
-        const pos = start + text.length;
-        textarea.setSelectionRange(pos, pos);
-    });
-
-    $('btm-close-btn').addEventListener('click', closeAndCleanup);
-    $('btm-cancel-btn').addEventListener('click', closeAndCleanup);
-    overlay.addEventListener('click', e => { if (e.target === overlay) closeAndCleanup(); });
-
-    $('btm-create-btn').addEventListener('click', async () => {
-        const text = $('btm-text-input').value;
-        if (!text || !text.trim()) { alert(t('bubbleText.textRequired')); return; }
-        const params = {
-            text,
-            fontSizePt: parseInt($('btm-font-size').value, 10) || 150,
-            textAlign,
-            textValign,
-            fontFamily: $('btm-font-family').value || undefined,
-            vertical: isVertical,
-            textColor: $('btm-text-color').value,
-            lineHeightMult: parseFloat($('btm-line-height').value) || 1.4,
-            bold: $('btm-bold').checked,
-        };
-        if (isTextboxKind) {
-            params.fillColor = $('btm-fill-color').value;
-            params.borderEnabled = $('btm-border-enable').checked;
-        }
-        await applyBubbleTextToShape(existingEl, params);
-        closeAndCleanup();
-    });
-
-    setTimeout(() => $('btm-text-input').focus(), 50);
+    focusPropertiesFor(existingEl, { selectAll: false });
 }
 
-// フキダシ（textbox-* または h2タイプ）をダブルクリックするとテキスト内包/編集モーダルを開けるようにする。
+// フキダシ（textbox-* または h2タイプ）をダブルクリックすると、プロパティの本文欄へ移れるようにする。
 // 09e-text-tool.js の dblclick(テキスト単体の再編集ダイアログ)と同じsvgEl・同じイベントを奪い合うため、
 // キャプチャフェーズで先取りしてstopImmediatePropagationし、テキストダイアログが二重に開かないようにする
 let _bubbleTextDblClickHandler = null;
@@ -662,7 +455,7 @@ function initBubbleTextTools(svgEl) {
     if (!svgEl) return;
     if (_bubbleTextDblClickHandler) svgEl.removeEventListener('dblclick', _bubbleTextDblClickHandler, true);
     _bubbleTextDblClickHandler = (e) => {
-        // 選択中フキダシのテキスト点線ボックスの三角コーナー（ハンドル層）のダブルクリックでも同じモーダルを開く
+        // 選択中フキダシのテキスト点線ボックスの三角コーナー（ハンドル層）のダブルクリックでも同じ
         const shape = e.target.closest('.balloon-shape')
             || (e.target.closest('.balloon-textbox-mark') ? document.getElementById(state.selectedShapeId) : null);
         if (!shape || !_bubbleTextCanHoldText(shape.dataset.shapeType)) return;
@@ -675,7 +468,7 @@ function initBubbleTextTools(svgEl) {
 }
 
 export {
-    BUBBLE_TEXT_PT_TO_SVG, _bubbleTextAreaFor, _bubbleTextCanHoldText, _bubbleTextInitFontTabs,
+    BUBBLE_TEXT_PADDING_EM, BUBBLE_TEXT_PT_TO_SVG, BUBBLE_TEXT_WRAP_BASE, _bubbleTextAreaFor, _bubbleTextCanHoldText, _bubbleTextInitFontTabs,
     _bubbleTextRenderText, _bubbleTextSaveFor, _bubbleTextShapeKind, _bubbleTextSyncH2Text,
     _bubbleTextUpdateShape, _bubbleTextWrapLines, _isBubbleTextType, _isH2BalloonType,
     applyBubbleTextToShape, initBubbleTextTools, openBubbleTextModal,

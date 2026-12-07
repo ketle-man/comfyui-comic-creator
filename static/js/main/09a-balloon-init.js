@@ -29,7 +29,7 @@ import {
 } from './09d-balloon-tools.js';
 import {
     _setTextElVertical, _fontMgrExtractStyleFromTextEl, _fontMgrApplyStyleAttrsToTextEl,
-    applyStyleToSelectedText, insertStylePlaceholderText, insertScriptDialogueText, insertOcrTexts, applyTextInput,
+    applyStyleToSelectedText, insertStylePlaceholderText, insertScriptDialogueText, insertOcrTexts,
 } from './09e-text-tool.js';
 import { _bubbleTextCanHoldText } from './09f-bubble-text.js';
 import { convertTextToPng } from './12-text-png-export.js';
@@ -453,46 +453,6 @@ function initBalloonManager() {
         });
     }
 
-    // テキスト入力ダイアログ
-    const dialogOk = document.getElementById('text-input-ok');
-    const dialogCancel = document.getElementById('text-input-cancel');
-    const textInputField = document.getElementById('text-input-field');
-
-    if (textInputField) {
-        const stop = (e) => { e.stopImmediatePropagation(); };
-        textInputField.addEventListener('keydown', stop, true);
-        textInputField.addEventListener('keyup', stop, true);
-        textInputField.addEventListener('keypress', stop, true);
-
-        textInputField.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') {
-                e.preventDefault();
-                e.stopImmediatePropagation();
-                document.getElementById('text-input-dialog').style.display = 'none';
-                state.pendingTextPosition = null;
-            }
-            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                e.preventDefault();
-                applyTextInput();
-            }
-        });
-
-        textInputField.addEventListener('mousedown', (e) => {
-            e.stopPropagation();
-        });
-    }
-
-    if (dialogCancel) {
-        dialogCancel.addEventListener('click', () => {
-            document.getElementById('text-input-dialog').style.display = 'none';
-            state.pendingTextPosition = null;
-        });
-    }
-
-    if (dialogOk) {
-        dialogOk.addEventListener('click', applyTextInput);
-    }
-
     // ── h2フキダシ挿入ボタン ──
     const h2InsertBtn = document.getElementById('h2-insert-btn');
     if (h2InsertBtn) {
@@ -523,7 +483,7 @@ function initBalloonManager() {
             const selectedEl = state.selectedShapeId ? document.getElementById(state.selectedShapeId) : null;
             const canHoldText = selectedEl && typeof _bubbleTextCanHoldText === 'function' && _bubbleTextCanHoldText(selectedEl.dataset.shapeType);
             if (!canHoldText) { alert(t('bubbleText.selectShapeFirst')); return; }
-            openBubbleTextModal(selectedEl);
+            openBubbleTextModal(selectedEl); // 右ペインの「プロパティ」を開いて本文欄へフォーカスする
         });
     }
 
