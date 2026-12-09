@@ -84,6 +84,7 @@
 
 - 使用 Gemini API 生成图像（正向/负向提示词、模型、分辨率）。可选模型：`gemini-3.1-flash-lite-image` / `gemini-3.1-flash-image` / `gemini-3-pro-image` / `gemini-nano-banana-2.1` / `gemini-nano-banana-3`
 - **Nano Banana 3（`gemini-nano-banana-3`）** — Google 于 2026 年 12 月发布的最新模型（仅限 Gemini API 付费层级）。输出分辨率可选 **8K**（仅 Nano Banana 3，每张约 $0.34，生成前会确认），并可选择“思考级别”（模型默认 MEDIUM / MINIMAL / HIGH）。1K～4K 的费用与 `gemini-nano-banana-2.1` 相同。在半自动漫画、Auto 标签和 MCP 中也可选择该模型。由于 ComfyUI 尚无对应节点，原生方式不支持
+  - **功能**（仅 NB3）：**透明背景**（带透明通道的 PNG，配合 I2I 图像和“只抠出……”可抠图）／**图层分离**（将背景、人物和物体分成各自的透明 PNG，点击“在 Image 标签中作为图层打开”可叠加打开，原始 SVG 也会保存）／**放大**（将 I2I 图像放大到 2K/4K/8K）
 - 输出分辨率可指定为 1K（默认）/2K/4K（仅部分模型支持），I2I 最多可添加 14 张参考图像
 - 生成的图像会自动保存到 ComfyUI 本体的 `output/cc_nanobanana` 文件夹
 - 生成历史会记录到JSON Lines格式的文件（`output/cc_nanobanana/history.jsonl`，1行1条JSON：日期时间・模型・分辨率・提示词等），可通过自动记录复选框或针对单次结果的手动按钮记录（编辑・删除请直接打开该文件）

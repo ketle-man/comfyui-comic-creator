@@ -2,6 +2,37 @@
 
 ---
 
+## 2026-12-09（未リリース・ブランチ `feature/nanobanana3-phase2`: Nano Banana 3 の背景透過・レイヤー分解・アップスケール）
+
+**きっかけ**
+- v1.79.0 の続き（`PLAN_nanobanana3.md` の Phase 2）。
+
+**実測（generateContent。いずれも Interactions API 用とされる項目だが imageConfig で通った）**
+- `imageConfig.background: "transparent"` → アルファ付き PNG（コーヒーカップの例で約83%が完全透明）。I2I 画像＋「女の子だけを切り抜いて」で切り抜きになった。
+- `imageConfig.task: "svg_layering"` → SVG（`image/svg+xml`、base64）と PNG プレビューの2パーツ。SVG は `<defs>` に `<g id="subject-*"><image/></g>`、本体は下から `<rect>`（白の下地）→ `<g id="layer-background">`（人物を消して描き足した JPEG）→ `<g id="layer-*"><use href="#subject-*"/></g>`。マンガのコマで「背景・窓枠・人物」にきれいに分かれた（約45秒、SVG 約6MB）。文字のない絵では `<text>` は出なかった。
+- `imageConfig.task: "upscale"` は認識される（aspectRatio を付けると「aspect_ratio is not supported for upsampling」の 400）。成功例はまだ実測していない。
+- `imageConfig.outputMimeType` は未知のフィールド（400）。
+
+**実装**
+- `py/ccc.py` `handle_nanobanana_generate`: `background`（transparent/opaque/auto）と `task`（svg_layering/upscale）を受け付ける。task 指定時は `imageConfig` を `{task}`（＋upscale は imageSize。2K 未満なら 2K）にし、aspectRatio は付けない。upscale は画像だけを送り、画像がなければ `nanobanana_task_needs_image`。svg_layering は指示が空なら既定の英文を入れる。task 指定時は1回分だけ・タイムアウト 300 秒。応答パーツの mime が `image/svg+xml` のものは `images` に混ぜず `svgs` で返す（従来の呼び出し側はラスター画像だけを想定しているため）。不正値は `nanobanana_invalid_option`。履歴に background / task を記録。
+- `handle_save_nanobanana_image`: 拡張子を画像と `.svg` に限定した（同一オリジンで配信されるため。以前は `.html` なども保存できた）。
+- `static/js/nanobanana.js`: NB3（Gemini API 方式）のときだけ「機能」セレクト（通常／背景を透過／レイヤー分解／アップスケール）を表示。レイヤー分解は SVG を `cc_nanobanana` に保存し、`splitLayeredSvg()` で「defs＋そのレイヤーの `<g>` だけ」の SVG を `<img>` で描いてレイヤーごとの透過 PNG（viewBox の大きさ）にし、結果のサムネイルに並べる（`mix-blend-mode` はレイヤーの合成モードとして引き継ぐ）。「Imageタブでレイヤーとして開く」ボタンで `window._ccImageTab.openLayerSet()` に渡す。生の応答を返す `requestNanobananaGenerateRaw()` を追加（`requestNanobananaGenerate()` はその薄いラッパー）。
+- `static/js/image-tab.js` `openLayerSet({name,width,height,layers})`: 新規ドキュメントとして開く。作業中なら confirm。**LayerManager の `layers` は先頭が一番上**（`composite()` は末尾から描く）ため、下から順の入力を反転して渡す（反転し忘れると背景が一番上に来て人物が隠れた）。
+- `static/js/image-tab/LayerManager.js` `Layer.fromJSON`: `json.id` が無いと `undefined` で上書きしていたので、コンストラクタの自動生成IDを残すようにした（PSD 読み込みも id を渡しておらず、同じ問題があった）。
+- `py/mcp_server/tools.py` `nanobanana_generate`: `background` / `task` を追加。svg_layering の SVG も保存して `layered_svg` で返す。
+- i18n（日英中）・ヘルプ・README を更新。
+
+**確認**
+- ハンドラ単体（スタブ＋urlopen 差し替え）: 透過・レイヤー分解（svgs の分離、既定の指示）・upscale（2K 補完、8K、画像なしエラー）・不正値。
+- ブラウザ（Claude in Chrome）: ページ内で生成 API だけを差し替え、実測で得た本物の SVG とプレビューを返して、Nanobanana タブの生成ボタンから「レイヤー分解 → サムネイル4枚（プレビュー＋background / window-frame / girl）→ Imageタブで開く」まで通した。保存・履歴・Eagle も差し替えたので、ファイルや履歴は増えていない。確認後、生成方式の設定は元に戻した。
+- 未確認: ComfyUI 再起動後に実際の API で通すこと（特に upscale の成功例）。マスク編集は未着手（generateContent での指定方法が不明。Interactions API の image annotations が前提の可能性）。
+
+**How to apply**
+- NB3 の新しい項目は、ドキュメントが Interactions API の書き方（snake_case の `response_format` / `generation_config.image_config`）でも、generateContent の `imageConfig`（camelCase）に同じ名前で入れると通ることが多い。未知のフィールドなら 400 でフィールド名が返るので、課金なしで確かめられる。
+- Image タブにレイヤーを渡すときは「先頭が一番上」に注意。
+
+---
+
 ## 2026-12-09（v1.79.0: Nano Banana 3（gemini-nano-banana-3）対応、8K 出力・思考レベル）
 
 **きっかけ**
