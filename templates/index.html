@@ -2112,6 +2112,7 @@
                         <option value="" data-i18n="nb.opNormal">通常の生成</option>
                         <option value="transparent" data-i18n="nb.opTransparent">背景を透過（切り抜き）</option>
                         <option value="layers" data-i18n="nb.opLayers">レイヤー分解</option>
+                        <option value="svg" data-i18n="nb.opSvg">SVG（ベクター）で生成</option>
                         <option value="upscale" data-i18n="nb.opUpscale">アップスケール（2K/4K/8K）</option>
                       </select>
                     </div>
@@ -2223,6 +2224,10 @@
                 </div>
                 <div class="control-row" id="nanobanana-open-layers-row" style="margin-top:6px; display:none">
                   <button id="nanobanana-open-layers-btn" class="btn secondary" style="width:100%" data-i18n="nb.openLayersBtn">Imageタブでレイヤーとして開く</button>
+                </div>
+                <div class="control-row" id="nanobanana-svg-row" style="margin-top:6px; display:none; gap:6px">
+                  <button id="nanobanana-svg-insert-btn" class="btn secondary" style="flex:1" data-i18n="nb.svgInsertBtn">コマにSVGで挿入</button>
+                  <button id="nanobanana-svg-download-btn" class="btn secondary" style="flex:1" data-i18n="nb.svgDownloadBtn">SVGを保存</button>
                 </div>
                 <div class="control-row nb-cloud-only" style="margin-top:6px">
                   <button id="nanobanana-history-record-btn" class="btn secondary" style="width:100%" disabled data-i18n="nb.historyRecordBtn">履歴に記録</button>

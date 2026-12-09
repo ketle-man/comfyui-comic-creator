@@ -4,7 +4,9 @@
  */
 
 import { t, resolveBackendError } from './i18n.js';
-import { insertImage } from './main/08-panels-images.js';
+import { insertImage, getBoundingBoxFromPoints } from './main/08-panels-images.js';
+import { insertGroupAsset, sanitizeSvgTree } from './main/02-assets.js';
+import { getPanelLayerSvg } from './main/04b-layer-panel-render.js';
 import { saveToEagle, _eagleSettings, sendMultiImageI2IToWorkflowStudio } from './main/14-integrations.js';
 import { attachTranslateButton, refreshTranslateButtons, autoTranslateTexts } from './prompt-translate.js';
 import { state, switchTab } from './main/01-state.js';
@@ -456,12 +458,46 @@ class NanobananaManager {
         document.getElementById('nanobanana-insert-btn')?.addEventListener('click', () => this.insertToPanel());
         // レイヤー分解の結果を Image タブで開く
         document.getElementById('nanobanana-open-layers-btn')?.addEventListener('click', () => this.openLayerSetInImageTab());
+        document.getElementById('nanobanana-svg-insert-btn')?.addEventListener('click', () => this.insertSvgToPanel());
+        document.getElementById('nanobanana-svg-download-btn')?.addEventListener('click', () => this.downloadSvg());
     }
 
-    // 直近の結果がレイヤー分解のときだけ「Imageタブでレイヤーとして開く」を出す
+    // 直近の結果がレイヤー分解のときだけ「Imageタブでレイヤーとして開く」、SVGモードのときだけ「コマにSVGで挿入／SVGを保存」を出す
     updateLayerSetUi() {
         const row = document.getElementById('nanobanana-open-layers-row');
         if (row) row.style.display = this.lastLayerSet?.layers.length ? '' : 'none';
+        const svgRow = document.getElementById('nanobanana-svg-row');
+        if (svgRow) svgRow.style.display = this.lastSvg ? 'flex' : 'none';
+    }
+
+    // SVGモードの結果を、選択中のコマ（またはオーバーレイ）にベクターのままグループとして挿入する
+    async insertSvgToPanel() {
+        if (!this.lastSvg) return;
+        if (!state.selectedPanelId && !state.selectedOverlay) {
+            alert(t('nb.selectTargetPanel'));
+            return;
+        }
+        const mb = this.lastSvg.text.length / (1024 * 1024);
+        // 絵の部分が画像で埋め込まれたSVGは数MBになり、作品データが重くなる
+        if (mb > 2 && !confirm(t('nb.svgLarge', mb.toFixed(1)))) return;
+        try {
+            const assetSvg = buildSvgAssetForPanel(this.lastSvg.text, this.lastSvg.name);
+            await insertGroupAsset(assetSvg);
+        } catch (e) {
+            console.error('SVG insert error:', e);
+            alert(t('common.errorPrefix', e.message));
+        }
+    }
+
+    downloadSvg() {
+        if (!this.lastSvg) return;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([this.lastSvg.text], { type: 'image/svg+xml' }));
+        a.download = this.lastSvg.name || 'nanobanana.svg';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     }
 
     async openLayerSetInImageTab() {
@@ -576,7 +612,7 @@ class NanobananaManager {
         const prompt = document.getElementById('nanobanana-prompt').value;
         const model = document.getElementById('nanobanana-model').value;
         const caps = nanobananaModelCaps(model);
-        // NB3 の機能（Gemini API方式のみ）: transparent / layers / upscale
+        // NB3 の機能（Gemini API方式のみ）: transparent / layers / svg / upscale
         const op = (this.engine !== 'comfyui' && caps.ops) ? (document.getElementById('nanobanana-nb3-op')?.value || '') : '';
         // 拡大は文字の指示を使わない。レイヤー分解はI2I画像があれば指示なしでよい（サーバー側で既定の指示を入れる）
         const promptOptional = op === 'upscale' || (op === 'layers' && this.i2iImages.length > 0);
@@ -595,9 +631,9 @@ class NanobananaManager {
         const [width, height] = resolution.split('x').map(Number);
         let imageSize = document.getElementById('nanobanana-image-size')?.value;
         if (op === 'upscale' && !['2K', '4K', '8K'].includes(imageSize)) imageSize = '2K';   // 拡大先は2K以上
-        if (op === 'layers') imageSize = '';   // レイヤー分解は出力解像度を指定しない（実測で通った形）
-        // レイヤー分解・拡大は1回分だけ（サーバー側でも1に固定）
-        const batchSize = (op === 'layers' || op === 'upscale') ? 1 : (parseInt(document.getElementById('nanobanana-batch-size').value) || 1);
+        if (op === 'layers' || op === 'svg') imageSize = '';   // svg_layering は出力解像度を指定しない（実測で通った形）
+        // レイヤー分解・SVG・拡大は1回分だけ（サーバー側でも1に固定）
+        const batchSize = (op === 'layers' || op === 'svg' || op === 'upscale') ? 1 : (parseInt(document.getElementById('nanobanana-batch-size').value) || 1);
         const seed = -1;   // シード設定はローカル専用（Gemini APIにはシードが送られず、ネイティブ経路でもキャッシュキーにしか使われない）
         const thinkingLevel = caps.thinking ? (document.getElementById('nanobanana-thinking')?.value || '') : '';
         // 8K は1枚 約$0.34（2026-12時点のGemini API料金）と高いため、生成前に確認する
@@ -622,7 +658,8 @@ class NanobananaManager {
             if (imageSize) payload.image_size = imageSize;
             if (thinkingLevel) payload.thinking_level = thinkingLevel;
             if (op === 'transparent') payload.background = 'transparent';
-            if (op === 'layers') payload.task = 'svg_layering';
+            // SVGモードもAPI上はレイヤー分解と同じ task。違いは結果の扱い（ラスターに分けず、SVGをそのまま使う）
+            if (op === 'layers' || op === 'svg') payload.task = 'svg_layering';
             if (op === 'upscale') payload.task = 'upscale';
 
             // I2I: 複数画像を配列で送る
@@ -633,12 +670,13 @@ class NanobananaManager {
                 }));
             }
 
-            const data = await requestNanobananaGenerateRaw(payload, { allowEmpty: op === 'layers' });
+            const data = await requestNanobananaGenerateRaw(payload, { allowEmpty: op === 'layers' || op === 'svg' });
             const images = data.images || [];
 
             progress.textContent = t('nb.saving');
             this.generatedImages = [];
             this.lastLayerSet = null;
+            this.lastSvg = null;
             const savedNames = [];
 
             for (let i = 0; i < images.length; i++) {
@@ -648,14 +686,27 @@ class NanobananaManager {
             }
 
             // レイヤー分解: SVG本体を cc_nanobanana に保存し、レイヤーごとに透過PNGへ書き出して結果に並べる
-            if (op === 'layers' && data.svgs?.length) {
-                const svgName = `nanobanana_layers_${Date.now()}.svg`;
+            if ((op === 'layers' || op === 'svg') && data.svgs?.length) {
+                const svgName = `nanobanana_${op}_${Date.now()}.svg`;
                 await _saveNanobananaImageToServer(data.svgs[0], svgName);
                 savedNames.push(svgName);
+            }
+            if (op === 'svg') {
+                if (!data.svgs?.length) throw new Error(t('nb.svgNoResult'));
+                this.lastSvg = { text: decodeBase64Utf8(data.svgs[0]), name: savedNames[savedNames.length - 1] };
+            }
+            if (op === 'layers' && data.svgs?.length) {
+                const svgName = savedNames[savedNames.length - 1];
                 const set = await splitLayeredSvg(decodeBase64Utf8(data.svgs[0]));
                 set.name = svgName.replace(/\.svg$/, '');
                 this.lastLayerSet = set;
                 for (const l of set.layers) this.generatedImages.push({ url: l.dataUrl, b64: l.dataUrl, label: l.name });
+            }
+            if (op === 'svg' && !this.generatedImages.length) {
+                // プレビューPNGが付かなかったときは、SVGを描いてプレビュー代わりにする
+                const { width: w, height: h } = svgCanvasSize(this.lastSvg.text);
+                const png = await svgStringToPngDataUrl(this.lastSvg.text, w, h);
+                this.generatedImages.push({ url: png, b64: png });
             }
             if (!this.generatedImages.length) throw new Error(t('nb.noImagesGenerated'));
             this.updateLayerSetUi();
@@ -739,6 +790,7 @@ class NanobananaManager {
 
             this.generatedImages = [];
             this.lastLayerSet = null;   // レイヤー分解以外の結果では「レイヤーとして開く」を隠す
+            this.lastSvg = null;
             for (let i = 0; i < batchSize; i++) {
                 progress.textContent = batchSize > 1 ? `${t('nb.generating')} (${i + 1}/${batchSize})` : t('nb.generating');
                 const seed = baseSeed + i;   // 枚数ごとに+1して同一画像を避ける
@@ -800,6 +852,7 @@ class NanobananaManager {
 
             this.generatedImages = [];
             this.lastLayerSet = null;   // レイヤー分解以外の結果では「レイヤーとして開く」を隠す
+            this.lastSvg = null;
             for (const im of outputs) {
                 const q = `filename=${encodeURIComponent(im.filename)}&subfolder=${encodeURIComponent(im.subfolder || '')}&type=${encodeURIComponent(im.type || 'output')}`;
                 const url = `/view?${q}`;
@@ -997,6 +1050,123 @@ async function requestNanobananaGenerateRaw(payload, { allowEmpty = false } = {}
     return data;
 }
 
+function svgRootSize(root) {
+    const vb = (root.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+    const ok = vb.length === 4 && vb[2] > 0 && vb[3] > 0;
+    return {
+        x: ok ? vb[0] : 0, y: ok ? vb[1] : 0,
+        width: Math.round(ok ? vb[2] : parseFloat(root.getAttribute('width')) || 1024),
+        height: Math.round(ok ? vb[3] : parseFloat(root.getAttribute('height')) || 1024),
+    };
+}
+
+function svgCanvasSize(svgText) {
+    return svgRootSize(new DOMParser().parseFromString(svgText, 'image/svg+xml').documentElement);
+}
+
+// SVG文字列を <img> で描いてPNGのdataURLにする（<img> として描くのでスクリプト等は実行されない）
+async function svgStringToPngDataUrl(svgString, width, height) {
+    const url = URL.createObjectURL(new Blob([svgString], { type: 'image/svg+xml' }));
+    try {
+        const img = await new Promise((resolve, reject) => {
+            const i = new Image();
+            i.onload = () => resolve(i);
+            i.onerror = () => reject(new Error(t('nb.layersParseFailed')));
+            i.src = url;
+        });
+        const c = document.createElement('canvas');
+        c.width = width; c.height = height;
+        c.getContext('2d').drawImage(img, 0, 0, width, height);
+        return c.toDataURL('image/png');
+    } finally {
+        URL.revokeObjectURL(url);
+    }
+}
+
+// SVGが @import する Google Fonts のCSSを、ページに <link> で読み込む（fonts.googleapis.com の css2 だけ）
+function loadGoogleFontCss(url) {
+    if (!/^https:\/\/fonts\.googleapis\.com\/css2\?[\w.:;@%=&+,-]+$/.test(url)) return;
+    if ([...document.querySelectorAll('link[data-nb-svg-font]')].some(l => l.href === url)) return;
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = url;
+    link.dataset.nbSvgFont = '1';
+    document.head.appendChild(link);
+}
+
+const _SVG_NS = 'http://www.w3.org/2000/svg';
+
+function _isWhiteFill(v) {
+    return /^(#fff|#ffffff|white)$/i.test((v || '').trim());
+}
+
+// NB3 の SVG（task svg_layering）を、insertGroupAsset() に渡せる「アセットSVG」（viewBox＋g[data-group-id]）に整える。
+// - レイアウトの保存は <defs> を持ち回らないため、<use href="#id"> を参照先の中身に置き換えて <defs> を外す
+// - <style> はページ全体に効いてしまうため外す（@import の Google Fonts だけは <link> で読み込む）
+// - 白い下地（最上位の <rect>、白い <rect> だけの layer-background）は外して、コマの絵の上に重ねられるようにする
+// - コマ（またはオーバーレイ）の大きさの9割に収まるよう縮尺をかける（ページ座標は 1単位=0.01mm）
+function buildSvgAssetForPanel(svgText, name) {
+    const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
+    const root = doc.documentElement;
+    if (!root || root.nodeName !== 'svg' || doc.querySelector('parsererror')) throw new Error(t('nb.layersParseFailed'));
+    sanitizeSvgTree(root);
+    root.querySelectorAll('style').forEach(st => {
+        for (const m of st.textContent.matchAll(/@import\s+url\(\s*['"]?([^'")\s]+)['"]?\s*\)/g)) loadGoogleFontCss(m[1]);
+        st.remove();
+    });
+    for (let pass = 0; pass < 5 && root.querySelector('use'); pass++) {
+        root.querySelectorAll('use').forEach(u => {
+            const ref = u.getAttribute('href') || u.getAttribute('xlink:href') || '';
+            const target = ref.startsWith('#') ? doc.getElementById(ref.slice(1)) : null;
+            if (!target || target.contains(u)) { u.remove(); return; }
+            const g = doc.createElementNS(_SVG_NS, 'g');
+            for (const a of [...u.attributes]) {
+                if (!/^(href|xlink:href|x|y|width|height|id)$/.test(a.name)) g.setAttribute(a.name, a.value);
+            }
+            const ux = parseFloat(u.getAttribute('x')) || 0, uy = parseFloat(u.getAttribute('y')) || 0;
+            const tf = [g.getAttribute('transform') || '', (ux || uy) ? `translate(${ux},${uy})` : ''].join(' ').trim();
+            if (tf) g.setAttribute('transform', tf);
+            const c = target.cloneNode(true);
+            c.removeAttribute('id');
+            g.appendChild(c);
+            u.replaceWith(g);
+        });
+    }
+    root.querySelectorAll('defs').forEach(d => d.remove());
+    for (const el of [...root.children]) {
+        if (el.localName === 'rect' && _isWhiteFill(el.getAttribute('fill'))) el.remove();
+        else if (el.localName === 'g' && el.children.length && [...el.children].every(c => c.localName === 'rect' && _isWhiteFill(c.getAttribute('fill')))) el.remove();
+    }
+    if (!root.children.length) throw new Error(t('nb.svgNoResult'));
+
+    const box = svgRootSize(root);
+    let tw, th;
+    const curSvg = getPanelLayerSvg();
+    const panel = !state.selectedOverlay && state.activePage?.panels?.find(p => p.id === state.selectedPanelId);
+    if (panel?.points) {
+        const bb = getBoundingBoxFromPoints(panel.points);
+        tw = bb.width; th = bb.height;
+    } else if (panel?.width) {
+        tw = panel.width; th = panel.height;
+    } else {
+        const vb = (curSvg?.getAttribute('viewBox') || '0 0 21000 29700').split(/\s+/).map(Number);
+        tw = vb[2]; th = vb[3];
+    }
+    const sc = Math.min(tw / box.width, th / box.height) * 0.9;
+
+    const asset = doc.createElementNS(_SVG_NS, 'svg');
+    asset.setAttribute('viewBox', `0 0 ${box.width * sc} ${box.height * sc}`);
+    const group = doc.createElementNS(_SVG_NS, 'g');
+    group.setAttribute('data-group-id', 'nb-svg');
+    group.setAttribute('data-group-name', (name || 'SVG').replace(/\.svg$/, ''));
+    const inner = doc.createElementNS(_SVG_NS, 'g');
+    inner.setAttribute('transform', `scale(${sc}) translate(${-box.x},${-box.y})`);
+    for (const el of [...root.children]) inner.appendChild(el);
+    group.appendChild(inner);
+    asset.appendChild(group);
+    return asset;
+}
+
 async function requestNanobananaGenerate(payload) {
     return (await requestNanobananaGenerateRaw(payload)).images;
 }
@@ -1018,9 +1188,7 @@ async function splitLayeredSvg(svgText) {
     const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
     const root = doc.documentElement;
     if (!root || root.nodeName !== 'svg') throw new Error(t('nb.layersParseFailed'));
-    const vb = (root.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
-    const width = Math.round(vb.length === 4 && vb[2] > 0 ? vb[2] : parseFloat(root.getAttribute('width')) || 1024);
-    const height = Math.round(vb.length === 4 && vb[3] > 0 ? vb[3] : parseFloat(root.getAttribute('height')) || 1024);
+    const { width, height } = svgRootSize(root);
     const ser = new XMLSerializer();
     const defs = [...root.children].filter(el => el.localName === 'defs').map(el => ser.serializeToString(el)).join('');
     const groups = [...root.children].filter(el => el.localName === 'g');
@@ -1032,25 +1200,11 @@ async function splitLayeredSvg(svgText) {
         const clone = g.cloneNode(true);
         if (blend) clone.setAttribute('style', (clone.getAttribute('style') || '').replace(/mix-blend-mode:\s*[\w-]+;?/, ''));
         const one = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">${defs}${ser.serializeToString(clone)}</svg>`;
-        const url = URL.createObjectURL(new Blob([one], { type: 'image/svg+xml' }));
-        try {
-            const img = await new Promise((resolve, reject) => {
-                const i = new Image();
-                i.onload = () => resolve(i);
-                i.onerror = () => reject(new Error(t('nb.layersParseFailed')));
-                i.src = url;
-            });
-            const c = document.createElement('canvas');
-            c.width = width; c.height = height;
-            c.getContext('2d').drawImage(img, 0, 0, width, height);
-            layers.push({
-                name: (g.getAttribute('id') || `layer-${layers.length + 1}`).replace(/^layer-/, ''),
-                dataUrl: c.toDataURL('image/png'),
-                blendMode: ['multiply', 'screen', 'overlay', 'darken', 'lighten'].includes(blend) ? blend : 'source-over',
-            });
-        } finally {
-            URL.revokeObjectURL(url);
-        }
+        layers.push({
+            name: (g.getAttribute('id') || `layer-${layers.length + 1}`).replace(/^layer-/, ''),
+            dataUrl: await svgStringToPngDataUrl(one, width, height),
+            blendMode: ['multiply', 'screen', 'overlay', 'darken', 'lighten'].includes(blend) ? blend : 'source-over',
+        });
     }
     return { width, height, layers };
 }
