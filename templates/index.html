@@ -1803,6 +1803,7 @@
                             <option value="gemini-3.1-flash-image">gemini-3.1-flash-image</option>
                             <option value="gemini-3-pro-image">gemini-3-pro-image</option>
                             <option value="gemini-nano-banana-2.1">gemini-nano-banana-2.1</option>
+                            <option value="gemini-nano-banana-3">gemini-nano-banana-3</option>
                           </select>
                         </div>
                         <div class="auto-row">
@@ -2071,6 +2072,7 @@
                         <option value="gemini-3.1-flash-image">gemini-3.1-flash-image</option>
                         <option value="gemini-3-pro-image">gemini-3-pro-image</option>
                         <option value="gemini-nano-banana-2.1">gemini-nano-banana-2.1</option>
+                        <option value="gemini-nano-banana-3">gemini-nano-banana-3</option>
                       </select>
                       <select id="nanobanana-model-native" class="comfyui-select" style="display:none">
                         <option value="Gemini Nano Banana 2.1">Gemini Nano Banana 2.1</option>
@@ -2092,6 +2094,16 @@
                         <option value="" data-i18n="nb.imageSize1k">1K（既定）</option>
                         <option value="2K">2K</option>
                         <option value="4K">4K</option>
+                        <option value="8K" data-i18n="nb.imageSize8k">8K（nano-banana-3のみ）</option>
+                      </select>
+                    </div>
+                    <div class="comfyui-field nb-cloud-only" id="nanobanana-thinking-field" style="display:none">
+                      <label class="comfyui-label" for="nanobanana-thinking" data-i18n="nb.thinkingLabel">思考レベル:</label>
+                      <select id="nanobanana-thinking" class="comfyui-select" title="" data-i18n-title="nb.thinkingHint">
+                        <option value="" data-i18n="nb.thinkingDefault">モデル既定（MEDIUM）</option>
+                        <option value="MINIMAL">MINIMAL</option>
+                        <option value="MEDIUM">MEDIUM</option>
+                        <option value="HIGH">HIGH</option>
                       </select>
                     </div>
                     <div class="comfyui-field">

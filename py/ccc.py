@@ -703,7 +703,15 @@ async def handle_nanobanana_generate(request):
         height = data.get('height', 1024)
         # Gemini API の ImageConfig.imageSize（'1K'/'2K'/'4K'、未指定時は'1K'相当）。
         # aspectRatioは維持したまま出力解像度のみ引き上げる用途（例: 選択解像度を2倍で生成）。
+        # 8K は gemini-nano-banana-3 のみ（実測: 8192x8192 のJPEGで約10MB・約35秒）。
         image_size = data.get('image_size')
+        if image_size not in (None, '', '1K', '2K', '4K', '8K'):
+            raise CCCError('nanobanana_invalid_image_size', f'不正な出力解像度です: {image_size!r}', image_size=str(image_size)[:20])
+        # 思考レベル（generationConfig.thinkingConfig.thinkingLevel）。NB3 は MINIMAL/MEDIUM/HIGH（既定 MEDIUM、LOW は400）。
+        # 未指定ならモデル既定のまま送らない。
+        thinking_level = (data.get('thinking_level') or '').upper()
+        if thinking_level and thinking_level not in ('MINIMAL', 'MEDIUM', 'HIGH'):
+            raise CCCError('nanobanana_invalid_thinking_level', f'不正な思考レベルです: {thinking_level!r}', level=thinking_level[:20])
 
         def get_aspect_ratio(w, h):
             ratio = w / h
@@ -743,16 +751,21 @@ async def handle_nanobanana_generate(request):
             image_config = {"aspectRatio": aspect_ratio}
             if image_size:
                 image_config["imageSize"] = image_size
+            gen_config = {"imageConfig": image_config}
+            if thinking_level:
+                gen_config["thinkingConfig"] = {"thinkingLevel": thinking_level}
             payload = {
                 "contents": [{"parts": parts}],
-                "generationConfig": {"imageConfig": image_config},
+                "generationConfig": gen_config,
             }
             req_body = json.dumps(payload).encode('utf-8')
+            # 4K/8K・思考HIGHは時間がかかるため長めに待つ（8Kの実測は約35秒）
+            call_timeout = 300 if (image_size in ('4K', '8K') or thinking_level == 'HIGH') else 120
             def _call():
                 results = []
                 for _ in range(num_images):
                     req = urllib.request.Request(api_url, data=req_body, headers={'Content-Type': 'application/json', 'x-goog-api-key': NANOBANANA_API_KEY}, method='POST')
-                    with urllib.request.urlopen(req, timeout=120) as resp:
+                    with urllib.request.urlopen(req, timeout=call_timeout) as resp:
                         rd = json.loads(resp.read().decode('utf-8'))
                     for cand in rd.get('candidates', []):
                         for part in cand.get('content', {}).get('parts', []):
@@ -820,12 +833,13 @@ _NATIVE_NB_THINKING = {   # 既定のthinking_level（ノード側の既定値�
 }
 # 半自動マンガ・Autoタブ等は Gemini API のモデルIDで指定してくるため、ネイティブノードの選択肢へ対応づける。
 # gemini-3-pro-image（Nano Banana Pro）は別ノード（GeminiImage2Node）になるため、現状は未対応。
+# gemini-nano-banana-3 は 2026-12 時点で ComfyUI 本体にパートナーノードがまだ無いため未対応。
 _NATIVE_NB_GEMINI_IDS = {
     'gemini-nano-banana-2.1': 'Gemini Nano Banana 2.1',
     'gemini-3.1-flash-image': 'Nano Banana 2 (Gemini 3.1 Flash Image)',
     'gemini-3.1-flash-lite-image': 'Nano Banana 2 Lite',
 }
-_NATIVE_NB_UNSUPPORTED_IDS = ('gemini-3-pro-image',)
+_NATIVE_NB_UNSUPPORTED_IDS = ('gemini-3-pro-image', 'gemini-nano-banana-3')
 _NATIVE_NB_PREFIX = 'cc_nanobanana_native/NB'
 _NATIVE_NB_MAX_REFS = 14
 _NATIVE_NB_TIMEOUT_S = 300
@@ -1419,6 +1433,11 @@ async def handle_nanobanana_history_append(request):
             'height': data.get('height'),
             'image_size': _clip_history_field(data.get('image_size', ''), 20),
             'seed': data.get('seed'),
+        }
+        thinking = _clip_history_field(data.get('thinking_level', ''), 20)
+        if thinking:
+            entry['thinking_level'] = thinking   # NB3のみ。未指定の記録には項目を作らない
+        entry |= {
             'filenames': [_clip_history_field(fn, 300) for fn in filenames[:_MAX_HISTORY_FILENAMES]],
             'prompt': _clip_history_field(data.get('prompt', ''), _MAX_HISTORY_FIELD_CHARS),
             'negative_prompt': _clip_history_field(data.get('negative_prompt', ''), _MAX_HISTORY_FIELD_CHARS),
