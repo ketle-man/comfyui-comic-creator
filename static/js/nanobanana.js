@@ -348,6 +348,25 @@ class NanobananaManager {
         show('nanobanana-model-native', native);
         show('nanobanana-history-auto-field', !native);
         show('nanobanana-history-record-btn', !native);
+        this.applyModelUi();
+    }
+
+    // モデルごとの選択肢: 8K と思考レベルは Gemini API 経由の gemini-nano-banana-3 だけ
+    applyModelUi() {
+        const modelSel = document.getElementById('nanobanana-model');
+        if (modelSel && !modelSel.dataset.nbModelBound) {
+            modelSel.dataset.nbModelBound = '1';
+            modelSel.addEventListener('change', () => this.applyModelUi());
+        }
+        const caps = nanobananaModelCaps(this.engine === 'comfyui' ? '' : modelSel?.value);
+        const field = document.getElementById('nanobanana-thinking-field');
+        if (field) field.style.display = caps.thinking ? '' : 'none';
+        const sizeSel = document.getElementById('nanobanana-image-size');
+        const opt8k = sizeSel?.querySelector('option[value="8K"]');
+        if (opt8k) {
+            opt8k.disabled = !caps.size8k;
+            if (!caps.size8k && sizeSel.value === '8K') sizeSel.value = '4K';
+        }
     }
 
     restoreHistoryAutoSetting() {
@@ -550,10 +569,14 @@ class NanobananaManager {
         const imageSize = document.getElementById('nanobanana-image-size')?.value;
         const batchSize = parseInt(document.getElementById('nanobanana-batch-size').value) || 1;
         const seed = -1;   // シード設定はローカル専用（Gemini APIにはシードが送られず、ネイティブ経路でもキャッシュキーにしか使われない）
+        const caps = nanobananaModelCaps(model);
+        const thinkingLevel = caps.thinking ? (document.getElementById('nanobanana-thinking')?.value || '') : '';
+        // 8K は1枚 約$0.34（2026-12時点のGemini API料金）と高いため、生成前に確認する
+        if (imageSize === '8K' && !confirm(t('nb.confirm8k', batchSize, (0.34 * batchSize).toFixed(2)))) return;
 
         const btn = document.getElementById('nanobanana-generate-btn');
         const progress = document.getElementById('nanobanana-progress-text');
-        
+
         btn.disabled = true;
         progress.textContent = t('nb.generating');
 
@@ -568,6 +591,7 @@ class NanobananaManager {
                 seed: seed === -1 ? Math.floor(Math.random() * 1000000) : seed
             };
             if (imageSize) payload.image_size = imageSize;
+            if (thinkingLevel) payload.thinking_level = thinkingLevel;
 
             // I2I: 複数画像を配列で送る
             if (this.i2iImages.length > 0) {
@@ -589,6 +613,7 @@ class NanobananaManager {
 
             this.lastGenerationMeta = {
                 engine: 'gemini', model, width, height, image_size: imageSize || '', seed: payload.seed,
+                ...(thinkingLevel ? { thinking_level: thinkingLevel } : {}),
                 prompt, negative_prompt: negative,
                 filenames: this.generatedImages.map(img => img.url.split('/').pop()),
             };
@@ -891,6 +916,13 @@ async function requestNanobananaNativeGenerate(payload) {
 // ネイティブ方式ではComfyUIネイティブノードで生成して同じ「base64画像の配列」で返す（return_b64。
 // 呼び出し側が自前の保存先へ保存する前提で、ComfyUIのoutputには残さない）。
 // エラー時はresolveBackendErrorで多言語化済みメッセージのErrorをthrowする。
+// Gemini APIの画像モデルごとの追加機能（2026-12-09 実測）。
+// gemini-nano-banana-3: imageSize 8K と thinkingConfig.thinkingLevel（MINIMAL/MEDIUM/HIGH。LOWは400）に対応。
+function nanobananaModelCaps(model) {
+    const nb3 = model === 'gemini-nano-banana-3';
+    return { size8k: nb3, thinking: nb3 };
+}
+
 async function requestNanobananaGenerate(payload) {
     const native = getNanobananaEngine() === 'comfyui';
     const response = await fetch(native ? '/api/ccc/nanobanana/native/generate' : '/api/ccc/nanobanana/generate', {
@@ -928,6 +960,7 @@ function formatHistoryEntry(e) {
     let res = (e.width && e.height) ? `${e.width}x${e.height}` : '';
     if (e.image_size) res = res ? `${res} / 出力解像度: ${e.image_size}` : `出力解像度: ${e.image_size}`;
     if (res) lines.push(`解像度: ${res}`);
+    if (e.thinking_level) lines.push(`思考レベル: ${e.thinking_level}`);
     if (e.seed !== undefined && e.seed !== null && e.seed !== '') lines.push(`シード: ${e.seed}`);
     lines.push('ファイル:');
     (e.filenames || []).forEach(fn => lines.push(`  ${fn}`));

@@ -2,6 +2,35 @@
 
 ---
 
+## 2026-12-09（v1.79.0: Nano Banana 3（gemini-nano-banana-3）対応、8K 出力・思考レベル）
+
+**きっかけ**
+- 2026-12-08 に Google が Nano Banana 3（`gemini-nano-banana-3`）を正式公開した。1K〜4K は NB2.1 と同じ料金で、8K 出力・透過背景・レイヤー分解などが新しく使える。調査と段階的な導入計画は `PLAN_nanobanana3.md`。今回は Phase 1（基本の生成）まで。
+
+**実測（約 $0.42）**
+- ドキュメントは Interactions API（`/v1beta/interactions`）を推奨しているが、**既存の generateContent 経路がそのまま使えた**（応答も `inlineData` の JPEG で従来と同じ）。そのため新しい経路は作らず、既存の `handle_nanobanana_generate` にパラメータを足した。
+- `imageConfig.imageSize: "8K"` は 8192x8192・約10MB・約35秒。`thinkingConfig.thinkingLevel` は MINIMAL 可、LOW は 400（モデル非対応）。詳細は `PLAN_nanobanana3.md` の「0. 実測結果」。
+
+**実装**（`py/ccc.py`、`py/config.py`、`py/mcp_server/tools.py`、`templates/index.html`、`static/js/nanobanana.js`、`static/js/main/26-auto-comic-bridge.js`、`static/js/i18n.js`）
+- モデルの選択肢に `gemini-nano-banana-3` を追加（Nanobanana タブ・Auto タブ・半自動マンガのモーダル）。
+- `handle_nanobanana_generate`: `image_size` を 1K/2K/4K/8K に限定し、`thinking_level`（MINIMAL/MEDIUM/HIGH）を受け付けて `generationConfig.thinkingConfig.thinkingLevel` に入れる。不正値は `nanobanana_invalid_image_size` / `nanobanana_invalid_thinking_level`。4K・8K・HIGH は urllib のタイムアウトを 120→300 秒。
+- Nanobanana タブ: 出力解像度に「8K（nano-banana-3のみ）」、Gemini API 方式で NB3 を選んだときだけ「思考レベル」を表示（`nanobananaModelCaps()` / `applyModelUi()`）。それ以外のモデルやネイティブ方式では 8K を無効化し、選択中なら 4K に戻す。8K は生成前に料金の目安（1枚 約$0.34）を confirm。履歴に `thinking_level` を記録・表示。
+- ネイティブ方式は ComfyUI 本体に NB3 のノードがまだないため `_NATIVE_NB_UNSUPPORTED_IDS` に追加（既存の「ネイティブ方式では未対応」エラーになる）。
+- `MAX_JSON_IMAGE_UPLOAD_BYTES` を 20MB→64MB（8K の保存で base64 が 20MB を超え得るため。ComfyUI の `--max-upload-size` 既定 100MB 以内）。
+- MCP `nanobanana_generate`: `image_size` に 8K、`thinking_level` を追加。待ち時間も長めに。
+- Auto タブ・半自動マンガは 8K と思考レベルを出していない（コマ数ぶん生成するため 8K は過剰。思考はモデル既定）。
+
+**確認**
+- ハンドラ単体: `server` / `folder_paths` をスタブにして `py.ccc` を読み込み、urlopen を差し替えて送信内容を確認（1K 既定・8K+HIGH・MINIMAL・不正値2種）。送る形は実測で通った形と同じ。
+- 画面: Kapture で新しいタブを開き、Gemini API 方式で NB3 を選ぶと 8K が有効・思考レベルが表示、他モデル／ネイティブ方式では 8K 無効・非表示・8K→4K に戻ることを確認（確認後、生成方式の設定は元の「ComfyUIネイティブノード」に戻した）。コンソールエラーなし。
+- 実機（ComfyUI 再起動後の画面からの生成）は未確認。Python の変更は再起動するまで反映されない。
+
+**How to apply**
+- 新しい Gemini 画像モデルが出たら、まず `/api/ccc/nanobanana/models` で一覧と `supportedGenerationMethods` を見て、既存の generateContent 経路で1枚試す。ドキュメントが Interactions API の例しか載せていなくても、generateContent が通ることがある。
+- モデルごとの追加機能は `nanobanana.js` の `nanobananaModelCaps()` にまとめている。
+
+---
+
 ## 2026-12-07（v1.78.0: レイアウトタブのプロパティタブ・アセット折りたたみ・上部1行化、内包テキストの折り返し調整）
 
 **きっかけ**

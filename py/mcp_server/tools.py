@@ -31,6 +31,8 @@ NB_SUBFOLDER = "cc_nanobanana"  # output/cc_nanobanana (OUTPUT_NANOBANANA_DIR)
 IMAGE_TYPES = ["output", "input", "temp"]
 GEMINI_THINKING = ["LOW", "MEDIUM", "HIGH", "XHIGH"]
 NB_IMAGE_SIZES = ["1K", "2K", "4K"]
+NB3_IMAGE_SIZES = ["1K", "2K", "4K", "8K"]   # 8K: gemini-nano-banana-3 only
+NB3_THINKING = ["MINIMAL", "MEDIUM", "HIGH"]
 
 
 class ToolError(Exception):
@@ -571,11 +573,13 @@ async def t_moss_generate(api, a):
 
 
 async def t_nb_generate(api, a):
-    body = {k: a[k] for k in ("prompt", "negative_prompt", "model", "width", "height", "num_images", "image_size") if k in a}
+    body = {k: a[k] for k in ("prompt", "negative_prompt", "model", "width", "height", "num_images", "image_size",
+                              "thinking_level") if k in a}
     body.setdefault("model", "gemini-3.1-flash-lite-image")
+    big = body.get("image_size") in ("4K", "8K") or body.get("thinking_level") == "HIGH"
     if a.get("reference_images"):
         body["images"] = await _refs_to_inline(api, a["reference_images"])
-    r = await api.post("/api/ccc/nanobanana/generate", body, timeout=150 * a.get("num_images", 1) + 30)
+    r = await api.post("/api/ccc/nanobanana/generate", body, timeout=(320 if big else 150) * a.get("num_images", 1) + 30)
     images = r.get("images") or []
     if not images:
         raise ToolError("Gemini returned no image (the prompt may have been refused). Try rephrasing it.")
@@ -586,7 +590,8 @@ async def t_nb_generate(api, a):
     try:  # same record the Nanobanana tab writes (output/cc_nanobanana/history.jsonl)
         await api.post("/api/ccc/nanobanana/history/append", {
             "engine": "gemini", "model": body["model"], "width": body.get("width", 1024), "height": body.get("height", 1024),
-            "image_size": body.get("image_size", ""), "filenames": [r_["filename"] for r_ in refs],
+            "image_size": body.get("image_size", ""), "thinking_level": body.get("thinking_level", ""),
+            "filenames": [r_["filename"] for r_ in refs],
             "prompt": body["prompt"], "negative_prompt": body.get("negative_prompt", "")})
     except ToolError as e:
         logger.warning("[CCC MCP] history append failed: %s", e)
@@ -871,7 +876,12 @@ TOOLS = [
     _tool("nanobanana_generate", "Generate with Nanobanana (Gemini API)", "run",
           "Generate or edit images with Google Gemini image models using the server's Gemini API key (charged to that "
           "key). Images are saved to output/cc_nanobanana and recorded in the Nanobanana history.",
-          _obj({**_NB_COMMON, "model": _s("Gemini image model (default gemini-3.1-flash-lite-image)")}, ["prompt"]),
+          _obj({**_NB_COMMON, "model": _s("Gemini image model (default gemini-3.1-flash-lite-image; "
+                                          "gemini-nano-banana-3 is the newest, paid tier only)"),
+                "image_size": _s("Output resolution 1K/2K/4K/8K (default 1K; 8K only with gemini-nano-banana-3, "
+                                 "about $0.34 per image)", enum=NB3_IMAGE_SIZES),
+                "thinking_level": _s("gemini-nano-banana-3 only: thinking level (default MEDIUM)", enum=NB3_THINKING)},
+               ["prompt"]),
           t_nb_generate, openWorldHint=True),
     _tool("nanobanana_native_generate", "Generate with Nanobanana (ComfyUI partner node)", "run",
           "Generate images through ComfyUI's Nano Banana partner node, paid with Comfy credits (COMFY_API_KEY in .env). "

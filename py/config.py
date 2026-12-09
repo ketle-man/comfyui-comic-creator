@@ -30,7 +30,9 @@ MAX_VIDEO_UPLOAD_BYTES = 300 * 1024 * 1024  # 300MB（暫定値。実運用の�
 
 # base64画像を含むJSONボディ（nanobanana画像保存、Imageプロジェクトサムネイル、G'MIC入力画像）の上限。
 # 無制限のbase64.b64decodeによるメモリDoSを防ぐ。高解像度PNGでも十分な余裕を見込んだ値。
-MAX_JSON_IMAGE_UPLOAD_BYTES = 20 * 1024 * 1024  # 20MB
+# Nano Banana 3 の 8K 出力（8192x8192 JPEG、単純な絵でも約10MB→base64で約14MB）を保存できるよう 64MB にした
+# （ComfyUI本体の --max-upload-size 既定 100MB 以内）。
+MAX_JSON_IMAGE_UPLOAD_BYTES = 64 * 1024 * 1024  # 64MB
 # PSDインポート（multipart）の上限。レイヤー数の多い実用PSDは数十MBになり得るため画像系より大きめ。
 MAX_PSD_UPLOAD_BYTES = 50 * 1024 * 1024  # 50MB
 

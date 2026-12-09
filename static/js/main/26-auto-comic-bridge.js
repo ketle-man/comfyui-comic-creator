@@ -717,6 +717,7 @@ function _openAutoComicNanobananaModal() {
                     <option value="gemini-3.1-flash-image">gemini-3.1-flash-image</option>
                     <option value="gemini-3-pro-image">gemini-3-pro-image</option>
                     <option value="gemini-nano-banana-2.1">gemini-nano-banana-2.1</option>
+                    <option value="gemini-nano-banana-3">gemini-nano-banana-3</option>
                 </select>
                 <label style="margin-left:8px;">${t('nb.imageSizeLabel')}</label>
                 <select id="anb-image-size" class="comfyui-select" title="${t('nb.imageSizeHint')}">
