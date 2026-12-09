@@ -27,6 +27,12 @@
 - ブラウザ（Claude in Chrome）: ページ内で生成 API だけを差し替え、実測で得た本物の SVG とプレビューを返して、Nanobanana タブの生成ボタンから「レイヤー分解 → サムネイル4枚（プレビュー＋background / window-frame / girl）→ Imageタブで開く」まで通した。保存・履歴・Eagle も差し替えたので、ファイルや履歴は増えていない。確認後、生成方式の設定は元に戻した。
 - 未確認: ComfyUI 再起動後に実際の API で通すこと（特に upscale の成功例）。マスク編集は未着手（generateContent での指定方法が不明。Interactions API の image annotations が前提の可能性）。
 
+**追加: SVG（ベクター）モード**（ユーザーの確認で「SVG出力を指示に書いても PNG で返る」と分かり、専用モードとして追加）
+- 実測: 文字入りのロゴ（"RAIN DAYS"）を `task: svg_layering` で生成すると、`<text>`（`font-family` は Google Fonts、`<style>@import` 付き）・`<line>`・`<polygon>` だけの**完全なベクター**SVG（約2.6KB、約20秒）が返った。写真のような絵だとレイヤーごとの PNG 埋め込みになる（上の実測）。
+- 「機能」に「SVG（ベクター）で生成」を追加。API上は svg_layering と同じで、結果をラスターに分けず SVG のまま扱う（プレビュー PNG を結果に表示、SVG は `cc_nanobanana` に保存）。「コマにSVGで挿入」「SVGを保存」ボタン。サーバーの変更はなし。
+- コマへの挿入は既存の `insertGroupAsset()`（アセットSVG＝viewBox＋`g[data-group-id]` を前提に、縮尺なしでコマ中央へ置く）に渡す。その前に `buildSvgAssetForPanel()` で、`<use>` を参照先の中身に置き換えて `<defs>` を外す（**レイアウトの保存は `<defs>` を持ち回らないため**）、`<style>` を外す（ページ全体に効くため。`@import` の Google Fonts css2 だけ `<link>` で読み込む）、白い下地を外す、コマの9割に収まる `scale()` をかける。`sanitizeSvgTree()` も通す。2MB を超える SVG は挿入前に確認。
+- 確認: 生成 API を差し替えて SVG モードの生成→ボタン表示まで。`buildSvgAssetForPanel()` はソースから取り出してページ上で実行し、変換結果を一時表示（`<defs>`・`<use>`・`<style>` なし、テキスト2つ、フォント読み込み、白下地なし、9000x6000 のコマに 8100x5400）。実際のコマへの挿入は作品データを書き換えるため未実施。
+
 **How to apply**
 - NB3 の新しい項目は、ドキュメントが Interactions API の書き方（snake_case の `response_format` / `generation_config.image_config`）でも、generateContent の `imageConfig`（camelCase）に同じ名前で入れると通ることが多い。未知のフィールドなら 400 でフィールド名が返るので、課金なしで確かめられる。
 - Image タブにレイヤーを渡すときは「先頭が一番上」に注意。
