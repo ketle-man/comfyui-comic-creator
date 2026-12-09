@@ -32,6 +32,9 @@
 - 「機能」に「SVG（ベクター）で生成」を追加。API上は svg_layering と同じで、結果をラスターに分けず SVG のまま扱う（プレビュー PNG を結果に表示、SVG は `cc_nanobanana` に保存）。「コマにSVGで挿入」「SVGを保存」ボタン。サーバーの変更はなし。
 - コマへの挿入は既存の `insertGroupAsset()`（アセットSVG＝viewBox＋`g[data-group-id]` を前提に、縮尺なしでコマ中央へ置く）に渡す。その前に `buildSvgAssetForPanel()` で、`<use>` を参照先の中身に置き換えて `<defs>` を外す（**レイアウトの保存は `<defs>` を持ち回らないため**）、`<style>` を外す（ページ全体に効くため。`@import` の Google Fonts css2 だけ `<link>` で読み込む）、白い下地を外す、コマの9割に収まる `scale()` をかける。`sanitizeSvgTree()` も通す。2MB を超える SVG は挿入前に確認。
 - 確認: 生成 API を差し替えて SVG モードの生成→ボタン表示まで。`buildSvgAssetForPanel()` はソースから取り出してページ上で実行し、変換結果を一時表示（`<defs>`・`<use>`・`<style>` なし、テキスト2つ、フォント読み込み、白下地なし、9000x6000 のコマに 8100x5400）。実際のコマへの挿入は作品データを書き換えるため未実施。
+- セキュリティ: 挿入前の `sanitizeSvgTree()`（禁止リスト方式）は `<animate>` / `<set>` や制御文字で隠した `javascript:` を通すため、`<use>` 展開と `<defs>` 削除のあとに許可リスト方式の `strictSanitizeSvg()` を追加（許可した要素だけ残す・`on*` 属性を外す・href は `#id` と `data:image/(png|jpeg|webp|gif)` だけ・外部を指す `url()` を外す）。攻撃用の要素・属性がすべて消え、実測の文字ロゴ SVG は `<style>` 以外そのまま残ることを確認。
+- ユーザー確認: 「コマにSVGで挿入」でグループとして入り、移動・拡大・回転できた。ギャラリーからの挿入は画像（SVG）として入る。
+- 不具合と修正: SVG のグループを解除すると、中身（`<g transform>` に包まれた図形）がレイヤーパネルの一覧条件（フキダシ・画像・描画・テキスト・グループ）に当たらず、表示はあるのに一覧から消えて操作できなくなった。`ungroupLayer()`（`05-groups-move.js`）で、直下に一覧に出るオブジェクトが1つもないグループは `_splitVectorGroup()` に回し、パーツごとの小グループに分ける（transform だけの包み `<g>` はたどって合成し、グループ自身の transform（拡大・回転込み）ごと各パーツの内側の `<g>` に持たせるので見た目は変わらない）。名前は `data-ccc-part`（挿入時に元の id を残す。id は挿入時に振り直されるため）→ 文字ならその文字 → 「グループ名 N」。1パーツしかないグループは分けずにメッセージを出す。拡大・回転したグループで分割前後の各図形の表示位置が一致することをページ上の一時 SVG で確認。
 
 **How to apply**
 - NB3 の新しい項目は、ドキュメントが Interactions API の書き方（snake_case の `response_format` / `generation_config.image_config`）でも、generateContent の `imageConfig`（camelCase）に同じ名前で入れると通ることが多い。未知のフィールドなら 400 でフィールド名が返るので、課金なしで確かめられる。

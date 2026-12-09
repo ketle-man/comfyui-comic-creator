@@ -1197,7 +1197,12 @@ function buildSvgAssetForPanel(svgText, name) {
     group.setAttribute('data-group-name', (name || 'SVG').replace(/\.svg$/, ''));
     const inner = doc.createElementNS(_SVG_NS, 'g');
     inner.setAttribute('transform', `scale(${sc}) translate(${-box.x},${-box.y})`);
-    for (const el of [...root.children]) inner.appendChild(el);
+    for (const el of [...root.children]) {
+        // グループ解除でパーツごとに分けたときの名前（layer-background 等）。id は挿入時に振り直されるため別属性に残す
+        const id = el.getAttribute('id');
+        if (id) el.setAttribute('data-ccc-part', id.slice(0, 40));
+        inner.appendChild(el);
+    }
     group.appendChild(inner);
     asset.appendChild(group);
     return asset;

@@ -282,9 +282,68 @@ async function saveSelectedLayersAsAsset() {
     });
 }
 
+// レイヤーパネルが1行として扱えるオブジェクトか（04b-layer-panel-render.js の一覧条件と同じ）
+function _isLayerObject(el) {
+    return el.classList.contains('balloon-shape') || el.classList.contains('inserted-image') ||
+        el.classList.contains('draw-shape') || el.localName === 'text' || el.hasAttribute('data-group-id');
+}
+
+// Nano Banana 3 の SVG など、中身がレイアウトのオブジェクトではない「ベクター図形のグループ」を
+// パーツごとの小グループに分ける。普通の解除だと中身がレイヤーパネルに出ず操作できなくなるため。
+// 拡大・回転を含むグループの transform を各パーツにそのまま持たせるので、見た目は変わらない。
+async function _splitVectorGroup(groupEl, panelSvg) {
+    let tf = groupEl.getAttribute('transform') || '';
+    let box = groupEl;
+    // transform だけの包み <g> は中へたどる（たどった分の transform は合成する）
+    while (box.children.length === 1 && box.firstElementChild.localName === 'g' &&
+           [...box.firstElementChild.attributes].every(a => /^(transform|id|class|data-ccc-part)$/.test(a.name))) {
+        box = box.firstElementChild;
+        tf = `${tf} ${box.getAttribute('transform') || ''}`;
+    }
+    const parts = [...box.children];
+    if (parts.length < 2) {
+        alert(t('layer.ungroupVectorSingle'));
+        return;
+    }
+    pushHistory();
+    const parentEl = groupEl.parentNode;
+    const baseName = groupEl.getAttribute('data-group-name') || 'SVG';
+    const base = Date.now();
+    parts.forEach((part, i) => {
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        const id = `group-${base}-${i}`;
+        g.id = id;
+        g.setAttribute('data-group-id', id);
+        const text = part.localName === 'text' ? part.textContent.trim().slice(0, 20) : '';
+        g.setAttribute('data-group-name', part.getAttribute('data-ccc-part') || text || `${baseName} ${i + 1}`);
+        g.setAttribute('data-tx', '0');
+        g.setAttribute('data-ty', '0');
+        g.setAttribute('data-angle', '0');
+        const inner = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        if (tf.trim()) inner.setAttribute('transform', tf.trim());
+        inner.appendChild(part);
+        g.appendChild(inner);
+        parentEl.insertBefore(g, groupEl);
+    });
+    groupEl.remove();
+    if (state.selectedGroupId === groupEl.id) {
+        state.selectedGroupId = null;
+        clearGroupHandles();
+    }
+    const panelId = parentEl.getAttribute('data-clip-panel') ||
+                    (parentEl.hasAttribute('data-overlay-layer') ? '__overlay__' : state.selectedPanelId || 'panel-0');
+    await savePanelSvg(panelId, panelSvg);
+    renderLayerPanel();
+}
+
 async function ungroupLayer(groupEl) {
     const panelSvg = getPanelLayerSvg();
     if (!panelSvg) return;
+
+    if (groupEl.children.length && ![...groupEl.children].some(_isLayerObject)) {
+        await _splitVectorGroup(groupEl, panelSvg);
+        return;
+    }
 
     pushHistory();
 
