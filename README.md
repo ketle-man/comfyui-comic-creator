@@ -84,6 +84,7 @@ ComfyUI 上で動作するマンガページ作成 SPA（シングルページ�
 
 - Gemini API を使った画像生成（Positive/Negative プロンプト・モデル・解像度指定）。モデルは `gemini-3.1-flash-lite-image` / `gemini-3.1-flash-image` / `gemini-3-pro-image` / `gemini-nano-banana-2.1` / `gemini-nano-banana-3` から選択
 - **Nano Banana 3（`gemini-nano-banana-3`）** — 2026年12月公開の最新モデル（Gemini API の有料枠のみ）。出力解像度で **8K**（Nano Banana 3 のみ、1枚 約$0.34。生成前に確認あり）、「思考レベル」（モデル既定 MEDIUM / MINIMAL / HIGH）を選べる。1K〜4K の料金は `gemini-nano-banana-2.1` と同じ。半自動マンガ・Auto タブ・MCP でもモデルとして選択可。ネイティブ方式は ComfyUI 側にノードがないため未対応
+  - **機能**（NB3 のみ）: **背景を透過**（透明な背景のPNG。I2I画像と「〜だけ切り抜いて」で切り抜き）／**レイヤー分解**（背景・人物・物を別々の透過PNGに分け、「Imageタブでレイヤーとして開く」で Image タブに重ねたまま開ける。元のSVGも保存）／**SVG（ベクター）で生成**（ロゴ・描き文字などを文字・線のベクターSVGで生成し、コマにベクターのまま挿入／SVGファイルとして保存。確認用のPNGもセットで返る。挿入したグループは解除するとパーツごとに分かれる）／**アップスケール**（I2I画像を 2K/4K/8K へ拡大）
 - 出力解像度は 1K（既定）/2K/4K を指定可能（対応モデルのみ）、I2I は参照画像を最大 14 枚まで追加可能
 - 生成画像は ComfyUI 本体の `output/cc_nanobanana` フォルダへ自動保存
 - 生成履歴をJSON Lines形式のファイル（`output/cc_nanobanana/history.jsonl`、1行1件のJSON）に記録（日時・モデル・解像度・プロンプト等）。自動記録チェックボックス、または結果ごとの手動記録ボタンから利用（編集・削除はファイルを直接操作）

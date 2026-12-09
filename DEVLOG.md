@@ -2,6 +2,48 @@
 
 ---
 
+## 2026-12-09（v1.80.0: Nano Banana 3 の背景透過・レイヤー分解・アップスケール・SVG（ベクター）モード）
+
+**きっかけ**
+- v1.79.0 の続き（`PLAN_nanobanana3.md` の Phase 2）。
+
+**実測（generateContent。いずれも Interactions API 用とされる項目だが imageConfig で通った）**
+- `imageConfig.background: "transparent"` → アルファ付き PNG（コーヒーカップの例で約83%が完全透明）。I2I 画像＋「女の子だけを切り抜いて」で切り抜きになった。
+- `imageConfig.task: "svg_layering"` → SVG（`image/svg+xml`、base64）と PNG プレビューの2パーツ。SVG は `<defs>` に `<g id="subject-*"><image/></g>`、本体は下から `<rect>`（白の下地）→ `<g id="layer-background">`（人物を消して描き足した JPEG）→ `<g id="layer-*"><use href="#subject-*"/></g>`。マンガのコマで「背景・窓枠・人物」にきれいに分かれた（約45秒、SVG 約6MB）。文字のない絵では `<text>` は出なかった。
+- `imageConfig.task: "upscale"` は認識される（aspectRatio を付けると「aspect_ratio is not supported for upsampling」の 400）。成功例はまだ実測していない。
+- `imageConfig.outputMimeType` は未知のフィールド（400）。
+
+**実装**
+- `py/ccc.py` `handle_nanobanana_generate`: `background`（transparent/opaque/auto）と `task`（svg_layering/upscale）を受け付ける。task 指定時は `imageConfig` を `{task}`（＋upscale は imageSize。2K 未満なら 2K）にし、aspectRatio は付けない。upscale は画像だけを送り、画像がなければ `nanobanana_task_needs_image`。svg_layering は指示が空なら既定の英文を入れる。task 指定時は1回分だけ・タイムアウト 300 秒。応答パーツの mime が `image/svg+xml` のものは `images` に混ぜず `svgs` で返す（従来の呼び出し側はラスター画像だけを想定しているため）。不正値は `nanobanana_invalid_option`。履歴に background / task を記録。
+- `handle_save_nanobanana_image`: 拡張子を画像と `.svg` に限定した（同一オリジンで配信されるため。以前は `.html` なども保存できた）。
+- `static/js/nanobanana.js`: NB3（Gemini API 方式）のときだけ「機能」セレクト（通常／背景を透過／レイヤー分解／アップスケール）を表示。レイヤー分解は SVG を `cc_nanobanana` に保存し、`splitLayeredSvg()` で「defs＋そのレイヤーの `<g>` だけ」の SVG を `<img>` で描いてレイヤーごとの透過 PNG（viewBox の大きさ）にし、結果のサムネイルに並べる（`mix-blend-mode` はレイヤーの合成モードとして引き継ぐ）。「Imageタブでレイヤーとして開く」ボタンで `window._ccImageTab.openLayerSet()` に渡す。生の応答を返す `requestNanobananaGenerateRaw()` を追加（`requestNanobananaGenerate()` はその薄いラッパー）。
+- `static/js/image-tab.js` `openLayerSet({name,width,height,layers})`: 新規ドキュメントとして開く。作業中なら confirm。**LayerManager の `layers` は先頭が一番上**（`composite()` は末尾から描く）ため、下から順の入力を反転して渡す（反転し忘れると背景が一番上に来て人物が隠れた）。
+- `static/js/image-tab/LayerManager.js` `Layer.fromJSON`: `json.id` が無いと `undefined` で上書きしていたので、コンストラクタの自動生成IDを残すようにした（PSD 読み込みも id を渡しておらず、同じ問題があった）。
+- `py/mcp_server/tools.py` `nanobanana_generate`: `background` / `task` を追加。svg_layering の SVG も保存して `layered_svg` で返す。
+- i18n（日英中）・ヘルプ・README を更新。
+
+**確認**
+- ハンドラ単体（スタブ＋urlopen 差し替え）: 透過・レイヤー分解（svgs の分離、既定の指示）・upscale（2K 補完、8K、画像なしエラー）・不正値。
+- ブラウザ（Claude in Chrome）: ページ内で生成 API だけを差し替え、実測で得た本物の SVG とプレビューを返して、Nanobanana タブの生成ボタンから「レイヤー分解 → サムネイル4枚（プレビュー＋background / window-frame / girl）→ Imageタブで開く」まで通した。保存・履歴・Eagle も差し替えたので、ファイルや履歴は増えていない。確認後、生成方式の設定は元に戻した。
+- 未確認: ComfyUI 再起動後に実際の API で通すこと（特に upscale の成功例）。マスク編集は未着手（generateContent での指定方法が不明。Interactions API の image annotations が前提の可能性）。
+
+**追加: SVG（ベクター）モード**（ユーザーの確認で「SVG出力を指示に書いても PNG で返る」と分かり、専用モードとして追加）
+- 実測: 文字入りのロゴ（"RAIN DAYS"）を `task: svg_layering` で生成すると、`<text>`（`font-family` は Google Fonts、`<style>@import` 付き）・`<line>`・`<polygon>` だけの**完全なベクター**SVG（約2.6KB、約20秒）が返った。写真のような絵だとレイヤーごとの PNG 埋め込みになる（上の実測）。
+- 「機能」に「SVG（ベクター）で生成」を追加。API上は svg_layering と同じで、結果をラスターに分けず SVG のまま扱う（プレビュー PNG を結果に表示、SVG は `cc_nanobanana` に保存）。「コマにSVGで挿入」「SVGを保存」ボタン。サーバーの変更はなし。
+- コマへの挿入は既存の `insertGroupAsset()`（アセットSVG＝viewBox＋`g[data-group-id]` を前提に、縮尺なしでコマ中央へ置く）に渡す。その前に `buildSvgAssetForPanel()` で、`<use>` を参照先の中身に置き換えて `<defs>` を外す（**レイアウトの保存は `<defs>` を持ち回らないため**）、`<style>` を外す（ページ全体に効くため。`@import` の Google Fonts css2 だけ `<link>` で読み込む）、白い下地を外す、コマの9割に収まる `scale()` をかける。`sanitizeSvgTree()` も通す。2MB を超える SVG は挿入前に確認。
+- 確認: 生成 API を差し替えて SVG モードの生成→ボタン表示まで。`buildSvgAssetForPanel()` はソースから取り出してページ上で実行し、変換結果を一時表示（`<defs>`・`<use>`・`<style>` なし、テキスト2つ、フォント読み込み、白下地なし、9000x6000 のコマに 8100x5400）。実際のコマへの挿入は作品データを書き換えるため未実施。
+- セキュリティ: 挿入前の `sanitizeSvgTree()`（禁止リスト方式）は `<animate>` / `<set>` や制御文字で隠した `javascript:` を通すため、`<use>` 展開と `<defs>` 削除のあとに許可リスト方式の `strictSanitizeSvg()` を追加（許可した要素だけ残す・`on*` 属性を外す・href は `#id` と `data:image/(png|jpeg|webp|gif)` だけ・外部を指す `url()` を外す）。攻撃用の要素・属性がすべて消え、実測の文字ロゴ SVG は `<style>` 以外そのまま残ることを確認。
+- ユーザー確認: 「コマにSVGで挿入」でグループとして入り、移動・拡大・回転できた。ギャラリーからの挿入は画像（SVG）として入る。
+- 不具合と修正: SVG のグループを解除すると、中身（`<g transform>` に包まれた図形）がレイヤーパネルの一覧条件（フキダシ・画像・描画・テキスト・グループ）に当たらず、表示はあるのに一覧から消えて操作できなくなった。`ungroupLayer()`（`05-groups-move.js`）で、直下に一覧に出るオブジェクトが1つもないグループは `_splitVectorGroup()` に回し、パーツごとの小グループに分ける（transform だけの包み `<g>` はたどって合成し、グループ自身の transform（拡大・回転込み）ごと各パーツの内側の `<g>` に持たせるので見た目は変わらない）。名前は `data-ccc-part`（挿入時に元の id を残す。id は挿入時に振り直されるため）→ 文字ならその文字 → 「グループ名 N」。1パーツしかないグループは分けずにメッセージを出す。拡大・回転したグループで分割前後の各図形の表示位置が一致することをページ上の一時 SVG で確認。
+- ユーザー確認: 解除で4つのグループまで分解でき、保存して開き直しても維持された。通常モードでは PNG のみ。PNG と SVG で文字の形が少し違う件は、Google の開発者向けブログで「SVG 指定時は編集可能な SVG 本体と確認用 PNG がセットで返る」仕様と確認し、ヘルプ・README に追記した。
+- 自動セキュリティレビューの指摘: SVG の文字から作るグループ名が、アセット登録ダイアログの `innerHTML`（既定ファイル名の placeholder）にエスケープなしで入っていた。ダイアログの既定名・既存フォルダ名をエスケープし（フォルダ名側は以前からの漏れ）、SVG 由来の名前は制御文字と HTML 特殊文字を除いて40文字に切る。
+
+**How to apply**
+- NB3 の新しい項目は、ドキュメントが Interactions API の書き方（snake_case の `response_format` / `generation_config.image_config`）でも、generateContent の `imageConfig`（camelCase）に同じ名前で入れると通ることが多い。未知のフィールドなら 400 でフィールド名が返るので、課金なしで確かめられる。
+- Image タブにレイヤーを渡すときは「先頭が一番上」に注意。
+
+---
+
 ## 2026-12-09（v1.79.0: Nano Banana 3（gemini-nano-banana-3）対応、8K 出力・思考レベル）
 
 **きっかけ**

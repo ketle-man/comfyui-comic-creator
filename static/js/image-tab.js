@@ -5166,6 +5166,38 @@ class ImageTab {
         }
     }
 
+    /** 外部（Nanobananaタブのレイヤー分解など）から、キャンバスと同じ大きさのレイヤー画像の組を新規ドキュメントとして開く。
+     *  layers は下から順に { name, dataUrl, blendMode? }。作業中のドキュメントがあれば置き換えてよいか確認する。
+     *  @returns {Promise<boolean>} 開いたら true */
+    async openLayerSet({ name, width, height, layers }) {
+        if (!layers?.length) return false;
+        if (this._layerMgr?.layers.length && !confirm(window.t("image.msg.openLayerSetConfirm"))) return false;
+        this._canvasW  = width;
+        this._canvasH  = height;
+        this._baseName = name || "layers";
+        this._sourceImageEl = null; // レイアウトへの書き戻し対象外（PSD読み込みと同じ扱い）
+        this._initCanvases();
+        await this._layerMgr.fromJSON({
+            width, height,
+            // LayerManager の layers は先頭が一番上（composite は末尾から描く）ため、下から順の入力を反転する
+            layers: [...layers].reverse().map(l => ({
+                name: l.name, type: "image",
+                x: 0, y: 0, contentW: width, contentH: height, displayW: width, displayH: height,
+                blendMode: l.blendMode || "source-over",
+                imageData: l.dataUrl,
+            })),
+        });
+        this._undoStack = [];
+        this._redoStack = [];
+        this._setActiveTool("select");
+        this._refreshLayerList();
+        this._updateCompositeView();
+        this._fitToView();
+        document.getElementById("ie-placeholder").style.display = "none";
+        this._toast(window.t("image.msg.layerSetLoaded", layers.length), "success");
+        return true;
+    }
+
     /** アセットパネルの Image プロジェクトアセット(.json、_saveProject()で保存)から
      *  レイヤー編集状態を復元して開く。常に新規キャンバスとして開始する（既存レイヤーとは混在させない）。 */
     async loadProjectFromUrl(url, name) {

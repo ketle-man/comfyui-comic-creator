@@ -461,6 +461,9 @@ async def handle_save_nanobanana_image(request):
         OUTPUT_NANOBANANA_DIR.mkdir(parents=True, exist_ok=True)
         if not filename:
             filename = datetime.now().strftime('Nanobanana_%Y%m%d_%H%M%S_%f')[:-3] + '.png'
+        # 同一オリジンで配信されるため、.html 等を置かせない（画像と、NB3レイヤー分解のSVGだけ）
+        if os.path.splitext(filename)[1].lower() not in ('.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg'):
+            return web.json_response({'status': 'error', 'message': 'unsupported file type'}, status=400)
         dest = _safe_path(OUTPUT_NANOBANANA_DIR, filename)
         dest.write_bytes(img_bytes)
         return web.json_response({'status': 'ok', 'url': f'/ccc_nanobanana_output/{dest.name}'})
@@ -712,6 +715,20 @@ async def handle_nanobanana_generate(request):
         thinking_level = (data.get('thinking_level') or '').upper()
         if thinking_level and thinking_level not in ('MINIMAL', 'MEDIUM', 'HIGH'):
             raise CCCError('nanobanana_invalid_thinking_level', f'不正な思考レベルです: {thinking_level!r}', level=thinking_level[:20])
+        # NB3 の追加機能（2026-12-09 実測。Interactions API 用とされる項目だが generateContent の imageConfig でも通る）
+        #   background: 'transparent' → アルファ付きPNG（I2I＋「〜だけ切り抜いて」で切り抜きにもなる）
+        #   task: 'svg_layering' → レイヤーごとのPNGを <g id="layer-*"> にまとめたSVG＋PNGプレビュー（レイヤー分解）
+        #         'upscale'      → 入力画像を 2K/4K/8K へ拡大（aspectRatio を付けると400）
+        background = data.get('background') or ''
+        if background not in ('', 'transparent', 'opaque', 'auto'):
+            raise CCCError('nanobanana_invalid_option', f'不正な背景指定です: {background!r}', value=str(background)[:20])
+        task = data.get('task') or ''
+        if task not in ('', 'svg_layering', 'upscale'):
+            raise CCCError('nanobanana_invalid_option', f'不正なタスクです: {task!r}', value=str(task)[:20])
+        if task:
+            num_images = 1   # レイヤー分解・拡大は1回分だけ（結果の組み合わせが曖昧になるため）
+        if task == 'upscale' and image_size not in ('2K', '4K', '8K'):
+            image_size = '2K'
 
         def get_aspect_ratio(w, h):
             ratio = w / h
@@ -744,12 +761,24 @@ async def handle_nanobanana_generate(request):
         if model.startswith('gemini-') or 'nano-banana' in model:
             # APIキーはURLクエリではなくヘッダーで送る（URLはログ・プロキシに残りやすいため）
             api_url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+            if task == 'upscale' and not i2i_images:
+                raise CCCError('nanobanana_task_needs_image', '拡大する画像（I2I入力）がありません')
+            if task == 'svg_layering' and not prompt.strip():
+                prompt = ('Separate this image into layers: the background and each main subject.' if i2i_images
+                          else 'Create an image and separate it into layers.')
             full_prompt = prompt + (f"\n\nNEGATIVE_PROMPT: {negative_prompt}" if negative_prompt else '')
-            parts = [{"text": full_prompt}]
+            # 拡大は画像だけを送る（文字の指示は使われない）
+            parts = [] if task == 'upscale' else [{"text": full_prompt}]
             for img in i2i_images:
                 parts.insert(0, {"inline_data": {"mime_type": img['mime_type'], "data": img['data']}})
-            image_config = {"aspectRatio": aspect_ratio}
-            if image_size:
+            if task:
+                # 拡大は aspectRatio を付けると400。レイヤー分解も実測で通った形（aspectRatio なし）に合わせる
+                image_config = {"task": task}
+            else:
+                image_config = {"aspectRatio": aspect_ratio}
+                if background:
+                    image_config["background"] = background
+            if image_size and task != 'svg_layering':
                 image_config["imageSize"] = image_size
             gen_config = {"imageConfig": image_config}
             if thinking_level:
@@ -759,10 +788,10 @@ async def handle_nanobanana_generate(request):
                 "generationConfig": gen_config,
             }
             req_body = json.dumps(payload).encode('utf-8')
-            # 4K/8K・思考HIGHは時間がかかるため長めに待つ（8Kの実測は約35秒）
-            call_timeout = 300 if (image_size in ('4K', '8K') or thinking_level == 'HIGH') else 120
+            # 4K/8K・思考HIGH・レイヤー分解/拡大は時間がかかるため長めに待つ（8Kの実測は約35秒、レイヤー分解は約45秒）
+            call_timeout = 300 if (image_size in ('4K', '8K') or thinking_level == 'HIGH' or task) else 120
             def _call():
-                results = []
+                results, svg_results = [], []
                 for _ in range(num_images):
                     req = urllib.request.Request(api_url, data=req_body, headers={'Content-Type': 'application/json', 'x-goog-api-key': NANOBANANA_API_KEY}, method='POST')
                     with urllib.request.urlopen(req, timeout=call_timeout) as resp:
@@ -771,9 +800,15 @@ async def handle_nanobanana_generate(request):
                         for part in cand.get('content', {}).get('parts', []):
                             inline = part.get('inlineData') or part.get('inline_data')
                             if inline and inline.get('data'):
-                                results.append(inline['data'])
-                return results
-            images = await loop.run_in_executor(None, _call)
+                                mime = inline.get('mimeType') or inline.get('mime_type') or ''
+                                # SVG（レイヤー分解の本体）は画像の配列に混ぜない（従来の呼び出し側はラスター画像だけを想定）
+                                (svg_results if mime == 'image/svg+xml' else results).append(inline['data'])
+                return results, svg_results
+            images, svgs = await loop.run_in_executor(None, _call)
+            resp = {'status': 'ok', 'images': images}
+            if svgs:
+                resp['svgs'] = svgs   # base64 のSVG文字列の配列
+            return web.json_response(resp)
         else:
             api_url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:predict"
             instance = {"prompt": prompt}
@@ -1434,9 +1469,10 @@ async def handle_nanobanana_history_append(request):
             'image_size': _clip_history_field(data.get('image_size', ''), 20),
             'seed': data.get('seed'),
         }
-        thinking = _clip_history_field(data.get('thinking_level', ''), 20)
-        if thinking:
-            entry['thinking_level'] = thinking   # NB3のみ。未指定の記録には項目を作らない
+        for k in ('thinking_level', 'background', 'task'):   # NB3のみ。未指定の記録には項目を作らない
+            v = _clip_history_field(data.get(k, ''), 20)
+            if v:
+                entry[k] = v
         entry |= {
             'filenames': [_clip_history_field(fn, 300) for fn in filenames[:_MAX_HISTORY_FILENAMES]],
             'prompt': _clip_history_field(data.get('prompt', ''), _MAX_HISTORY_FIELD_CHARS),
