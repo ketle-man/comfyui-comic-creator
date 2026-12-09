@@ -116,8 +116,10 @@ async function _openSaveAssetDialog(defaultName, buildPayload, onSaved) {
     dlg.id = dlgId;
     dlg.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:9999;';
 
+    // フォルダ名・既定名は外部由来（アセットの data-group-name、SVG の文字など）なので必ずエスケープする
+    const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const optionsHtml = existingGroups.map(g =>
-        `<option value="${g}">${g}</option>`
+        `<option value="${esc(g)}">${esc(g)}</option>`
     ).join('');
 
     dlg.innerHTML = `
@@ -133,7 +135,7 @@ async function _openSaveAssetDialog(defaultName, buildPayload, onSaved) {
             </div>
             <div style="display:flex;flex-direction:column;gap:6px;">
                 <label style="font-size:12px;">${t('layer.saveAssetFilenameLabel')}</label>
-                <input id="sga-filename" placeholder="${defaultName || 'asset'}" style="padding:4px;font-size:13px;" />
+                <input id="sga-filename" placeholder="${esc(defaultName || 'asset')}" style="padding:4px;font-size:13px;" />
             </div>
             <div style="display:flex;gap:8px;justify-content:flex-end;">
                 <button id="sga-cancel" class="btn small">${t('common.cancel')}</button>
@@ -314,8 +316,10 @@ async function _splitVectorGroup(groupEl, panelSvg) {
         const id = `group-${base}-${i}`;
         g.id = id;
         g.setAttribute('data-group-id', id);
-        const text = part.localName === 'text' ? part.textContent.trim().slice(0, 20) : '';
-        g.setAttribute('data-group-name', part.getAttribute('data-ccc-part') || text || `${baseName} ${i + 1}`);
+        // 名前は SVG（外部由来）から取るので、制御文字・HTML の特殊文字を除いて短くする（表示側でもエスケープされる）
+        const clean = s => (s || '').replace(/[\u0000-\u001f\u007f<>"'&`]/g, '').trim().slice(0, 40);
+        const text = part.localName === 'text' ? clean(part.textContent).slice(0, 20) : '';
+        g.setAttribute('data-group-name', clean(part.getAttribute('data-ccc-part')) || text || `${clean(baseName) || 'SVG'} ${i + 1}`);
         g.setAttribute('data-tx', '0');
         g.setAttribute('data-ty', '0');
         g.setAttribute('data-angle', '0');
