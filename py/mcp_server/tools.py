@@ -17,6 +17,7 @@ import io
 import json
 import logging
 import re
+import time
 from urllib.parse import quote, urlencode
 
 import aiohttp
@@ -574,9 +575,10 @@ async def t_moss_generate(api, a):
 
 async def t_nb_generate(api, a):
     body = {k: a[k] for k in ("prompt", "negative_prompt", "model", "width", "height", "num_images", "image_size",
-                              "thinking_level") if k in a}
+                              "thinking_level", "background", "task") if k in a}
     body.setdefault("model", "gemini-3.1-flash-lite-image")
-    big = body.get("image_size") in ("4K", "8K") or body.get("thinking_level") == "HIGH"
+    body.setdefault("prompt", "")
+    big = body.get("image_size") in ("4K", "8K") or body.get("thinking_level") == "HIGH" or body.get("task")
     if a.get("reference_images"):
         body["images"] = await _refs_to_inline(api, a["reference_images"])
     r = await api.post("/api/ccc/nanobanana/generate", body, timeout=(320 if big else 150) * a.get("num_images", 1) + 30)
@@ -587,15 +589,24 @@ async def t_nb_generate(api, a):
     for b64 in images:
         saved = await api.post("/api/ccc/save-nanobanana-image", {"image": b64})
         refs.append({"filename": str(saved.get("url", "")).rsplit("/", 1)[-1], "subfolder": NB_SUBFOLDER, "type": "output"})
+    svg_files = []
+    for i, b64 in enumerate(r.get("svgs") or []):   # task=svg_layering: the layered SVG itself (one <g id="layer-*"> per layer)
+        name = f"nanobanana_layers_{int(time.time() * 1000)}_{i}.svg"
+        await api.post("/api/ccc/save-nanobanana-image", {"image": b64, "filename": name})
+        svg_files.append(name)
     try:  # same record the Nanobanana tab writes (output/cc_nanobanana/history.jsonl)
         await api.post("/api/ccc/nanobanana/history/append", {
             "engine": "gemini", "model": body["model"], "width": body.get("width", 1024), "height": body.get("height", 1024),
             "image_size": body.get("image_size", ""), "thinking_level": body.get("thinking_level", ""),
-            "filenames": [r_["filename"] for r_ in refs],
+            "background": body.get("background", ""), "task": body.get("task", ""),
+            "filenames": [r_["filename"] for r_ in refs] + svg_files,
             "prompt": body["prompt"], "negative_prompt": body.get("negative_prompt", "")})
     except ToolError as e:
         logger.warning("[CCC MCP] history append failed: %s", e)
-    return await _with_previews(api, {"images": refs, "model": body["model"]}, refs, a.get("preview", True))
+    summary = {"images": refs, "model": body["model"]}
+    if svg_files:
+        summary["layered_svg"] = [{"filename": n, "subfolder": NB_SUBFOLDER, "type": "output"} for n in svg_files]
+    return await _with_previews(api, summary, refs, a.get("preview", True))
 
 
 async def t_nb_native_generate(api, a):
@@ -880,7 +891,12 @@ TOOLS = [
                                           "gemini-nano-banana-3 is the newest, paid tier only)"),
                 "image_size": _s("Output resolution 1K/2K/4K/8K (default 1K; 8K only with gemini-nano-banana-3, "
                                  "about $0.34 per image)", enum=NB3_IMAGE_SIZES),
-                "thinking_level": _s("gemini-nano-banana-3 only: thinking level (default MEDIUM)", enum=NB3_THINKING)},
+                "thinking_level": _s("gemini-nano-banana-3 only: thinking level (default MEDIUM)", enum=NB3_THINKING),
+                "background": _s("gemini-nano-banana-3 only: 'transparent' returns a PNG with alpha (with a reference "
+                                 "image and 'cut out only ...' it cuts out a subject)", enum=["transparent", "opaque", "auto"]),
+                "task": _s("gemini-nano-banana-3 only: 'svg_layering' splits the image (reference image, or the prompt's "
+                           "picture) into layers and also saves a layered SVG; 'upscale' enlarges the reference images to "
+                           "image_size 2K/4K/8K (prompt is ignored, may be empty)", enum=["svg_layering", "upscale"])},
                ["prompt"]),
           t_nb_generate, openWorldHint=True),
     _tool("nanobanana_native_generate", "Generate with Nanobanana (ComfyUI partner node)", "run",

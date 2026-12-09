@@ -95,7 +95,7 @@ export class Layer {
         const cw = json.contentW ?? json.displayW ?? 512;
         const ch = json.contentH ?? json.displayH ?? 512;
         const layer = new Layer(json.name, json.type, cw, ch);
-        layer.id        = json.id;
+        layer.id        = json.id ?? layer.id;   // id の無いデータ（PSD読み込み等）はコンストラクタの自動生成IDを使う
         layer.visible   = json.visible   ?? true;
         layer.opacity   = json.opacity   ?? 1.0;
         layer.blendMode = json.blendMode ?? "source-over";

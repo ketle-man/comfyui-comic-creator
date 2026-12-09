@@ -7,7 +7,7 @@ import { t, resolveBackendError } from './i18n.js';
 import { insertImage } from './main/08-panels-images.js';
 import { saveToEagle, _eagleSettings, sendMultiImageI2IToWorkflowStudio } from './main/14-integrations.js';
 import { attachTranslateButton, refreshTranslateButtons, autoTranslateTexts } from './prompt-translate.js';
-import { state } from './main/01-state.js';
+import { state, switchTab } from './main/01-state.js';
 import { maxImageSlots } from './nb-image-slots.js';
 
 const HISTORY_AUTO_KEY = 'ccc_nanobanana_history_auto';
@@ -361,6 +361,8 @@ class NanobananaManager {
         const caps = nanobananaModelCaps(this.engine === 'comfyui' ? '' : modelSel?.value);
         const field = document.getElementById('nanobanana-thinking-field');
         if (field) field.style.display = caps.thinking ? '' : 'none';
+        const opField = document.getElementById('nanobanana-nb3-op-field');
+        if (opField) opField.style.display = caps.ops ? '' : 'none';
         const sizeSel = document.getElementById('nanobanana-image-size');
         const opt8k = sizeSel?.querySelector('option[value="8K"]');
         if (opt8k) {
@@ -452,6 +454,22 @@ class NanobananaManager {
 
         // コマに挿入ボタン
         document.getElementById('nanobanana-insert-btn')?.addEventListener('click', () => this.insertToPanel());
+        // レイヤー分解の結果を Image タブで開く
+        document.getElementById('nanobanana-open-layers-btn')?.addEventListener('click', () => this.openLayerSetInImageTab());
+    }
+
+    // 直近の結果がレイヤー分解のときだけ「Imageタブでレイヤーとして開く」を出す
+    updateLayerSetUi() {
+        const row = document.getElementById('nanobanana-open-layers-row');
+        if (row) row.style.display = this.lastLayerSet?.layers.length ? '' : 'none';
+    }
+
+    async openLayerSetInImageTab() {
+        const set = this.lastLayerSet;
+        if (!set?.layers.length) return;
+        if (!window._ccImageTab) { alert(t('asset.imageTabNotInitialized')); return; }
+        await switchTab('image');
+        await window._ccImageTab.openLayerSet(set);
     }
 
     // 複数ファイル読み込み（ファイル選択input用）
@@ -556,20 +574,31 @@ class NanobananaManager {
         }
 
         const prompt = document.getElementById('nanobanana-prompt').value;
-        if (!prompt) {
+        const model = document.getElementById('nanobanana-model').value;
+        const caps = nanobananaModelCaps(model);
+        // NB3 の機能（Gemini API方式のみ）: transparent / layers / upscale
+        const op = (this.engine !== 'comfyui' && caps.ops) ? (document.getElementById('nanobanana-nb3-op')?.value || '') : '';
+        // 拡大は文字の指示を使わない。レイヤー分解はI2I画像があれば指示なしでよい（サーバー側で既定の指示を入れる）
+        const promptOptional = op === 'upscale' || (op === 'layers' && this.i2iImages.length > 0);
+        if (!prompt && !promptOptional) {
             alert(t('nb.promptRequired'));
             return;
         }
         if (this.engine === 'comfyui') return this.generateNative(prompt);
+        if (op === 'upscale' && !this.i2iImages.length) {
+            alert(t('nb.opNeedsImage'));
+            return;
+        }
 
-        const model = document.getElementById('nanobanana-model').value;
         const negative = document.getElementById('nanobanana-negative').value;
         const resolution = document.getElementById('nanobanana-resolution').value;
         const [width, height] = resolution.split('x').map(Number);
-        const imageSize = document.getElementById('nanobanana-image-size')?.value;
-        const batchSize = parseInt(document.getElementById('nanobanana-batch-size').value) || 1;
+        let imageSize = document.getElementById('nanobanana-image-size')?.value;
+        if (op === 'upscale' && !['2K', '4K', '8K'].includes(imageSize)) imageSize = '2K';   // 拡大先は2K以上
+        if (op === 'layers') imageSize = '';   // レイヤー分解は出力解像度を指定しない（実測で通った形）
+        // レイヤー分解・拡大は1回分だけ（サーバー側でも1に固定）
+        const batchSize = (op === 'layers' || op === 'upscale') ? 1 : (parseInt(document.getElementById('nanobanana-batch-size').value) || 1);
         const seed = -1;   // シード設定はローカル専用（Gemini APIにはシードが送られず、ネイティブ経路でもキャッシュキーにしか使われない）
-        const caps = nanobananaModelCaps(model);
         const thinkingLevel = caps.thinking ? (document.getElementById('nanobanana-thinking')?.value || '') : '';
         // 8K は1枚 約$0.34（2026-12時点のGemini API料金）と高いため、生成前に確認する
         if (imageSize === '8K' && !confirm(t('nb.confirm8k', batchSize, (0.34 * batchSize).toFixed(2)))) return;
@@ -592,6 +621,9 @@ class NanobananaManager {
             };
             if (imageSize) payload.image_size = imageSize;
             if (thinkingLevel) payload.thinking_level = thinkingLevel;
+            if (op === 'transparent') payload.background = 'transparent';
+            if (op === 'layers') payload.task = 'svg_layering';
+            if (op === 'upscale') payload.task = 'upscale';
 
             // I2I: 複数画像を配列で送る
             if (this.i2iImages.length > 0) {
@@ -601,21 +633,40 @@ class NanobananaManager {
                 }));
             }
 
-            const images = await requestNanobananaGenerate(payload);
+            const data = await requestNanobananaGenerateRaw(payload, { allowEmpty: op === 'layers' });
+            const images = data.images || [];
 
             progress.textContent = t('nb.saving');
             this.generatedImages = [];
+            this.lastLayerSet = null;
+            const savedNames = [];
 
             for (let i = 0; i < images.length; i++) {
-                const { url, dataUrl } = await saveNanobananaImageAndMaybeEagle(images[i], `nanobanana_${i}`);
+                const { url, dataUrl } = await saveNanobananaImageAndMaybeEagle(images[i], `nanobanana_${op ? op + '_' : ''}${i}`);
                 this.generatedImages.push({ url, b64: dataUrl });
+                savedNames.push(url.split('/').pop());
             }
+
+            // レイヤー分解: SVG本体を cc_nanobanana に保存し、レイヤーごとに透過PNGへ書き出して結果に並べる
+            if (op === 'layers' && data.svgs?.length) {
+                const svgName = `nanobanana_layers_${Date.now()}.svg`;
+                await _saveNanobananaImageToServer(data.svgs[0], svgName);
+                savedNames.push(svgName);
+                const set = await splitLayeredSvg(decodeBase64Utf8(data.svgs[0]));
+                set.name = svgName.replace(/\.svg$/, '');
+                this.lastLayerSet = set;
+                for (const l of set.layers) this.generatedImages.push({ url: l.dataUrl, b64: l.dataUrl, label: l.name });
+            }
+            if (!this.generatedImages.length) throw new Error(t('nb.noImagesGenerated'));
+            this.updateLayerSetUi();
 
             this.lastGenerationMeta = {
                 engine: 'gemini', model, width, height, image_size: imageSize || '', seed: payload.seed,
                 ...(thinkingLevel ? { thinking_level: thinkingLevel } : {}),
+                ...(payload.background ? { background: payload.background } : {}),
+                ...(payload.task ? { task: payload.task } : {}),
                 prompt, negative_prompt: negative,
-                filenames: this.generatedImages.map(img => img.url.split('/').pop()),
+                filenames: savedNames,
             };
             const recordBtn = document.getElementById('nanobanana-history-record-btn');
             if (recordBtn) recordBtn.disabled = false;
@@ -687,6 +738,7 @@ class NanobananaManager {
             for (const img of this.i2iImages) blobs.push(await (await fetch(img.b64)).blob());
 
             this.generatedImages = [];
+            this.lastLayerSet = null;   // レイヤー分解以外の結果では「レイヤーとして開く」を隠す
             for (let i = 0; i < batchSize; i++) {
                 progress.textContent = batchSize > 1 ? `${t('nb.generating')} (${i + 1}/${batchSize})` : t('nb.generating');
                 const seed = baseSeed + i;   // 枚数ごとに+1して同一画像を避ける
@@ -747,6 +799,7 @@ class NanobananaManager {
             const outputs = await requestNanobananaNativeGenerate(payload);
 
             this.generatedImages = [];
+            this.lastLayerSet = null;   // レイヤー分解以外の結果では「レイヤーとして開く」を隠す
             for (const im of outputs) {
                 const q = `filename=${encodeURIComponent(im.filename)}&subfolder=${encodeURIComponent(im.subfolder || '')}&type=${encodeURIComponent(im.type || 'output')}`;
                 const url = `/view?${q}`;
@@ -819,6 +872,7 @@ class NanobananaManager {
     // index番目の生成結果をプレビュー表示する。2枚以上ある場合はサムネイル一覧を出し、選んだ画像が挿入対象になる
     showResult(index = 0) {
         if (!this.generatedImages.length) return;
+        this.updateLayerSetUi();
         this.selectedResultIndex = Math.min(Math.max(0, index), this.generatedImages.length - 1);
         const img = document.getElementById('nanobanana-result-img');
         if (img) {
@@ -838,7 +892,7 @@ class NanobananaManager {
             const th = document.createElement('img');
             th.src = g.url;
             th.className = 'comfyui-result-thumb' + (i === this.selectedResultIndex ? ' selected' : '');
-            th.title = `${i + 1} / ${this.generatedImages.length}`;
+            th.title = `${i + 1} / ${this.generatedImages.length}${g.label ? ` — ${g.label}` : ''}`;
             th.addEventListener('click', () => this.showResult(i));
             thumbs.appendChild(th);
         });
@@ -918,12 +972,15 @@ async function requestNanobananaNativeGenerate(payload) {
 // エラー時はresolveBackendErrorで多言語化済みメッセージのErrorをthrowする。
 // Gemini APIの画像モデルごとの追加機能（2026-12-09 実測）。
 // gemini-nano-banana-3: imageSize 8K と thinkingConfig.thinkingLevel（MINIMAL/MEDIUM/HIGH。LOWは400）に対応。
+// ops: 背景透過・レイヤー分解（task svg_layering）・アップスケール（task upscale）。いずれも generateContent の imageConfig で指定できる。
 function nanobananaModelCaps(model) {
     const nb3 = model === 'gemini-nano-banana-3';
-    return { size8k: nb3, thinking: nb3 };
+    return { size8k: nb3, thinking: nb3, ops: nb3 };
 }
 
-async function requestNanobananaGenerate(payload) {
+// 生成APIを呼んで応答JSONをそのまま返す（images に加えて svgs などを使う呼び出し側用）。
+// allowEmpty: images が空でもエラーにしない（レイヤー分解はSVGだけが返ることがあるため）
+async function requestNanobananaGenerateRaw(payload, { allowEmpty = false } = {}) {
     const native = getNanobananaEngine() === 'comfyui';
     const response = await fetch(native ? '/api/ccc/nanobanana/native/generate' : '/api/ccc/nanobanana/generate', {
         method: 'POST',
@@ -934,11 +991,68 @@ async function requestNanobananaGenerate(payload) {
     if (data.status !== 'ok') {
         throw new Error(resolveBackendError(data.error_code, data.error_params) || data.message || t('nb.generateFailed'));
     }
-    const images = data.images || [];
-    if (images.length === 0) {
+    if (!allowEmpty && !(data.images || []).length) {
         throw new Error(t('nb.noImagesGenerated'));
     }
-    return images;
+    return data;
+}
+
+async function requestNanobananaGenerate(payload) {
+    return (await requestNanobananaGenerateRaw(payload)).images;
+}
+
+function decodeBase64Utf8(b64) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder('utf-8').decode(bytes);
+}
+
+// NB3 のレイヤー分解（task svg_layering）が返すSVGを、レイヤーごとの透過PNG（キャンバスと同じ大きさ）に分ける。
+// 実測の構造: <defs> に人物などの <g id="subject-*"><image/></g>、本体は下から順に
+// <rect>（白の下地）→ <g id="layer-background"><image/></g> → <g id="layer-*"><use href="#subject-*"/></g>。
+// 文字が入る絵では <text> を含むこともあるため、自前で解釈せず「defs＋そのレイヤーだけ」のSVGをブラウザで描いて書き出す。
+// SVGは <img> として描くのでスクリプト等は実行されない。下地の <rect> はレイヤーにしない。
+// @returns {Promise<{width:number, height:number, layers:{name:string, dataUrl:string, blendMode:string}[]}>}
+async function splitLayeredSvg(svgText) {
+    const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
+    const root = doc.documentElement;
+    if (!root || root.nodeName !== 'svg') throw new Error(t('nb.layersParseFailed'));
+    const vb = (root.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+    const width = Math.round(vb.length === 4 && vb[2] > 0 ? vb[2] : parseFloat(root.getAttribute('width')) || 1024);
+    const height = Math.round(vb.length === 4 && vb[3] > 0 ? vb[3] : parseFloat(root.getAttribute('height')) || 1024);
+    const ser = new XMLSerializer();
+    const defs = [...root.children].filter(el => el.localName === 'defs').map(el => ser.serializeToString(el)).join('');
+    const groups = [...root.children].filter(el => el.localName === 'g');
+    if (!groups.length) throw new Error(t('nb.layersParseFailed'));
+    const layers = [];
+    for (const g of groups) {
+        // mix-blend-mode: multiply 等はレイヤーの合成モードとして引き継ぎ、単体の描画からは外す
+        const blend = (g.getAttribute('style') || '').match(/mix-blend-mode:\s*([\w-]+)/)?.[1] || '';
+        const clone = g.cloneNode(true);
+        if (blend) clone.setAttribute('style', (clone.getAttribute('style') || '').replace(/mix-blend-mode:\s*[\w-]+;?/, ''));
+        const one = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">${defs}${ser.serializeToString(clone)}</svg>`;
+        const url = URL.createObjectURL(new Blob([one], { type: 'image/svg+xml' }));
+        try {
+            const img = await new Promise((resolve, reject) => {
+                const i = new Image();
+                i.onload = () => resolve(i);
+                i.onerror = () => reject(new Error(t('nb.layersParseFailed')));
+                i.src = url;
+            });
+            const c = document.createElement('canvas');
+            c.width = width; c.height = height;
+            c.getContext('2d').drawImage(img, 0, 0, width, height);
+            layers.push({
+                name: (g.getAttribute('id') || `layer-${layers.length + 1}`).replace(/^layer-/, ''),
+                dataUrl: c.toDataURL('image/png'),
+                blendMode: ['multiply', 'screen', 'overlay', 'darken', 'lighten'].includes(blend) ? blend : 'source-over',
+            });
+        } finally {
+            URL.revokeObjectURL(url);
+        }
+    }
+    return { width, height, layers };
 }
 
 // 生成履歴（history.jsonl、1行1件のJSON）をパース済みentriesとして取得する（Nanobananaタブの履歴サブタブ用）
@@ -961,6 +1075,8 @@ function formatHistoryEntry(e) {
     if (e.image_size) res = res ? `${res} / 出力解像度: ${e.image_size}` : `出力解像度: ${e.image_size}`;
     if (res) lines.push(`解像度: ${res}`);
     if (e.thinking_level) lines.push(`思考レベル: ${e.thinking_level}`);
+    if (e.background) lines.push(`背景: ${e.background}`);
+    if (e.task) lines.push(`タスク: ${e.task}`);
     if (e.seed !== undefined && e.seed !== null && e.seed !== '') lines.push(`シード: ${e.seed}`);
     lines.push('ファイル:');
     (e.filenames || []).forEach(fn => lines.push(`  ${fn}`));

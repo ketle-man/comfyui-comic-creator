@@ -2106,6 +2106,15 @@
                         <option value="HIGH">HIGH</option>
                       </select>
                     </div>
+                    <div class="comfyui-field nb-cloud-only" id="nanobanana-nb3-op-field" style="display:none">
+                      <label class="comfyui-label" for="nanobanana-nb3-op" data-i18n="nb.opLabel">機能:</label>
+                      <select id="nanobanana-nb3-op" class="comfyui-select" title="" data-i18n-title="nb.opHint">
+                        <option value="" data-i18n="nb.opNormal">通常の生成</option>
+                        <option value="transparent" data-i18n="nb.opTransparent">背景を透過（切り抜き）</option>
+                        <option value="layers" data-i18n="nb.opLayers">レイヤー分解</option>
+                        <option value="upscale" data-i18n="nb.opUpscale">アップスケール（2K/4K/8K）</option>
+                      </select>
+                    </div>
                     <div class="comfyui-field">
                       <label class="comfyui-label" data-i18n="nb.batchLabel">生成枚数:</label>
                       <input type="number" id="nanobanana-batch-size" value="1" min="1" max="4" class="comfyui-input" />
@@ -2211,6 +2220,9 @@
                 <div id="nanobanana-result-thumbs" class="comfyui-result-thumbs" style="display:none; margin-top:8px;"></div>
                 <div class="control-row" style="margin-top:10px">
                   <button id="nanobanana-insert-btn" class="btn secondary" style="width:100%" disabled data-i18n="asset.insertToPanel">コマに挿入</button>
+                </div>
+                <div class="control-row" id="nanobanana-open-layers-row" style="margin-top:6px; display:none">
+                  <button id="nanobanana-open-layers-btn" class="btn secondary" style="width:100%" data-i18n="nb.openLayersBtn">Imageタブでレイヤーとして開く</button>
                 </div>
                 <div class="control-row nb-cloud-only" style="margin-top:6px">
                   <button id="nanobanana-history-record-btn" class="btn secondary" style="width:100%" disabled data-i18n="nb.historyRecordBtn">履歴に記録</button>
