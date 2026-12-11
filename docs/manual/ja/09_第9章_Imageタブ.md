@@ -140,11 +140,11 @@ Workflow Studio が入っていると、Mask ツールに「Inpaint」（範囲�
 | ツール | 内容 |
 | --- | --- |
 | Blur | 全体、または選んだ四角の範囲を、ぼかす・モザイクにする |
-| BG Remove | 背景を消す。Quality で品質（42MB／84MB／168MB）を選ぶ。初回はモデルのダウンロードにインターネット接続が必要 |
+| BG Remove | 背景を消す。Model で「Lightweight (@imgly)」か「BiRefNet (Mask Editor One)」を選ぶ。軽量モデルは Quality で品質（42MB／84MB／168MB）を選ぶ。初回はモデルのダウンロードにインターネット接続が必要。BiRefNet では「BiRefNetモデル」で使うモデルを選ぶ |
 | Upscale | 画像を大きくする。ノイズ除去・シャープもできる |
 
 > **注意**
-> BG Remove のモデル「BiRefNet」は、カスタムノード「Mask Editor One」と BiRefNet のモデルが入っているときだけ選べます。入っていないときはグレーになるので、軽量モデルを使ってください。
+> BG Remove のモデル「BiRefNet」は、カスタムノード「Mask Editor One」と BiRefNet のモデルが入っているときだけ選べます。入っていないときはグレーになるので、軽量モデルを使ってください。Mask Editor One v0.1.14 以降なら「BiRefNetモデル」に、`[v2]` の付いた BiRefNet-v2 も並びます（種類と入手先は第6章 6-6 のポイント）。
 
 ## 9-5 レイヤーパネル
 

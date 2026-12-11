@@ -140,11 +140,11 @@
 | 工具 | 内容 |
 | --- | --- |
 | Blur | 对整体或所选矩形范围进行模糊、马赛克处理 |
-| BG Remove | 去除背景。用 Quality 选择品质（42MB／84MB／168MB）。首次使用时下载模型需要联网 |
+| BG Remove | 去除背景。在 Model 中选择“Lightweight (@imgly)”或“BiRefNet (Mask Editor One)”。轻量模型用 Quality 选择品质（42MB／84MB／168MB）。首次使用时下载模型需要联网。使用 BiRefNet 时，在“BiRefNet模型”中选择要使用的模型 |
 | Upscale | 放大图像。也可以降噪、锐化 |
 
 > **注意**
-> BG Remove 的“BiRefNet”模型，只有在安装了自定义节点“Mask Editor One”和 BiRefNet 模型时才能选择。没有安装时会变灰，请使用轻量模型。
+> BG Remove 的“BiRefNet”模型，只有在安装了自定义节点“Mask Editor One”和 BiRefNet 模型时才能选择。没有安装时会变灰，请使用轻量模型。Mask Editor One v0.1.14 以上版本，“BiRefNet模型”中还会列出带 `[v2]` 的 BiRefNet-v2（种类和获取方法见第6章 6-6 的提示）。
 
 ## 9-5 图层面板
 

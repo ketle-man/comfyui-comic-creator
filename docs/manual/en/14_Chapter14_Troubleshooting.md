@@ -45,7 +45,8 @@ When something does not work, try these three things first. They solve most prob
 | Clicking a panel does not place text | Text mode is off | Turn on the "T" button in "Text" |
 | Text is not confirmed in the Image tab | Enter starts a new line there | Press Ctrl+Enter (⌘+Enter on Mac) to confirm (Chapter 9) |
 | The original image disappeared after processing | Processing in the "Image" sub-tab hides the original image | Show the original again with the 👁 button in the layer panel (Chapter 6) |
-| Background removal fails | No internet connection, or the BiRefNet model or Mask Editor One is not set up correctly | Choose "Light (@imgly)". The first use needs internet. If "BiRefNet" is grayed out, check Mask Editor One and the model |
+| Background removal fails | No internet connection, or the BiRefNet model or Mask Editor One is not set up correctly | Choose "Light (@imgly)". The first use needs internet. If "BiRefNet" is grayed out, check Mask Editor One and the model. If only BiRefNet-v2 models fail, update ComfyUI to a version that supports BiRefNet-v2 |
+| The "BiRefNet model" selector does not appear | Mask Editor One is v0.1.13 or earlier | Update Mask Editor One to v0.1.14 or later (background removal still works with the default model without updating) |
 | System fonts do not appear | A browser other than Chrome/Edge, or access not allowed | Press "Load system fonts" in Chrome or Edge and allow access (Chapter 8) |
 
 ### Exporting
@@ -64,7 +65,9 @@ When something does not work, try these three things first. They solve most prob
 | Nanobanana says the API key is not set | No `.env`, wrong format, or ComfyUI not restarted | Chapter 10, 10-3. `.env` goes directly in the Comic Creator folder |
 | Nanobanana's second and later images cannot be inserted | You have not chosen them from the thumbnails (the first image is selected at first) | Click a thumbnail below the result to choose it, then press "Insert into Panel". The images are also kept in `ComfyUI/output/cc_nanobanana/` |
 | Nanobanana (native) says "COMFY_API_KEY not set" | No `COMFY_API_KEY` in `.env`, or ComfyUI not restarted | Write `COMFY_API_KEY=your key` in `.env` and restart. If you do not use it, set "Engine" in the Settings tab back to Gemini API (Chapter 10) |
-| Nano Banana Pro is unavailable, or 2K/4K cannot be chosen for Lite | Limits of the native node route (Pro unsupported; Lite is 1K only) | Set "Engine" in the Settings tab to Gemini API |
+| Nano Banana Pro or Nano Banana 3 is unavailable with the native node, or 2K/4K cannot be chosen for Lite | Limits of the native node route (Pro and Nano Banana 3 unsupported; Lite is 1K only) | Set "Engine" in the Settings tab to Gemini API |
+| 8K, "Thinking level:" or "Feature:" does not appear (or is grayed out) | The model is not gemini-nano-banana-3, or the engine is the native node | Set the engine to Gemini API and choose gemini-nano-banana-3 as the model (Chapter 10, 10-4) |
+| "Add the image to upscale to the I2I input." appears | "Feature:" is Upscale, but there is no image in the I2I input | Add the image you want to enlarge to "Image-to-Image" on the right |
 | MOSS-Image says "ComfyUI is too old (please update)" | ComfyUI is too old to support MOSS-Image | Update ComfyUI and restart |
 | MOSS-Image says "model not found" | The diffusion model, text encoder, or VAE is not in the expected folder | Place them as in the table in 10-6 (Chapter 10), then press "Reload model lists" |
 | Nothing is drawn where an empty Text box was | Boxes with no text are not sent | Type text into the box |

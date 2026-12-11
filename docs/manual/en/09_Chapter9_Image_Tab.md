@@ -131,11 +131,11 @@ When the "Mask Editor One" custom node (SAM3) or "ComfyUI-WeVisOne-VL" (which al
 | Tool | Description |
 | --- | --- |
 | Blur | Blur or mosaic the whole image or a rectangular area |
-| BG Remove | Remove the background. Choose the quality in Quality (42MB / 84MB / 168MB). The first use needs an internet connection to download the model |
+| BG Remove | Remove the background. In Model, choose "Lightweight (@imgly)" or "BiRefNet (Mask Editor One)". For the light model, choose the quality in Quality (42MB / 84MB / 168MB). The first use needs an internet connection to download the model. With BiRefNet, choose the model to use in "BiRefNet model" |
 | Upscale | Enlarge the image. Denoise and sharpen are also available |
 
 > **Caution**
-> The "BiRefNet" model in BG Remove can be chosen only when the custom node "Mask Editor One" and the BiRefNet model are installed. If they are not, it is grayed out, so use the light model.
+> The "BiRefNet" model in BG Remove can be chosen only when the custom node "Mask Editor One" and the BiRefNet model are installed. If they are not, it is grayed out, so use the light model. With Mask Editor One v0.1.14 or later, "BiRefNet model" also lists BiRefNet-v2 models marked `[v2]` (see the tip in Chapter 6, 6-6 for the types and where to get them).
 
 ## 9-5 The Layer Panel
 

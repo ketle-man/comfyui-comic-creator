@@ -48,14 +48,21 @@ function initProcessingTab() {
     const bgRemoveChk     = document.getElementById('proc-bg-remove');
     const bgModelSelect   = document.getElementById('proc-bg-model');
     const bgQualitySelect = document.getElementById('proc-bg-quality');
+    const bgBirefSelect   = document.getElementById('proc-bg-birefnet-model');
     const syncBgUI = () => {
         const on = bgRemoveChk.checked;
         bgModelSelect.style.display   = on ? 'inline-block' : 'none';
         bgQualitySelect.style.display = (on && bgModelSelect.value === 'imgly') ? 'inline-block' : 'none';
+        // BiRefNet のモデル一覧は Mask Editor One v0.1.14+ のときだけ（旧版は既定モデルのみ）
+        if (bgBirefSelect) bgBirefSelect.style.display = (on && bgModelSelect.value === 'birefnet' && bgBirefSelect.options.length > 0) ? 'inline-block' : 'none';
     };
     bgRemoveChk.addEventListener('change', syncBgUI);
     bgModelSelect.addEventListener('change', syncBgUI);
-    _procCheckBiRefNetAvailability(bgModelSelect);
+    // 選んだモデルは Image タブの BG Remove と共通で保存する
+    bgBirefSelect?.addEventListener('change', () => {
+        try { localStorage.setItem('ccc_image_birefnet_model', bgBirefSelect.value); } catch (_) {}
+    });
+    _procCheckBiRefNetAvailability(bgModelSelect, bgBirefSelect);
     runBtn.addEventListener('click', _procRun);
 }
 
@@ -258,10 +265,12 @@ async function _procRemoveBackgroundBiRefNet(dataUrl) {
     });
     if (!storeResp.ok) throw new Error('Failed to cache image for BiRefNet');
 
+    // model は Mask Editor One v0.1.14+ のみ解釈（旧版は無視して既定モデルを使う）
+    const model = document.getElementById('proc-bg-birefnet-model')?.value || null;
     const resp = await fetch('/mask_editor/birefnet/remove_bg', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ node_id: NODE_ID }),
+        body: JSON.stringify({ node_id: NODE_ID, model }),
     });
     const json = await resp.json();
     if (json.error) throw new Error(json.error);
@@ -304,7 +313,8 @@ async function _procApplyMaskToImage(imageB64, maskB64) {
 }
 
 // BiRefNet の利用可否を確認し、利用できない場合は選択肢を無効化して理由をラベルに表示する
-async function _procCheckBiRefNetAvailability(bgModelSelect) {
+// Mask Editor One v0.1.14+ ならモデル一覧（BiRefNet-v2 を含む）を birefSelect に入れる
+async function _procCheckBiRefNetAvailability(bgModelSelect, birefSelect) {
     const opt = bgModelSelect.querySelector('option[value="birefnet"]');
     if (!opt) return;
     let available = false;
@@ -313,6 +323,20 @@ async function _procCheckBiRefNetAvailability(bgModelSelect) {
         if (resp.ok) {
             const json = await resp.json();
             available = json.loaded === true || json.model_found === true;
+            const models = Array.isArray(json.models) ? json.models : [];
+            if (birefSelect && models.length) {
+                let saved = '';
+                try { saved = localStorage.getItem('ccc_image_birefnet_model') || ''; } catch (_) {}
+                birefSelect.innerHTML = '';
+                for (const m of models) {
+                    const o = document.createElement('option');
+                    o.value = m.name;
+                    o.textContent = (m.kind === 'v2' ? '[v2] ' : '') + m.name;
+                    birefSelect.appendChild(o);
+                }
+                const pick = models.some(m => m.name === saved) ? saved : (json.loaded_model || json.model_path || models[0].name);
+                if (models.some(m => m.name === pick)) birefSelect.value = pick;
+            }
         }
     } catch (_) { /* Mask Editor One 未導入 */ }
     opt.disabled = !available;

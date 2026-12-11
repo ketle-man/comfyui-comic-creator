@@ -2,6 +2,13 @@
 
 ---
 
+## 2026-12-11（v1.81.0: レイアウトタブの背景除去でも BiRefNet モデルを選べるように／マニュアル v1.81.0 対応）
+
+- レイアウトタブ「画像」サブタブの背景除去で、モデルに BiRefNet を選ぶと「BiRefNet モデル」セレクト（`#proc-bg-birefnet-model`）を表示。選択は Image タブと同じ `localStorage` の `ccc_image_birefnet_model` に保存し、`/mask_editor/birefnet/remove_bg` に `model` を渡す。旧版の Mask Editor One（`models` なし）ではセレクトを出さない。
+- 確認（ComfyUI_5 / 8189）: セレクトに `[v2]` 付きでモデルが並び、Image タブとの選択共有を確認。送信 body は `{"node_id":"cc_layout_proc_bgremove","model":"birefnet.safetensors"}`、結果は中心 254 / 角 0。
+- ヘルプ（レイアウトタブ「画像サブタブ」）に BiRefNet モデルの項目を3言語で追加。
+- マニュアル（日・英・中）を v1.81.0 に改訂: v1.79.0〜v1.80.0 の Nano Banana 3（モデル一覧・8K・思考レベル・「機能」の背景透過／レイヤー分解／SVG／アップスケールと結果のボタン）、SVG グループの解除、BiRefNet モデル選択と BiRefNet-v2。第6・9・10・14章と付録。画像枠は増やしていない。`docs/manual` を再生成し、EPUB（v1.81.0）を Google ドライブに公開。README のマニュアル対応版を v1.81.0 に更新。
+
 ## 2026-12-11（画像タブ: 背景削除で BiRefNet-v2 などのモデルを選べるように）
 
 - Mask Editor One v0.1.14 で `/mask_editor/birefnet/status` が `models`（`{name, kind, resolution}`）を返し、`/birefnet/remove_bg` が `model` を受け付けるようになったのに合わせ、BG Remove の BiRefNet 選択時に「BiRefNetモデル」セレクトを表示（`[v2]` 付き、`localStorage` の `ccc_image_birefnet_model` に保存）。

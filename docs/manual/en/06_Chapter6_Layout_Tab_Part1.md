@@ -89,6 +89,9 @@ To move several items together, make them a group.
 
 Click a group row (marked [G]) to show an orange dotted frame. Drag to move the items together, and use the handles to resize and rotate them together. To ungroup, select the group and press "G-".
 
+> **Tip**
+> A picture inserted into a panel with Nanobanana's "Generate as SVG (vector)" (Chapter 10, 10-4) comes in as one group. Ungroup it with "G-" and it splits into smaller groups for each part (background, characters, text, and so on), so you can move each part separately.
+
 > **Caution**
 > Only items in the same panel can be grouped.
 
@@ -202,7 +205,8 @@ Balloons and text registered this way are inserted as editable balloons and text
 | Item | Description |
 | --- | --- |
 | BG Remove | When checked, keeps the subject (such as a person) and makes the background transparent |
-| Model | Use "Light (@imgly)" |
+| Model | Choose "Light (@imgly)" or "BiRefNet" (see the caution below) |
+| BiRefNet model | Appears when "BiRefNet" is chosen. Choose the model file to use (ones marked `[v2]` are BiRefNet-v2). The choice is shared with BG Remove in the Image tab |
 | Quality | Low quality / light (42MB), Standard quality (84MB), High quality (168MB). Higher quality gives cleaner edges but a larger first download |
 | Scale: | How many times larger to make the image (up to 4×) |
 | Sharpen: | How strongly to sharpen edges |
@@ -216,6 +220,9 @@ The processed image is **added as a new image** at the same position and size (a
 
 > **Caution**
 > BG Remove needs an internet connection the first time, to download the model. To use the "BiRefNet" model, you need the custom node "Mask Editor One" and the BiRefNet model. If they are not installed, "BiRefNet" is grayed out and cannot be chosen.
+
+> **Tip**
+> With Mask Editor One v0.1.14 or later, you can choose from the models placed in `ComfyUI/models/background_removal/`. The new **BiRefNet-v2** (`birefnet_v2_dis5k_bf16.safetensors` and others) is good at keeping hair and thin lines. The types are: dis5k = general use, lite = light and fast, hrsod = high-resolution photos, cod = subjects that blend into the background. BiRefNet-v2 needs a ComfyUI version that supports it (December 2026 or later). You can get the models from Comfy-Org/BiRefNet-v2 on Hugging Face.
 
 The Image sub-tab also has these buttons:
 

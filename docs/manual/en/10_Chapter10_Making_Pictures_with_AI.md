@@ -82,7 +82,7 @@ This setting applies to the Nanobanana+ tab, to Semi-Auto Manga in the Script ta
 
 - **History**: with the native node, the generation settings are embedded in the output PNG, so automatic history recording and the "Record in History" button do not appear.
 - **Save location**: images from the Nanobanana+ tab are saved to `ComfyUI/output/cc_nanobanana_native/`.
-- **Unsupported**: Nano Banana Pro (gemini-3-pro-image) is not supported, and Nano Banana 2 Lite is 1K only.
+- **Unsupported**: Nano Banana Pro (gemini-3-pro-image) and Nano Banana 3 (gemini-nano-banana-3) are not supported, and Nano Banana 2 Lite is 1K only.
 
 > **Caution**
 > `COMFY_API_KEY` also takes effect only after you write it in `.env` and restart ComfyUI. Without it, the connection status reads "COMFY_API_KEY not set".
@@ -103,9 +103,10 @@ The screen is split in two: prompts and basic settings on the left, reference im
 
 | Item | Description |
 | --- | --- |
-| Model: | gemini-3.1-flash-lite-image / gemini-3.1-flash-image / gemini-3-pro-image / gemini-nano-banana-2.1 |
+| Model: | gemini-3.1-flash-lite-image / gemini-3.1-flash-image / gemini-3-pro-image / gemini-nano-banana-2.1 / gemini-nano-banana-3 |
 | Resolution: | Aspect ratio (1:1, 2:3, 3:2, 9:16, 16:9) |
-| Output Size: | 1K (default) / 2K / 4K. Models that do not support it may stay at 1K |
+| Output Size: | 1K (default) / 2K / 4K / 8K. "8K (nano-banana-3 only)" works only with gemini-nano-banana-3 (an estimated cost is shown before generating: about $0.34 per image). Models that do not support it may stay at 1K |
+| Thinking level: | Shown only for gemini-nano-banana-3. Model default (MEDIUM) / MINIMAL / HIGH. MINIMAL is fast; HIGH handles complex compositions and text instructions better but takes longer |
 | Batch size: | Number of images per run |
 | Negative Prompt | A description of what you do not want |
 
@@ -139,6 +140,32 @@ In manga, the same character must appear in many panels. Adding reference images
 
 > **Tip**
 > Gemini's image generation has no setting that controls "how much to change from the original" as a number. Adjust the strength of change through your prompt wording ("change only the pose", "keep the clothes", etc.).
+
+### Extra features of Nano Banana 3 ("Feature:")
+
+When the engine is Gemini API and you choose gemini-nano-banana-3 as the model, the "Feature:" selector appears.
+
+| Feature | Description |
+| --- | --- |
+| Normal generation | Make a single image as usual (default) |
+| Transparent background (cut out) | Make a PNG with a transparent background. Put an image in I2I and write something like "cut out only the girl" to get a cut-out |
+| Layer split | Separate the background and the characters/objects into separate transparent PNGs. Where the characters were, the background is filled in. With an image in I2I, the prompt may be empty |
+| Generate as SVG (vector) | Make text and lines as SVG (vector). Good for logos and hand-drawn lettering |
+| Upscale (2K/4K/8K) | Enlarge the image in I2I to the "Output Size:" |
+
+Below the result, buttons that match the feature appear.
+
+| Button | What it does |
+| --- | --- |
+| Open as layers in the Image tab | Open the layer split result in the Image tab with the stacking kept (Chapter 9). If an image is being edited, you are asked whether it may be closed |
+| Insert into panel as SVG | Insert the SVG into the selected panel (or overlay) as a group. You can move, resize and rotate it, and ungrouping it with "G-" splits it into parts (Chapter 6, 6-3) |
+| Save SVG | Save the SVG as a file |
+
+> **Tip**
+> When you ask for SVG, an editable SVG and a PNG for checking come back as a pair (this is how the Gemini API works). The PNG may differ slightly from the SVG, for example in the shape of the letters. What is inserted into a panel or saved is the SVG. For photo-like pictures, the SVG contains images for each layer rather than shapes.
+
+> **Caution**
+> Layer split and SVG take tens of seconds per run. 8K costs more per image and takes longer. When the engine is "ComfyUI native node", Nano Banana 3 cannot be used.
 
 ### Keeping a history
 
