@@ -2,6 +2,14 @@
 
 ---
 
+## 2026-12-11（画像タブ: 背景削除で BiRefNet-v2 などのモデルを選べるように）
+
+- Mask Editor One v0.1.14 で `/mask_editor/birefnet/status` が `models`（`{name, kind, resolution}`）を返し、`/birefnet/remove_bg` が `model` を受け付けるようになったのに合わせ、BG Remove の BiRefNet 選択時に「BiRefNetモデル」セレクトを表示（`[v2]` 付き、`localStorage` の `ccc_image_birefnet_model` に保存）。
+- 旧版の Mask Editor One（`models` なし）ではセレクトを出さず、`model` も無視されるので従来どおり既定モデル。
+- BiRefNet-v2 の推論は ComfyUI 本体（`comfy.bg_removal_model`、2026-12 の BiRefNet-v2 対応）が行う。解像度は Mask Editor One 側でモデルに合わせて自動（hrsod は 2048）。
+- 確認（ComfyUI_5 / 8189、`/ccc`）: BiRefNet を選ぶと Quality が消えて「BiRefNetモデル」が出る。v2 lite で Remove BG → 新レイヤー「Layer 1 (no bg)」、約1.5秒、中心 254 / 角 0、選択が localStorage に保存される。
+- 変更: `static/js/image-tab.js`、`static/js/i18n.js`（`image.birefnetModelLabel` / `image.birefnetModelTitle` を3言語）、ヘルプ（BG Remove の項目を3言語）。
+
 ## 2026-12-09（v1.80.0: Nano Banana 3 の背景透過・レイヤー分解・アップスケール・SVG（ベクター）モード）
 
 **きっかけ**

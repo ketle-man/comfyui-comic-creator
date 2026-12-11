@@ -440,6 +440,9 @@ class ImageTab {
         };
         // BiRefNet 利用可否（comic-creator側に対応ルートが無い場合は常にfalse）
         this._birefnetAvailable = false;
+        // BiRefNet のモデル一覧（Mask Editor One v0.1.14+ の status.models。v1 / v2 / v2 lite など）
+        this._birefnetModels = [];   // [{name, kind, resolution}]
+        try { this._birefnetModel = localStorage.getItem("ccc_image_birefnet_model") || ""; } catch { this._birefnetModel = ""; }
         // Mask Editor One SAM3 状態（comic-creator側に対応ルートが無い場合は常にfalse）
         this._sam3Available = false;
         this._sam3Results   = [];   // [{mask_b64, score, area}, ...]
@@ -587,6 +590,10 @@ class ImageTab {
             if (!resp.ok) return;
             const json = await resp.json();
             this._birefnetAvailable = json.loaded === true || json.model_found === true;
+            this._birefnetModels = Array.isArray(json.models) ? json.models : [];
+            if (this._birefnetModels.length && !this._birefnetModels.some(m => m.name === this._birefnetModel)) {
+                this._birefnetModel = json.loaded_model || json.model_path || this._birefnetModels[0].name;
+            }
         } catch {
             this._birefnetAvailable = false;
         }
@@ -1552,6 +1559,15 @@ class ImageTab {
                         <option value="birefnet" ${birefnetDisabled}>${birefnetLabel}</option>
                     </select>
                 </div>
+                <div class="ie-opt-group" id="ie-bgremove-birefnet-wrap" style="display:none;">
+                    <label>${t("image.birefnetModelLabel")}</label>
+                    <select id="ie-bgremove-birefnet-model" class="ie-opt-select" title="${t("image.birefnetModelTitle")}">
+                        ${this._birefnetModels.map(m => {
+                            const esc = String(m.name).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+                            return `<option value="${esc}"${m.name === this._birefnetModel ? " selected" : ""}>${m.kind === "v2" ? "[v2] " : ""}${esc}</option>`;
+                        }).join("")}
+                    </select>
+                </div>
                 <div class="ie-opt-group" id="ie-bgremove-quality-wrap">
                     <label>Quality</label>
                     <select id="ie-bgremove-quality" class="ie-opt-select" title="Higher quality means a larger first-time download (small=42MB / medium=84MB / large=168MB)">
@@ -1572,7 +1588,16 @@ class ImageTab {
             `;
             const bgModelSel   = document.getElementById("ie-bgremove-model");
             const bgQualityWrap = document.getElementById("ie-bgremove-quality-wrap");
-            const syncBgQualityVis = () => { bgQualityWrap.style.display = bgModelSel.value === "imgly" ? "" : "none"; };
+            const bgBirefWrap   = document.getElementById("ie-bgremove-birefnet-wrap");
+            const syncBgQualityVis = () => {
+                bgQualityWrap.style.display = bgModelSel.value === "imgly" ? "" : "none";
+                // モデル一覧は Mask Editor One が対応しているときだけ出す（旧版は既定モデルのみ）
+                bgBirefWrap.style.display   = bgModelSel.value === "birefnet" && this._birefnetModels.length > 0 ? "" : "none";
+            };
+            document.getElementById("ie-bgremove-birefnet-model")?.addEventListener("change", e => {
+                this._birefnetModel = e.target.value;
+                try { localStorage.setItem("ccc_image_birefnet_model", this._birefnetModel); } catch {}
+            });
             bgModelSel?.addEventListener("change", syncBgQualityVis);
             syncBgQualityVis();
             document.getElementById("ie-bgremove-btn")?.addEventListener("click", () => this._applyBgRemove());
@@ -6050,11 +6075,12 @@ class ImageTab {
         });
         if (!storeResp.ok) throw new Error("Failed to cache image for BiRefNet");
 
-        onStatus("Running BiRefNet...");
+        onStatus(`Running BiRefNet${this._birefnetModel ? ` (${this._birefnetModel})` : ""}...`);
         const resp = await fetch("/mask_editor/birefnet/remove_bg", {
             method:  "POST",
             headers: { "Content-Type": "application/json" },
-            body:    JSON.stringify({ node_id: NODE_ID }),
+            // model は Mask Editor One v0.1.14+ のみ解釈（旧版は無視して既定モデルを使う）
+            body:    JSON.stringify({ node_id: NODE_ID, model: this._birefnetModel || null }),
         });
         const json = await resp.json();
         if (json.error) throw new Error(json.error);
