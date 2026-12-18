@@ -4,6 +4,8 @@
  * マスクレイヤー canvas に直接白（add）または destination-out（erase）で描画する。
  */
 
+import { ContourTrace } from "./ContourTrace.js";
+
 // ── Color Tool ───────────────────────────────────────────────────────────────
 // bgCanvas（背景合成画像）のクリック色に近いピクセルをマスク選択する。
 export class MaskColorTool {
@@ -291,31 +293,53 @@ export class MaskVectorTool {
         this._hoverY        = null;
         this.onBeforeCommit = null;
         this._onChange      = null;
+        this._active        = false;
+        this.method         = "pen"; // "pen" | "trace"（輪郭抽出）
+        this.trace          = new ContourTrace();
+        this.trace.onRender = () => { if (this.method === "trace") this._renderPreview(); };
+    }
+
+    /** ペン / 輪郭抽出の切り替え（描きかけのペンのパスは破棄、抽出したパスは残す） */
+    setMethod(method) {
+        this.reset();
+        this.trace.picking = false;
+        this.method = method;
+        this._renderPreview();
     }
 
     setCanvas(canvas)        { this._canvas = canvas; this._ctx = canvas.getContext("2d"); }
     setPreviewCanvas(canvas) { this._previewCanvas = canvas; }
     onChange(fn) { this._onChange = fn; }
 
-    activate()   { if (this._canvas) this._canvas.style.cursor = "crosshair"; this._renderPreview(); }
-    deactivate() { if (this._canvas) this._canvas.style.cursor = ""; this._clearPreview(); }
+    activate()   { this._active = true; if (this._canvas) this._canvas.style.cursor = "crosshair"; this._renderPreview(); }
+    deactivate() { this._active = false; this.trace.picking = false; this.trace.onMouseUp(); if (this._canvas) this._canvas.style.cursor = ""; this._clearPreview(); }
 
     reset() { this._points = []; this._hoverX = null; this._hoverY = null; this._clearPreview(); }
 
+    /** @returns {boolean} ドラッグを始めたら true（輪郭抽出のノード編集のみ） */
     onMouseDown(x, y) {
+        if (this.method === "trace") return this.trace.onMouseDown(x, y, this._pxScale());
         if (this._points.length >= 3) {
             const f = this._points[0];
-            if (Math.hypot(x - f.x, y - f.y) <= VECTOR_CLOSE_R) { this._commitPath(true); return; }
+            if (Math.hypot(x - f.x, y - f.y) <= VECTOR_CLOSE_R) { this._commitPath(true); return false; }
         }
         this._points.push({ x, y });
         this._renderPreview();
+        return false;
     }
 
-    onMouseMove(x, y) { this._hoverX = x; this._hoverY = y; this._renderPreview(); }
+    onMouseMove(x, y, altKey) {
+        if (this.method === "trace") { this.trace.onMouseMove(x, y, altKey); return; }
+        this._hoverX = x; this._hoverY = y; this._renderPreview();
+    }
     onMouseLeave()    { this._hoverX = null; this._hoverY = null; this._renderPreview(); }
-    onMouseUp()       {}
+    onMouseUp()       { this.trace.onMouseUp(); }
 
     onKeyDown(e) {
+        // 数値入力などの編集中のキーは奪わない。ボタン上の Enter はボタンの操作を優先
+        if (e.target?.matches?.("textarea, select, input:not([type=range]):not([type=checkbox])")) return;
+        if (e.key === "Enter" && e.target?.matches?.("button, summary")) return;
+        if (this.method === "trace") { this.trace.onKeyDown(e); return; }
         if (e.key === "Escape") {
             e.preventDefault(); this.reset();
         } else if (e.key === "Enter" && this._points.length >= 2) {
@@ -376,11 +400,19 @@ export class MaskVectorTool {
         if (closed) ctx.closePath();
     }
 
+    /** 画面 1px がキャンバスの何 px か */
+    _pxScale() {
+        const width = this._previewCanvas?.getBoundingClientRect().width;
+        return width > 0 ? this._previewCanvas.width / width : 1;
+    }
+
     _renderPreview() {
-        if (!this._previewCanvas) return;
+        // プレビュー用キャンバスは他のツールと共用なので、使用中でなければ描かない
+        if (!this._previewCanvas || !this._active) return;
         const pctx = this._previewCanvas.getContext("2d");
         const w = this._previewCanvas.width, h = this._previewCanvas.height;
         pctx.clearRect(0, 0, w, h);
+        if (this.method === "trace") { this.trace.render(pctx, this._pxScale()); return; }
         const pts = this._points, hx = this._hoverX, hy = this._hoverY;
         if (pts.length === 0 && hx === null) return;
 

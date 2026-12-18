@@ -2,6 +2,22 @@
 
 ---
 
+## 2026-12-18（未リリース: Image タブの Mask > Vector に輪郭抽出・切り抜き・SVG 出力を追加）
+
+- Mask Editor One v0.1.15 の輪郭抽出（元は TraceLine）を移植し、Vector サブツールに「ペン / 輪郭抽出」の切り替えを付けた。サーバー側の変更なし。
+- `static/js/image-tab/contour.js`: 抽出〜ベジェ化の純粋関数。**Mask Editor One の `web/js/editor/contour.js` と同一内容**なので、直すときは両方に反映する。
+- `ContourTrace.js`: パスの保持・ノード編集・表示。`TracePanel.js`: プロパティパネル。`contour-svg.js`: SVG 生成（TraceLine の pathRefinement を移植）。塗り・切り抜き・書き出しは `image-tab.js` の `_trace*`。
+- Mask Editor One から変えた点:
+  - 対象画像を「表示中の全レイヤー」か1枚のレイヤーから選ぶ。マスクレイヤーを選んでいなくても抽出・編集でき、「マスクに塗る」で選択がなければ新規マスクを作る。
+  - マスクレイヤーは SAM3 のマスクのように大きさ・位置がキャンバスと違うことがあるため、塗るときは `Layer.applyTransform` の逆変換を掛ける。
+  - 塗ったあともパスを残す（続けて切り抜き・書き出しができるように）。キャンバスのサイズ変更・新規・閉じるで破棄。
+  - CC は pointer イベントで、`pointerdown` の `detail` は常に 0。ダブルクリック（ノード追加）は時刻と距離で判定する。
+- 切り抜き: 余白を落とした新規 image レイヤーを対象の直上に置く。対象に掛かるマスク（maskApply）の間に入ると新しいレイヤーが切られるため、その上に置く。
+- 書き出し: 輪郭線 SVG / 切り抜き SVG（画像埋め込み + clipPath）/ 白黒マスク SVG / 切り抜き PNG / 白黒マスク PNG。SVG はコピーも可。
+- 未移植: TraceLine の Unlimited-SVG、SVG の読み込み、前景/背景ブラシ（マスクに描いて抽出元「マスクレイヤー」で代用）。
+- 確認（ComfyUI_5 / 8189、Playwright）: 抽出、ノードのドラッグ・追加・削除、マスクなしでの Enter、回転・反転したマスクへの塗り、切り抜きと Undo、5形式の保存と SVG の描画結果、マスク／背景色からの抽出、簡略化、ツール切り替え、ペンの従来動作、新規キャンバスでの破棄。JS エラーなし。抽出時間は Node で 1024×768 が約0.1秒、3000×4000 が約0.7秒。
+- 未確認: 実際のイラスト・写真での抽出品質、外部ソフト（Illustrator / Inkscape）での SVG の表示、ペンタブレット。マニュアル・EPUB は未反映。
+
 ## 2026-12-11（v1.81.0: レイアウトタブの背景除去でも BiRefNet モデルを選べるように／マニュアル v1.81.0 対応）
 
 - レイアウトタブ「画像」サブタブの背景除去で、モデルに BiRefNet を選ぶと「BiRefNet モデル」セレクト（`#proc-bg-birefnet-model`）を表示。選択は Image タブと同じ `localStorage` の `ccc_image_birefnet_model` に保存し、`/mask_editor/birefnet/remove_bg` に `model` を渡す。旧版の Mask Editor One（`models` なし）ではセレクトを出さない。

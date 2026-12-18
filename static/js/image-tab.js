@@ -19,6 +19,8 @@ import { FillTool }            from "./image-tab/FillTool.js";
 import { MaskTool }            from "./image-tab/MaskTool.js";
 import { MaskColorTool, MaskAlphaTool, MaskTextTool, MaskVectorTool, MaskShapeTool, MASK_TEXT_FONTS }
                                 from "./image-tab/MaskEditorOneTools.js";
+import { buildTracePanel, DEFAULT_TRACE_OUTPUT } from "./image-tab/TracePanel.js";
+import { outlineSvg, maskSvg, cutoutSvg }        from "./image-tab/contour-svg.js";
 import { state, switchTab } from './main/01-state.js';
 import { _fontMgrCatLabel, _fontMgrEnsureFontLoaded, _fontMgrGoogleList } from './main/19-font-manager.js';
 import { getI2ISettingsState, saveI2ISettingsState, saveToEagle, sendI2IRunToWorkflowStudio, sendImageToWorkflowStudioI2I, sendInpaintToWorkflowStudio, sendOutpaintToWorkflowStudio } from './main/14-integrations.js';
@@ -417,6 +419,8 @@ class ImageTab {
         this._maskTextTool   = null;
         this._maskVectorTool = null;
         this._maskShapeTool  = null;
+        this._traceOut       = { ...DEFAULT_TRACE_OUTPUT }; // 輪郭抽出の塗り・切り抜き・書き出し設定
+        this._tracePanel     = null;
         // Blur ツール
         this._blurRectMode  = null;   // null | 'blur' | 'mosaic'
         this._blurDragging  = false;
@@ -1850,6 +1854,8 @@ class ImageTab {
         if (!pane || !body) return;
         pane.style.display = "flex";
         if (title) title.textContent = sub.charAt(0).toUpperCase() + sub.slice(1);
+        this._tracePanel = null;
+        if (this._maskVectorTool) this._maskVectorTool.trace.onStateChange = null;
 
         if (sub === "paint" && this._maskTool) {
             const t = this._maskTool;
@@ -2249,7 +2255,36 @@ class ImageTab {
         } else if (sub === "vector" && this._maskVectorTool) {
             const t = this._maskVectorTool;
             const pts = t._points ?? [];
-            body.innerHTML = `
+            const methodHtml = `
+                <div class="ie-props-row">
+                    <label>${window.t("image.trace.method")}</label>
+                    <div style="display:flex;gap:4px;">
+                        <button class="it-btn it-btn-sm${t.method === "pen"   ? " ie-opt-active" : ""}" id="ie-mv-pen"   style="flex:1;">${window.t("image.trace.pen")}</button>
+                        <button class="it-btn it-btn-sm${t.method === "trace" ? " ie-opt-active" : ""}" id="ie-mv-trace" style="flex:1;">${window.t("image.trace.trace")}</button>
+                    </div>
+                </div>`;
+            const bindMethod = () => {
+                for (const m of ["pen", "trace"]) {
+                    document.getElementById(`ie-mv-${m}`)?.addEventListener("click", () => {
+                        t.setMethod(m); this._renderMaskProps("vector");
+                    });
+                }
+            };
+            if (t.method === "trace") {
+                body.innerHTML = methodHtml;
+                bindMethod();
+                this._tracePanel = buildTracePanel(body, {
+                    trace: t.trace, out: this._traceOut,
+                    targets:  () => this._traceTargets(),
+                    onFill:   () => this._traceFillMask(),
+                    onCutout: () => this._traceCutout(),
+                    onSave:   () => this._traceSave(),
+                    onCopy:   () => this._traceCopySvg(),
+                    rebuild:  () => this._renderMaskProps("vector"),
+                });
+                return;
+            }
+            body.innerHTML = methodHtml + `
                 <div class="ie-props-row">
                     <label>Mode</label>
                     <div style="display:flex;gap:4px;">
@@ -2269,6 +2304,7 @@ class ImageTab {
                     Esc: reset
                 </div>
             `;
+            bindMethod();
             document.getElementById("ie-mv-add")?.addEventListener("click", () => { t.mode = "add"; this._renderMaskProps("vector"); });
             document.getElementById("ie-mv-erase")?.addEventListener("click", () => { t.mode = "erase"; this._renderMaskProps("vector"); });
             document.getElementById("ie-mv-reset")?.addEventListener("click", () => { t.reset(); this._renderMaskProps("vector"); });
@@ -2802,6 +2838,10 @@ class ImageTab {
         this._maskVectorTool.setPreviewCanvas(overlayCanvas);
         this._maskVectorTool.onBeforeCommit = () => this._saveUndo();
         this._maskVectorTool.onChange(() => { onChange(); this._renderMaskProps("vector"); });
+        const trace = this._maskVectorTool.trace;
+        trace.getImageData = () => this._canvasImageData(this._traceSourceCanvas());
+        trace.getMaskData  = () => this._canvasImageData(this._traceMaskCanvas());
+        trace.onCommit     = () => this._traceFillMask();
 
         this._maskShapeTool  = new MaskShapeTool();
         this._maskShapeTool.setPreviewCanvas(overlayCanvas);
@@ -2869,6 +2909,203 @@ class ImageTab {
             ctx.restore();
         }
         return canvas;
+    }
+
+    // ── 輪郭抽出（Mask > Vector の Trace）: 対象画像・塗り・切り抜き・書き出し ──────
+
+    _canvasImageData(canvas) {
+        return canvas?.getContext("2d").getImageData(0, 0, canvas.width, canvas.height) ?? null;
+    }
+
+    /** 1レイヤーを変換込みでドキュメントサイズのキャンバスに描く（不透明度・合成モードは掛けない） */
+    _layerToDocCanvas(layer) {
+        const canvas = document.createElement("canvas");
+        canvas.width = this._canvasW; canvas.height = this._canvasH;
+        const ctx = canvas.getContext("2d");
+        Layer.applyTransform(ctx, layer);
+        ctx.drawImage(layer.canvas, -layer.canvas.width / 2, -layer.canvas.height / 2);
+        return canvas;
+    }
+
+    /** 抽出・切り抜きの対象に選べるレイヤー */
+    _traceTargets() {
+        return (this._layerMgr?.layers ?? []).filter(l => l.type !== "mask" && l.type !== "adjustment");
+    }
+
+    _traceTargetLayer() {
+        return this._traceTargets().find(l => l.id === this._traceOut.targetId) ?? null;
+    }
+
+    /** 対象画像。レイヤー未指定なら表示中の全レイヤーの合成（全体不透明度は掛けない） */
+    _traceSourceCanvas() {
+        const target = this._traceTargetLayer();
+        if (target) return this._layerToDocCanvas(target);
+        if (!this._traceTargets().some(l => l.visible)) return null;
+        const opacity = this._globalOpacity;
+        this._globalOpacity = 1;
+        try { return this._buildCompositeCanvas(); }
+        finally { this._globalOpacity = opacity; }
+    }
+
+    /** 抽出元にするマスク。アクティブなマスクレイヤー、なければ表示中の一番上のマスク */
+    _traceMaskCanvas() {
+        const active = this._layerMgr?.activeLayer;
+        const layer  = active?.type === "mask" ? active
+            : this._layerMgr?.layers.find(l => l.type === "mask" && l.visible);
+        return layer ? this._layerToDocCanvas(layer) : null;
+    }
+
+    /** 抽出したパスをアクティブなマスクレイヤーに塗る。マスクレイヤーを選んでいなければ新しく作る */
+    _traceFillMask() {
+        const trace = this._maskVectorTool.trace;
+        trace.flush();
+        if (!this._layerMgr || trace.paths.length === 0) return;
+        this._saveUndo();
+
+        let layer = this._layerMgr.activeLayer;
+        if (layer?.type !== "mask") {
+            const n = this._layerMgr.layers.filter(l => l.type === "mask").length + 1;
+            layer = this._layerMgr.addLayer("mask", `Mask ${n}`);
+            this._layerMgr.setActive(layer.id);
+            this._selectedLayerIds = new Set([layer.id]);
+        }
+
+        const ctx = layer.ctx, mode = this._traceOut.applyMode;
+        ctx.save();
+        if (mode === "replace") ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+        // SAM3 のマスクなど、ドキュメントと大きさ・位置が違うレイヤーにも正しい位置に塗る（applyTransform の逆変換）
+        ctx.setTransform(new DOMMatrix()
+            .translate(layer.x + layer.displayW / 2, layer.y + layer.displayH / 2)
+            .rotate(layer.rotation)
+            .scale((layer.flipX ? -1 : 1) * layer.displayW / layer.canvas.width,
+                   (layer.flipY ? -1 : 1) * layer.displayH / layer.canvas.height)
+            .translate(-layer.canvas.width / 2, -layer.canvas.height / 2)
+            .inverse());
+        ctx.globalCompositeOperation = mode === "erase" ? "destination-out" : "source-over";
+        ctx.fillStyle = "#fff";
+        trace.fill(ctx);
+        ctx.restore();
+
+        this._activateMaskSubtool();
+        this._updateCompositeView();
+        this._refreshLayerList();
+        this._toast(window.t("image.trace.msg.filled", layer.name), "success");
+    }
+
+    /** 対象画像を抽出したパスで切り抜いたキャンバス（ドキュメントサイズ）。source が無ければ白で塗る */
+    _traceClipCanvas(source) {
+        const canvas = document.createElement("canvas");
+        canvas.width = this._canvasW; canvas.height = this._canvasH;
+        const ctx = canvas.getContext("2d");
+        if (this._traceOut.feather > 0) ctx.filter = `blur(${this._traceOut.feather}px)`;
+        ctx.fillStyle = "#fff";
+        this._maskVectorTool.trace.fill(ctx);
+        ctx.filter = "none";
+        if (source) {
+            ctx.globalCompositeOperation = "source-in";
+            ctx.drawImage(source, 0, 0);
+        }
+        return canvas;
+    }
+
+    /** 対象画像を輪郭で切り抜き、余白を落とした新しい画像レイヤーにする */
+    _traceCutout() {
+        const trace = this._maskVectorTool.trace;
+        trace.flush();
+        if (!this._layerMgr || trace.paths.length === 0) return;
+        const target = this._traceTargetLayer();
+        const source = this._traceSourceCanvas();
+        if (!source) { this._toast(window.t("image.trace.status.noImage"), "info"); return; }
+
+        // ベジェは制御点の凸包に収まるので、制御点の範囲＋ぼかしの広がりで切り出せば足りる
+        const pad = Math.ceil(this._traceOut.feather * 3) + 1;
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const p of trace.paths) for (const n of p.nodes) {
+            x0 = Math.min(x0, n.x, n.x + n.inDx, n.x + n.outDx);
+            x1 = Math.max(x1, n.x, n.x + n.inDx, n.x + n.outDx);
+            y0 = Math.min(y0, n.y, n.y + n.inDy, n.y + n.outDy);
+            y1 = Math.max(y1, n.y, n.y + n.inDy, n.y + n.outDy);
+        }
+        x0 = Math.max(0, Math.floor(x0) - pad); x1 = Math.min(this._canvasW, Math.ceil(x1) + pad);
+        y0 = Math.max(0, Math.floor(y0) - pad); y1 = Math.min(this._canvasH, Math.ceil(y1) + pad);
+        if (x1 <= x0 || y1 <= y0) return;
+
+        this._saveUndo();
+        const layers = this._layerMgr.layers;
+        // 対象レイヤーの直上（対象に掛かるマスクより上）、全レイヤー対象なら一番上に置く
+        let index = target ? layers.indexOf(target) : 0;
+        while (index > 0 && layers[index - 1].type === "mask") index--;
+        this._layerMgr.activeIndex = index;
+        const name  = `${target?.name ?? this._baseName} (cutout)`;
+        const layer = this._layerMgr.addLayer("image", name, {
+            contentW: x1 - x0, contentH: y1 - y0, x: x0, y: y0,
+        });
+        layer.ctx.drawImage(this._traceClipCanvas(source), -x0, -y0);
+        if (target) { layer.opacity = target.opacity; layer.blendMode = target.blendMode; }
+        if (this._traceOut.hideSource) {
+            for (const l of target ? [target] : this._traceTargets()) if (l !== layer) l.visible = false;
+        }
+        this._layerMgr.setActive(layer.id);
+        this._selectedLayerIds = new Set([layer.id]);
+
+        this._activateMaskSubtool();
+        this._updateCompositeView();
+        this._refreshLayerList();
+        this._toast(window.t("image.trace.msg.cutout", layer.name), "success");
+    }
+
+    _traceSvg() {
+        const { paths } = this._maskVectorTool.trace;
+        const w = this._canvasW, h = this._canvasH;
+        switch (this._traceOut.format) {
+            case "svg-mask":   return maskSvg(paths, w, h);
+            case "svg-cutout": {
+                const source = this._traceSourceCanvas();
+                return source && cutoutSvg(paths, w, h, source.toDataURL("image/png"));
+            }
+            default:           return outlineSvg(paths, w, h, this._traceOut);
+        }
+    }
+
+    /** 選択中の形式でファイルに保存する */
+    async _traceSave() {
+        const trace = this._maskVectorTool.trace;
+        trace.flush();
+        if (!this._layerMgr || trace.paths.length === 0) return;
+        const [type, kind] = this._traceOut.format.split("-");
+        let blob = null;
+        if (type === "svg") {
+            const svg = this._traceSvg();
+            if (svg) blob = new Blob([svg], { type: "image/svg+xml" });
+        } else {
+            const source = kind === "cutout" ? this._traceSourceCanvas() : null;
+            if (kind === "mask" || source) {
+                let canvas = this._traceClipCanvas(source);
+                if (kind === "mask") canvas = this._exportMaskCanvas({ canvas }); // 黒背景に合成
+                blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+            }
+        }
+        if (!blob) { this._toast(window.t("image.trace.status.noImage"), "info"); return; }
+        const a = document.createElement("a");
+        a.href     = URL.createObjectURL(blob);
+        a.download = `${this._baseName || "image"}-${kind}.${type}`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+        this._toast(window.t("image.trace.msg.saved", a.download), "success");
+    }
+
+    async _traceCopySvg() {
+        const trace = this._maskVectorTool.trace;
+        trace.flush();
+        if (!this._layerMgr || trace.paths.length === 0) return;
+        const svg = this._traceSvg();
+        if (!svg) { this._toast(window.t("image.trace.status.noImage"), "info"); return; }
+        try {
+            await navigator.clipboard.writeText(svg);
+            this._toast(window.t("image.trace.msg.copied"), "success");
+        } catch {
+            this._toast(window.t("image.trace.msg.copyFailed"), "error");
+        }
     }
 
     // Inpaint用: マスクレイヤー(透過背景+白ペイント)を黒背景に合成し、白=インペイント対象/
@@ -3251,6 +3488,26 @@ class ImageTab {
             this._fillTool.onMouseDown(pos.x, pos.y);
             this._updateCompositeView();
 
+        } else if (this._activeTool === "mask" && this._maskSubtool === "vector"
+            && this._maskVectorTool?.method === "trace") {
+            // 輪郭抽出の編集はレイヤーに描かないので、マスクレイヤーを選んでいなくても使える
+            if (this._maskVectorTool.onMouseDown(pos.x, pos.y)) {
+                // キャンバス外に出てもノードのドラッグを続ける
+                const onMove = e2 => {
+                    const p = DrawTool.getCanvasPos(refCanvas, e2);
+                    this._maskVectorTool.onMouseMove(p.x, p.y, e2.altKey);
+                };
+                const onUp = () => {
+                    window.removeEventListener("pointermove", onMove);
+                    window.removeEventListener("pointerup", onUp);
+                    window.removeEventListener("pointercancel", onUp);
+                    this._maskVectorTool.onMouseUp();
+                };
+                window.addEventListener("pointermove", onMove);
+                window.addEventListener("pointerup", onUp);
+                window.addEventListener("pointercancel", onUp);
+            }
+
         } else if (this._activeTool === "mask") {
             const activeLayer = this._layerMgr.activeLayer;
             if (!activeLayer || activeLayer.type !== "mask") {
@@ -3329,8 +3586,8 @@ class ImageTab {
             if (sub === "paint") {
                 this._maskTool?.onMouseMove(pos.x, pos.y, pressure);
                 if (this._maskTool?._drawing) this._updateCompositeView();
-            } else if (sub === "vector") {
-                this._maskVectorTool?.onMouseMove(pos.x, pos.y);
+            } else if (sub === "vector" && this._maskVectorTool?.method === "pen") {
+                this._maskVectorTool.onMouseMove(pos.x, pos.y);
             } else if (sub === "shape") {
                 this._maskShapeTool?.onMouseMove(pos.x, pos.y, e);
             }
@@ -3959,6 +4216,7 @@ class ImageTab {
     /** レイヤー・キャンバスを破棄し、プレースホルダー表示（未編集状態）に戻す */
     _resetToEmpty() {
         this._layerMgr  = null;
+        this._maskVectorTool?.trace.reset();
         this._undoStack = [];
         this._redoStack = [];
         this._sourceImageEl = null;
@@ -4035,6 +4293,7 @@ class ImageTab {
      *  _initCanvases（新規/再構築時）とクロップ実行・Undo/Redo（既存LayerManagerを維持したままの
      *  サイズ変更）の両方から共通で呼べるよう切り出してある */
     _resizeCanvasElements(w, h) {
+        this._maskVectorTool?.trace.reset(); // 座標がずれるので、前のキャンバスで抽出した輪郭は破棄
         const drawCanvas    = document.getElementById("ie-canvas-draw");
         const overlayCanvas = document.getElementById("ie-canvas-overlay");
         const bgCanvas      = document.getElementById("ie-canvas-bg");
@@ -4491,6 +4750,11 @@ class ImageTab {
         container.style.transform = `translate(${tx}px,${ty}px) scale(${this._zoom})`;
         const zl = document.getElementById("ie-zoom-label");
         if (zl) zl.textContent = Math.round(this._zoom * 100) + "%";
+        // 輪郭抽出の線・ノードは画面上の大きさを一定に保つ
+        if (this._zoom !== this._traceZoom && this._maskVectorTool?.method === "trace") {
+            this._traceZoom = this._zoom;
+            this._maskVectorTool._renderPreview();
+        }
     }
 
     // ── レイヤーパネル ────────────────────────────
@@ -4763,6 +5027,7 @@ class ImageTab {
     _refreshLayerList() {
         const el = document.getElementById("ie-layer-list");
         if (!el || !this._layerMgr) return;
+        this._tracePanel?.refreshTargets();
 
         // レイヤー削除等で選択済みIDが失効している場合に備えてクリーンアップ
         const liveIds = new Set(this._layerMgr.layers.map(l => l.id));

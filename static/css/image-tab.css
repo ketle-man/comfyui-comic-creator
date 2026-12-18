@@ -350,6 +350,29 @@
     text-align: right;
 }
 
+/* Mask > Vector: 輪郭抽出 */
+.ie-props-body > button { flex-shrink: 0; }
+.ie-props-body select { width: 100%; min-width: 0; font-size: 11px; }
+.ie-props-row input[type="range"] { min-width: 0; margin: 0; }
+.ie-trace-section { border-top: 1px solid var(--it-border); padding-top: 6px; flex-shrink: 0; }
+.ie-trace-section > summary { font-size: 11px; font-weight: 600; cursor: pointer; color: var(--it-text); }
+.ie-trace-section > :not(summary) { margin-top: 6px; }
+.ie-trace-section > button { width: 100%; }
+.ie-trace-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    font-size: 11px;
+    color: var(--it-text-secondary);
+}
+.ie-trace-head input[type="color"] { width: 28px; height: 20px; padding: 0; border: 1px solid var(--it-border); flex-shrink: 0; }
+.ie-trace-check { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--it-text-secondary); cursor: pointer; }
+.ie-trace-btns { display: flex; gap: 4px; flex-shrink: 0; }
+.ie-trace-btns button { flex: 1; padding-left: 2px; padding-right: 2px; }
+.ie-trace-status { font-size: 11px; line-height: 1.4; color: var(--it-text); }
+.ie-trace-hint { font-size: 10px; line-height: 1.5; color: var(--it-text-secondary); white-space: pre-line; }
+
 /* Mask layer item highlight */
 .ie-layer-item[data-type="mask"] .ie-layer-type-icon {
     color: #e25252;
