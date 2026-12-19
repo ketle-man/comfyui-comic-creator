@@ -4,6 +4,9 @@
  */
 import { rasterizeSvg, cleanStoredSvg } from "./vector-doc.js";
 
+// 保存データの画像は埋め込み（data:）だけを読む。外部URLを書かれたファイルを開いただけで通信が起きるのを防ぐ
+const isEmbeddedImage = (src) => typeof src === "string" && /^data:image\//i.test(src);
+
 export class Layer {
     constructor(name, type, contentW, contentH) {
         this.id = crypto.randomUUID();
@@ -139,7 +142,7 @@ export class Layer {
         if (layer.vectorProps) {
             return layer.renderVector().catch(err => console.warn("[image-tab] vector layer:", err)).then(() => layer);
         }
-        if (json.imageData) {
+        if (isEmbeddedImage(json.imageData)) {
             return new Promise(resolve => {
                 const img = new Image();
                 img.onload  = () => { layer.ctx.drawImage(img, 0, 0, cw, ch); resolve(layer); };
