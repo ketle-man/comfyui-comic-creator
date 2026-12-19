@@ -271,7 +271,7 @@ export class ContourTrace {
                 ctx.stroke();
             };
             ctx.lineWidth = s;
-            for (const n of this._path.nodes) dot(n.x, n.y, 3, "rgba(255, 255, 255, 0.95)");
+            for (const n of this._path.nodes) dot(n.x, n.y, 4, "rgba(255, 255, 255, 0.95)");
 
             const sel = this._path.nodes[this._node];
             if (sel) {
@@ -283,9 +283,9 @@ export class ContourTrace {
                     ctx.moveTo(sel.x, sel.y);
                     ctx.lineTo(sel.x + dx, sel.y + dy);
                     ctx.stroke();
-                    dot(sel.x + dx, sel.y + dy, 3.5, "rgba(255, 150, 150, 1)");
+                    dot(sel.x + dx, sel.y + dy, 4, "rgba(255, 150, 150, 1)");
                 }
-                dot(sel.x, sel.y, 5, "rgba(255, 80, 80, 1)");
+                dot(sel.x, sel.y, 5.5, "rgba(255, 80, 80, 1)");
             }
         }
         ctx.restore();

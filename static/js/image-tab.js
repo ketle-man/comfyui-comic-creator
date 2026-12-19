@@ -2849,6 +2849,7 @@ class ImageTab {
         this._maskTextTool.onChange(onChange);
 
         this._maskVectorTool = new MaskVectorTool();
+        this._maskVectorTool.beginHud = () => this._beginHud();
         this._maskVectorTool.setPreviewCanvas(overlayCanvas);
         this._maskVectorTool.onBeforeCommit = () => this._saveUndo();
         this._maskVectorTool.onChange(() => { onChange(); this._renderMaskProps("vector"); });
@@ -3403,10 +3404,12 @@ class ImageTab {
             if (!this._layerMgr || !drawCanvas) return;
             this._onToolMouseDown(e, drawCanvas);
         });
+        new ResizeObserver(() => this._onViewResize()).observe(document.getElementById("ie-canvas-wrap"));
         window.addEventListener("pointermove", e => {
             if (this._panning) {
                 this._panOffset.x = e.clientX - this._panStart.x;
                 this._panOffset.y = e.clientY - this._panStart.y;
+                this._fitted = false;
                 this._applyTransform();
             }
             const tool = this._activeTool;
@@ -4779,10 +4782,19 @@ class ImageTab {
         if (!wrap || !this._canvasW) return;
         this._zoom      = Math.min((wrap.clientWidth - 40) / this._canvasW, (wrap.clientHeight - 40) / this._canvasH, 2.0);
         this._panOffset = { x: 0, y: 0 };
+        this._fitted    = true;
         this._applyTransform();
     }
 
+    /** パネルの開閉やウィンドウの変更で表示域の大きさが変わったとき。全体表示のままなら合わせ直し、拡大中なら倍率を保って中央を合わせる */
+    _onViewResize() {
+        const wrap = document.getElementById("ie-canvas-wrap");
+        if (!wrap?.clientWidth || !wrap.clientHeight || !this._canvasW) return;
+        if (this._fitted) this._fitToView(); else this._applyTransform();
+    }
+
     _setZoom(z) {
+        this._fitted = false;
         this._zoom = Math.max(0.05, Math.min(10, z));
         this._applyTransform();
     }
@@ -4794,14 +4806,10 @@ class ImageTab {
         const tx = this._panOffset.x + (wrap.clientWidth  - this._canvasW * this._zoom) / 2;
         const ty = this._panOffset.y + (wrap.clientHeight - this._canvasH * this._zoom) / 2;
         container.style.transform = `translate(${tx}px,${ty}px) scale(${this._zoom})`;
+        this._viewOffset = { x: tx, y: ty };
         const zl = document.getElementById("ie-zoom-label");
         if (zl) zl.textContent = Math.round(this._zoom * 100) + "%";
-        // 輪郭抽出の線・ノードは画面上の大きさを一定に保つ
-        if (this._zoom !== this._traceZoom && this._maskVectorTool?.method === "trace") {
-            this._traceZoom = this._zoom;
-            this._maskVectorTool._renderPreview();
-        }
-        if (this._activeTool === "vector") this._vectorTool.render();
+        this._refreshHud();
     }
 
     // ── レイヤーパネル ────────────────────────────

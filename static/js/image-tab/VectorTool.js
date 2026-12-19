@@ -28,12 +28,9 @@ export class VectorTool {
         this.selection = [];
         this.mode      = "object";  // "object" | "node"
         this._subs     = null;      // ノード編集中の図形のサブパス（図形のローカル座標）
-        this._node     = null;      // { sub, index }
+        this._nodeSel  = new Set(); // 選択中のノード（_subs の中のオブジェクトそのもの）
         this._drag     = null;
         this._lastDown = null;
-        this._canvas   = null;
-        this._ctx      = null;
-        this._margin   = 0;
         this._gesture  = false;
         this._svgText  = "";
 
@@ -44,12 +41,7 @@ export class VectorTool {
         this.onMessage     = null;    // ("cantEmpty" | "cantUngroup")
         this.groupName     = () => "group";
         this.getScale      = () => 1; // 画面 1px がドキュメントの何 px か
-    }
-
-    setCanvas(canvas, margin) {
-        this._canvas = canvas;
-        this._ctx    = canvas?.getContext("2d") ?? null;
-        this._margin = margin;
+        this.beginHud      = () => null; // 編集表示の層を消し、ドキュメント座標で描ける ctx を返す
     }
 
     // ── 開く・閉じる ──────────────────────────────
@@ -63,6 +55,7 @@ export class VectorTool {
         if (!same || this._svgText !== layer.vectorProps.svg) {
             const paths = same ? this.selection.map(e => this._pathOf(e)) : [];
             const scope = same ? this._pathOf(this.scope) : null;
+            const nodes = same && this._subs ? this._subs.map(sub => sub.nodes.map(n => this._nodeSel.has(n))) : [];
             this.root?.remove();
             this._svgText  = layer.vectorProps.svg;
             this.root      = mountSvg(this._svgText);
@@ -71,6 +64,10 @@ export class VectorTool {
             this._drag     = null;
             if (this.mode === "node" && !this._nodeTarget()) this.mode = "object";
             this._loadNodes();
+            // ノードの数が変わっていなければ（移動や 角⇄滑らか の Undo）、ノードの選択も引き継ぐ
+            if (this._subs?.length === nodes.length && this._subs.every((sub, i) => sub.nodes.length === nodes[i].length)) {
+                this._subs.forEach((sub, i) => sub.nodes.forEach((n, j) => { if (nodes[i][j]) this._nodeSel.add(n); }));
+            }
         }
         this.render();
         this.onStateChange?.();
@@ -79,7 +76,8 @@ export class VectorTool {
     close() {
         this._endNudge();
         this.root?.remove();
-        this.root = this.layer = this.scope = this._subs = this._node = this._drag = null;
+        this.root = this.layer = this.scope = this._subs = this._drag = null;
+        this._nodeSel.clear();
         this.selection = [];
         this._gesture = false;
         this._clear();
@@ -225,7 +223,7 @@ export class VectorTool {
     get canEditNodes() { return !!this._nodeTarget(); }
 
     _loadNodes() {
-        this._node = null;
+        this._nodeSel.clear();
         const el = this.mode === "node" ? this._nodeTarget() : null;
         this._subs = el ? parsePathD(this._dOf(el)) : null;
     }
@@ -267,11 +265,13 @@ export class VectorTool {
         this._lastDown = double ? null : { x, y, time: now };
 
         if (this.mode === "node" && this._subs) {
-            if (this._nodeDown(x, y, s, double)) return true;
+            if (this._nodeDown(x, y, s, double, !!e?.shiftKey)) return true;
             const leaf = this.leafAt(x, y);
-            if (leaf && leaf !== this.selection[0] && leaf.matches(SHAPES)) this.select([leaf]);
-            else if (!leaf && double) this.setMode("object");
-            return false;
+            if (!leaf && double) { this.setMode("object"); return false; }
+            // ドラッグなら囲んだノードを選ぶ。動かさずに離したら、その場所の別の図形に切り替える
+            const other = leaf && leaf !== this.selection[0] && leaf.matches(SHAPES) ? leaf : null;
+            this._drag = { kind: "marquee", x, y, x1: x, y1: y, other, base: new Set(this._nodeSel) };
+            return true;
         }
 
         const handle = this.selection.length && !double ? this._handleAt(x, y, s) : null;
@@ -319,8 +319,9 @@ export class VectorTool {
         if (!d.moved) {
             if (Math.hypot(x - d.x, y - d.y) < DRAG_START * this.getScale()) return;
             d.moved = true;
-            this.beginGesture();
+            if (d.kind !== "marquee") this.beginGesture();
         }
+        if (d.kind === "marquee") { this._marqueeMove(x, y); return; }
         if (d.kind === "node" || d.kind === "in" || d.kind === "out") { this._nodeMove(x, y, e); return; }
         const b = d.box;
         if (!b) return;
@@ -347,9 +348,18 @@ export class VectorTool {
     }
 
     onMouseUp() {
-        const moved = this._drag?.moved;
+        const d = this._drag;
         this._drag = null;
-        if (moved) this.endGesture();
+        if (d?.kind === "marquee") {
+            if (d.moved) { this._lastDown = null; this.onStateChange?.(); }
+            else if (d.other) { this.select([d.other]); return; }
+        } else if (d?.moved) {
+            this.endGesture();
+        } else if (d?.only) {
+            // 複数選択中のノードを動かさずにクリックしただけなら、そのノードだけにする
+            this._nodeSel = new Set([d.only]);
+            this.onStateChange?.();
+        }
         this.render();
     }
 
@@ -369,18 +379,30 @@ export class VectorTool {
 
     // ── ノード編集 ────────────────────────────────
 
+    get nodeCount() { return this._nodeSel.size; }
+
+    /** 1つだけ選んでいるときのノード（ハンドルを出して編集できるのはこのときだけ） */
     selectedNode() {
-        return this._node ? this._subs?.[this._node.sub]?.nodes[this._node.index] ?? null : null;
+        return this._nodeSel.size === 1 ? [...this._nodeSel][0] : null;
     }
 
-    _nodeDown(x, y, s, double) {
+    _marqueeMove(x, y) {
+        const d = this._drag, m = this._docMatrix(this.selection[0]);
+        d.x1 = x; d.y1 = y;
+        const x0 = Math.min(d.x, x), x1 = Math.max(d.x, x), y0 = Math.min(d.y, y), y1 = Math.max(d.y, y);
+        this._nodeSel = new Set(d.base); // 始点で Shift を押していなければ base は空
+        for (const { nodes } of this._subs) for (const n of nodes) {
+            const q = mapPoint(m, n.x, n.y);
+            if (q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1) this._nodeSel.add(n);
+        }
+        this.render();
+    }
+
+    _nodeDown(x, y, s, double, shift) {
         const m = this._docMatrix(this.selection[0]), inv = m.inverse(), p = mapPoint(inv, x, y);
         const dist = (px, py) => { const q = mapPoint(m, px, py); return Math.hypot(q.x - x, q.y - y); };
-        const start = (sub, index, kind) => {
-            const n = this._subs[sub].nodes[index];
-            const ox = kind === "node" ? n.x : n.x + n[kind + "Dx"], oy = kind === "node" ? n.y : n.y + n[kind + "Dy"];
-            this._node = { sub, index };
-            this._drag = { kind, x, y, dx: ox - p.x, dy: oy - p.y, inv };
+        const start = (drag) => {
+            this._drag = drag && { ...drag, x, y, inv };
             this.render();
             this.onStateChange?.();
             return true;
@@ -391,15 +413,26 @@ export class VectorTool {
                 if (!sel[k + "Dx"] && !sel[k + "Dy"]) continue;
                 const dh = dist(sel.x + sel[k + "Dx"], sel.y + sel[k + "Dy"]);
                 // ハンドルが短いときはノード本体を優先
-                if (dh <= HIT * s && dh < dist(sel.x, sel.y)) return start(this._node.sub, this._node.index, k);
+                if (dh <= HIT * s && dh < dist(sel.x, sel.y)) {
+                    return start({ kind: k, dx: sel.x + sel[k + "Dx"] - p.x, dy: sel.y + sel[k + "Dy"] - p.y });
+                }
             }
         }
         let best = null;
-        this._subs.forEach((sub, si) => sub.nodes.forEach((n, i) => {
+        for (const { nodes } of this._subs) for (const n of nodes) {
             const d = dist(n.x, n.y);
-            if (d <= HIT * s && (!best || d < best.d)) best = { d, si, i };
-        }));
-        if (best) return start(best.si, best.i, "node");
+            if (d <= HIT * s && (!best || d < best.d)) best = { d, n };
+        }
+        if (best) {
+            const on = this._nodeSel.has(best.n);
+            if (shift && on) { this._nodeSel.delete(best.n); return start(null); }
+            if (!shift && !on) this._nodeSel.clear();
+            this._nodeSel.add(best.n);
+            return start({
+                kind: "node", only: shift ? null : best.n, px: p.x, py: p.y,
+                starts: [...this._nodeSel].map(n => ({ n, x: n.x, y: n.y })),
+            });
+        }
 
         if (double) {
             // 線の上をダブルクリック → ノードを追加
@@ -418,24 +451,26 @@ export class VectorTool {
                     for (const [q, side] of [[a, "out"], [n, "in"], [n, "out"], [b, "in"]]) q[side + "Dx"] = q[side + "Dy"] = 0;
                 }
                 n.smooth = isSmooth(n);
-                this._node = { sub: near.si, index };
+                this._nodeSel = new Set([n]);
                 this._writeNodes();
                 this.endGesture();
                 return true;
             }
         }
-        this._node = null;
-        this.render();
-        this.onStateChange?.();
+        if (!shift && this._nodeSel.size) {
+            this._nodeSel.clear();
+            this.render();
+            this.onStateChange?.();
+        }
         return false;
     }
 
     _nodeMove(x, y, e) {
-        const d = this._drag, n = this.selectedNode(), p = mapPoint(d.inv, x, y);
-        const px = p.x + d.dx, py = p.y + d.dy;
+        const d = this._drag, p = mapPoint(d.inv, x, y);
         if (d.kind === "node") {
-            n.x = px; n.y = py;
+            for (const o of d.starts) { o.n.x = o.x + p.x - d.px; o.n.y = o.y + p.y - d.py; }
         } else {
+            const n = this.selectedNode(), px = p.x + d.dx, py = p.y + d.dy;
             const side = d.kind, other = side === "in" ? "out" : "in";
             if (e?.altKey) n.smooth = false; // Alt: 反対側と連動させず角にする
             const dx = px - n.x, dy = py - n.y, len = Math.hypot(dx, dy);
@@ -448,36 +483,36 @@ export class VectorTool {
         this._writeNodes();
     }
 
-    /** 選択中のノードを 角 ⇄ 滑らか に切り替える */
+    /** 選択中のノードを 角 ⇄ 滑らか に切り替える。複数のときは、すべて滑らかなら角に、そうでなければ滑らかに揃える */
     toggleSmooth() {
-        const n = this.selectedNode();
-        if (!n) return;
-        const { nodes, closed } = this._subs[this._node.sub], i = this._node.index;
+        if (!this._nodeSel.size) return;
+        const smooth = ![...this._nodeSel].every(n => n.smooth);
         this._endNudge();
         this.beginGesture();
-        if (n.smooth) {
-            n.smooth = false;
-            n.inDx = n.inDy = n.outDx = n.outDy = 0;
-        } else {
+        for (const { nodes, closed } of this._subs) nodes.forEach((n, i) => {
+            if (!this._nodeSel.has(n) || n.smooth === smooth) return;
+            n.smooth = smooth;
+            if (!smooth) { n.inDx = n.inDy = n.outDx = n.outDy = 0; return; }
             // 前後のノードを結ぶ向きに、それぞれの距離の 1/3 のハンドルを出す
             const a = nodes[i - 1] ?? (closed ? nodes[nodes.length - 1] : n), b = nodes[i + 1] ?? (closed ? nodes[0] : n);
             const len = Math.hypot(b.x - a.x, b.y - a.y) || 1, ux = (b.x - a.x) / len, uy = (b.y - a.y) / len;
             const la = Math.hypot(n.x - a.x, n.y - a.y) / 3, lb = Math.hypot(b.x - n.x, b.y - n.y) / 3;
             n.inDx = -ux * la; n.inDy = -uy * la; n.outDx = ux * lb; n.outDy = uy * lb;
-            n.smooth = true;
-        }
+        });
         this._writeNodes();
         this.endGesture();
     }
 
+    /** 選択中のノードをすべて削除する */
     deleteNode() {
-        if (!this.selectedNode()) return;
-        const { sub, index } = this._node, s = this._subs[sub];
-        if (s.nodes.length <= 2 && this._subs.length === 1) { this.remove(); return; } // 図形が消えるなら部品ごと削除
+        if (!this._nodeSel.size) return;
+        // ノードが1つ以下になった線は消す
+        const left = this._subs.map(sub => ({ sub, nodes: sub.nodes.filter(n => !this._nodeSel.has(n)) })).filter(o => o.nodes.length >= 2);
+        if (!left.length) { this.remove(); return; } // 図形が消えるなら部品ごと削除
         this._endNudge();
         this.beginGesture();
-        if (s.nodes.length <= 2) this._subs.splice(sub, 1); else s.nodes.splice(index, 1);
-        this._node = null;
+        this._subs = left.map(({ sub, nodes }) => ({ ...sub, nodes }));
+        this._nodeSel.clear();
         this._writeNodes();
         this.endGesture();
     }
@@ -597,11 +632,18 @@ export class VectorTool {
 
     /** 矢印キーでの移動。続けて押している間は1回の操作としてまとめる */
     nudge(dx, dy) {
-        if (!this.selection.length) return;
+        const node = this.mode === "node";
+        if (node ? !this._nodeSel.size : !this.selection.length) return;
         this.beginGesture();
-        const A = new DOMMatrix().translate(dx, dy);
-        for (const s of this._starts()) this._applyDoc(s, A);
-        this.commit();
+        if (node) {
+            const inv = this._docMatrix(this.selection[0]).inverse();
+            for (const n of this._nodeSel) { n.x += inv.a * dx + inv.c * dy; n.y += inv.b * dx + inv.d * dy; }
+            this._writeNodes();
+        } else {
+            const A = new DOMMatrix().translate(dx, dy);
+            for (const s of this._starts()) this._applyDoc(s, A);
+            this.commit();
+        }
         clearTimeout(this._nudgeTimer);
         this._nudgeTimer = setTimeout(() => this._endNudge(), 600);
     }
@@ -685,10 +727,14 @@ export class VectorTool {
             if (this.mode === "node") this.deleteNode(); else this.remove();
             return true;
         }
+        if (key === "c" && !ctrl && !e.altKey && !e.shiftKey && this.mode === "node") {
+            if (!e.repeat) this.toggleSmooth(); // 押しっぱなしで行き来しないように
+            return true;
+        }
         if (ctrl && key === "d") { this.duplicate(); return true; }
         if (ctrl && key === "g") { if (e.shiftKey) this.ungroup(); else this.group(); return true; }
         const arrow = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[key];
-        if (arrow && this.mode === "object") {
+        if (arrow && (this.mode === "object" || this._nodeSel.size)) {
             const k = e.shiftKey ? 10 : 1;
             this.nudge(arrow[0] * k, arrow[1] * k);
             return true;
@@ -699,7 +745,7 @@ export class VectorTool {
     // ── 表示 ──────────────────────────────────────
 
     _clear() {
-        this._ctx?.clearRect(0, 0, this._canvas.width, this._canvas.height);
+        this.beginHud();
     }
 
     _tracePath(ctx, subs, m) {
@@ -715,12 +761,10 @@ export class VectorTool {
     }
 
     render() {
-        this._clear();
-        const ctx = this._ctx;
+        const ctx = this.beginHud();
         if (!ctx || !this.root || !this.selection.length) return;
         const s = this.getScale(), nodes = this.mode === "node" && this._subs;
         ctx.save();
-        ctx.translate(this._margin, this._margin);
 
         // 選んだ図形の輪郭（図形が多いグループは枠だけ）
         const leaves = this._leaves().filter(e => e.matches(SHAPES) && isRendered(e));
@@ -765,7 +809,14 @@ export class VectorTool {
             ctx.fillStyle = color;
             ctx.fill(); ctx.stroke();
         };
-        for (const { nodes } of this._subs) for (const n of nodes) dot(n.x, n.y, 3, "#fff", !n.smooth);
+        for (const { nodes } of this._subs) for (const n of nodes) if (!this._nodeSel.has(n)) dot(n.x, n.y, 4, "#fff", !n.smooth);
+        if (!sel) for (const n of this._nodeSel) dot(n.x, n.y, 5, "#ff5050", !n.smooth);
+        const d = this._drag;
+        if (d?.kind === "marquee" && d.moved) {
+            const box = [Math.min(d.x, d.x1), Math.min(d.y, d.y1), Math.abs(d.x1 - d.x), Math.abs(d.y1 - d.y)];
+            ctx.fillStyle = "rgba(53,196,255,0.15)"; ctx.fillRect(...box);
+            ctx.strokeStyle = "#35c4ff"; ctx.setLineDash([4 * s, 3 * s]); ctx.strokeRect(...box); ctx.setLineDash([]);
+        }
         if (!sel) return;
         for (const k of ["in", "out"]) {
             const dx = sel[k + "Dx"], dy = sel[k + "Dy"];
@@ -774,9 +825,9 @@ export class VectorTool {
             ctx.strokeStyle = "#ff5050";
             ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
             ctx.strokeStyle = "rgba(0,0,0,0.7)";
-            dot(sel.x + dx, sel.y + dy, 3.5, "#ff9696");
+            dot(sel.x + dx, sel.y + dy, 4, "#ff9696");
         }
-        dot(sel.x, sel.y, 5, "#ff5050", !sel.smooth);
+        dot(sel.x, sel.y, 5.5, "#ff5050", !sel.smooth);
     }
 }
 

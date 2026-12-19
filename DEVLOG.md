@@ -10,6 +10,10 @@
   - `static/js/svg-sanitize.js`: SVG のサニタイズ。Nanobanana の `strictSanitizeSvg` から切り出して共用。
   - `image-tab/vector-path.js`（パスの解析）、`vector-doc.js`（正規化・描画・分割・統合）、`VectorTool.js`（部品・ノードの編集）、`VectorPanel.js`（プロパティパネル）、`vector-ops.js`（ImageTab への組み込み）。
   - `static/js/unlimited-svg-client.js`: Unlimited-SVG の呼び出し。T8 / jtydhr88 / Nynxz / filliptm の4パックを `/object_info` で判別する。filliptm 版は `download_if_missing: false` を渡し、重みの自動ダウンロードを起こさない。
+- ベクター編集と輪郭抽出の線・ノードは、専用の canvas（`#ie-canvas-hud`、`vector-ops.js` の `_beginHud`）に画面の解像度で描く。絵と同じ解像度の overlay に描くと、小さいキャンバスを拡大したときにぼやけてノードが見分けられなかった。
+- ノードの複数選択（囲む・Shift+クリック）。まとめて移動（矢印キーも可）・削除・角⇄滑らか（C キー）ができる。選択は `_nodeSel`（ノードのオブジェクトの Set）で持ち、ハンドルを出すのは1つだけ選んだとき。ノード数が変わらない Undo では選択を引き継ぐ。
+- Vector ツールの部品一覧を、設定ペインの右隣の別ペイン（`#ie-vec-parts-pane`）に分けた。
+- Image タブでもアセットパネルをたためるようにした（レイアウトタブと同じボタン。開閉状態は `ccc_image_asset_open` に別々に保存）。作業欄の幅が変わったとき、全体表示のままなら合わせ直し、拡大中なら倍率を保って中央を合わせる（`_onViewResize`）。
 - 輪郭抽出に「ベクターレイヤーにする」を追加。線・塗りの設定は「書き出し」から「ベクターレイヤー」欄へ移動（輪郭線 SVG と共通）。
 - 画素を書き換える機能（ぼかし・モザイク・背景除去の置換・アップスケール・G'MIC・PixiJS FX）は、実行時に画像レイヤーへ変える（Undo 可）。ブラシ・塗りつぶしは案内を出して止める。
 - レイヤー名・グループ名・id・type を HTML に無加工で埋めていたのをエスケープするようにした。SVG の部品名がレイヤー名になるため、放置すると XSS になる。

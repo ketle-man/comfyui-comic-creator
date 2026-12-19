@@ -255,6 +255,15 @@
     pointer-events: none; /* SelectTool.activate()でautoに変更 */
 }
 
+/* ベクター編集・輪郭抽出の線とノード。画面の解像度で描く（vector-ops.js の _beginHud） */
+#ie-canvas-hud {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 5;
+    pointer-events: none;
+}
+
 .ie-placeholder {
     position: absolute;
     inset: 0;
@@ -376,7 +385,10 @@
 /* Vector ツール */
 .ie-vec-col { display: flex; flex-direction: column; gap: 6px; }
 .ie-vec-col > * { flex-shrink: 0; }
-.ie-vec-tree { max-height: 220px; overflow-y: auto; border: 1px solid var(--it-border); border-radius: 3px; }
+.ie-vec-parts-pane { width: 190px; }
+#ie-vec-parts-body { overflow: hidden; }
+.ie-vec-parts { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.ie-vec-tree { flex: 1 1 0; min-height: 60px; overflow-y: auto; border: 1px solid var(--it-border); border-radius: 3px; }
 .ie-vec-item { display: flex; align-items: center; gap: 2px; font-size: 11px; line-height: 20px; cursor: pointer; color: var(--it-text); }
 .ie-vec-item:hover { background: rgba(128, 128, 128, 0.2); }
 .ie-vec-item.active { background: rgba(53, 196, 255, 0.28); }

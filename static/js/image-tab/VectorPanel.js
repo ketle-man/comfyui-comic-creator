@@ -29,12 +29,13 @@ function toHex(css) {
 }
 
 /**
- * @param {HTMLElement} container
+ * @param {HTMLElement} container      設定のペイン
+ * @param {HTMLElement} partsContainer 部品一覧のペイン（設定の右隣）
  * @param {object} o { tool, conv, targets(): {id,name}[], status(): {pack,models,detail}[]|null, running(): {seconds,tokens}|null,
  *                     onOpenFile(file), onConvert, onCancel, onSplit, onCode, onRaster, onSave, onSaveAll, onCopy }
  * @returns {{ refresh(): void, refreshConvert(): void }}
  */
-export function buildVectorPanel(container, o) {
+export function buildVectorPanel(container, partsContainer, o) {
     const { tool, conv } = o;
     const expanded = new WeakSet(); // 開いているグループ
 
@@ -115,12 +116,14 @@ export function buildVectorPanel(container, o) {
     const del   = button("🗑", () => tool.remove(), { title: tr("delete") });
     const group = button(tr("group"), () => tool.group(), { title: tr("groupTitle") });
     const ungrp = button(tr("ungroup"), () => tool.ungroup(), { title: tr("ungroupTitle") });
-    const smooth  = button(tr("smooth"), () => tool.toggleSmooth());
+    const smooth  = button(tr("smooth"), () => tool.toggleSmooth(), { title: tr("smoothTitle") });
     const delNode = button(tr("deleteNode"), () => tool.deleteNode());
     const objBtns  = el("div", { className: "ie-vec-col" }, buttons(up, down, dup, del), buttons(group, ungrp));
     const nodeBtns = buttons(smooth, delNode);
     const empty = el("div", { className: "ie-trace-hint", textContent: tr("noLayer") });
-    const parts = section("parts", buttons(modeObj, modeNode), count, tree, objBtns, nodeBtns);
+    const parts = el("div", { className: "ie-vec-parts" }, buttons(modeObj, modeNode), count, tree, objBtns, nodeBtns);
+    const partsEmpty = el("div", { className: "ie-trace-hint", textContent: tr("partsEmpty") });
+    partsContainer.replaceChildren(partsEmpty, parts);
 
     const drawTree = () => {
         const rows = [];
@@ -203,11 +206,11 @@ export function buildVectorPanel(container, o) {
         buttons(button(tr("save"), o.onSave, { cls: "it-btn-primary", title: tr("saveTitle") }), button(tr("copy"), o.onCopy)),
         button(tr("saveAll"), o.onSaveAll, { title: tr("saveAllTitle") }));
     const hint = el("div", { className: "ie-trace-hint", textContent: tr("hint") });
-    container.append(empty, parts, look, layerOps, exportOps, hint);
+    container.append(empty, look, layerOps, exportOps, hint);
 
     const refresh = () => {
         const on = !!tool.root;
-        empty.style.display = on ? "none" : "";
+        empty.style.display = partsEmpty.style.display = on ? "none" : "";
         for (const e of [parts, look, layerOps, exportOps, hint]) e.style.display = on ? "" : "none";
         if (!on) return;
         const n = tool.selection.length, node = tool.mode === "node";
@@ -218,12 +221,12 @@ export function buildVectorPanel(container, o) {
         modeObj.classList.toggle("ie-opt-active", !node);
         modeNode.classList.toggle("ie-opt-active", node);
         modeNode.disabled = !tool.canEditNodes;
-        count.textContent = node ? tr("nodeStatus") : n ? tr("selected", n) : tr("selectHint");
+        count.textContent = node ? (tool.nodeCount > 1 ? tr("nodesSelected", tool.nodeCount) : tr("nodeStatus")) : n ? tr("selected", n) : tr("selectHint");
         objBtns.style.display  = node ? "none" : "";
         nodeBtns.style.display = node ? "" : "none";
         for (const b of [up, down, dup, del, group]) b.disabled = !n;
         ungrp.disabled = !tool.selection.some(e => e.localName === "g");
-        smooth.disabled = delNode.disabled = !tool.selectedNode();
+        smooth.disabled = delNode.disabled = !tool.nodeCount;
 
         const st = tool.style();
         look.style.display = st ? "" : "none";

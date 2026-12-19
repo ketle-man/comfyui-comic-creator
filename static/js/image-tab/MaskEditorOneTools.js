@@ -312,9 +312,9 @@ export class MaskVectorTool {
     onChange(fn) { this._onChange = fn; }
 
     activate()   { this._active = true; if (this._canvas) this._canvas.style.cursor = "crosshair"; this._renderPreview(); }
-    deactivate() { this._active = false; this.trace.picking = false; this.trace.onMouseUp(); if (this._canvas) this._canvas.style.cursor = ""; this._clearPreview(); }
+    deactivate() { this._active = false; this.trace.picking = false; this.trace.onMouseUp(); if (this._canvas) this._canvas.style.cursor = ""; this._clearPreview(); this.beginHud?.(); }
 
-    reset() { this._points = []; this._hoverX = null; this._hoverY = null; this._clearPreview(); }
+    reset() { this._points = []; this._hoverX = null; this._hoverY = null; this._clearPreview(); if (this._active) this.beginHud?.(); }
 
     /** @returns {boolean} ドラッグを始めたら true（輪郭抽出のノード編集のみ） */
     onMouseDown(x, y) {
@@ -412,7 +412,8 @@ export class MaskVectorTool {
         const pctx = this._previewCanvas.getContext("2d");
         const w = this._previewCanvas.width, h = this._previewCanvas.height;
         pctx.clearRect(0, 0, w, h);
-        if (this.method === "trace") { this.trace.render(pctx, this._pxScale()); return; }
+        const hud = this.beginHud?.();   // 輪郭抽出は画面の解像度で描く層を使う（ペンのときは消すだけ）
+        if (this.method === "trace") { if (hud) this.trace.render(hud, this._pxScale()); return; }
         const pts = this._points, hx = this._hoverX, hy = this._hoverY;
         if (pts.length === 0 && hx === null) return;
 

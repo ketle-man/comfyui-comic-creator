@@ -56,7 +56,7 @@
               <button class="asset-panel-tab-btn" data-panel-tab="mosslayouts" data-i18n-title="asset.tabMossLayouts" title="MOSS-Image のレイアウト" id="asset-panel-tab-mosslayouts" style="display:none;">L</button>
             </div>
             <button id="asset-refresh-btn" class="asset-refresh-btn" data-i18n-title="asset.refreshTitle" title="アセット一覧を更新">↺</button>
-            <!-- MOSS-Image タブとレイアウトタブで表示する開閉ボタン（moss-layout-assets.js） -->
+            <!-- MOSS-Image・レイアウト・Image タブで表示する開閉ボタン（moss-layout-assets.js） -->
             <button id="asset-collapse-btn" class="asset-collapse-btn" style="display:none;" data-i18n-title="mossLayout.collapseTitle" title="">◀</button>
           </div>
           <div id="asset-panel-view-assets" class="asset-panel-view active">
@@ -943,6 +943,11 @@
               <div class="ie-props-pane" id="ie-props-pane" style="display:none;">
                 <div class="ie-props-header"><span id="ie-props-title">Properties</span></div>
                 <div class="ie-props-body" id="ie-props-body"></div>
+              </div>
+              <!-- Vector ツールの部品一覧（VectorPanel.js） -->
+              <div class="ie-props-pane ie-vec-parts-pane" id="ie-vec-parts-pane" style="display:none;">
+                <div class="ie-props-header"><span data-i18n="image.vector.section.parts">部品</span></div>
+                <div class="ie-props-body" id="ie-vec-parts-body"></div>
               </div>
               <div class="ie-right-panel">
                 <div class="ie-layers-header">

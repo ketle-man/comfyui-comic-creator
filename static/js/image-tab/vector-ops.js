@@ -23,11 +23,47 @@ export const vectorOps = {
         this._vectorizeRun    = null;   // 変換中 { abort, seconds, tokens, timer }
         this._vectorPanel     = null;
         tool.getScale      = () => 1 / this._zoom;
+        tool.beginHud      = () => this._beginHud();
         tool.groupName     = () => tr("groupName");
         tool.onBeforeEdit  = () => this._saveUndo();
         tool.onEdited      = layer => this._vectorRender(layer);
         tool.onStateChange = () => this._vectorPanel?.refresh();
         tool.onMessage     = key => this._toast(tr("msg." + key), "info");
+    },
+
+    // ── 編集表示の層（HUD） ───────────────────────
+    // 輪郭線・ノードを絵と同じ canvas に描くと、拡大表示で一緒に引き伸ばされてぼやける。
+    // そこで表示域と同じ大きさ・画面の解像度の canvas を重ね、ズームとパンは描画側の変換で掛ける。
+
+    /** HUD を消し、ドキュメント座標で描ける ctx を返す */
+    _beginHud() {
+        const wrap = document.getElementById("ie-canvas-wrap");
+        if (!wrap) return null;
+        if (!this._hud?.isConnected) {
+            this._hud = document.createElement("canvas");
+            this._hud.id = "ie-canvas-hud";
+            wrap.append(this._hud);
+        }
+        const c = this._hud, dpr = window.devicePixelRatio || 1;
+        const w = Math.round(wrap.clientWidth * dpr), h = Math.round(wrap.clientHeight * dpr);
+        if (c.width !== w || c.height !== h) {
+            c.width  = w;
+            c.height = h;
+            c.style.width  = wrap.clientWidth + "px";
+            c.style.height = wrap.clientHeight + "px";
+        }
+        const ctx = c.getContext("2d"), view = this._viewOffset || { x: 0, y: 0 };
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        const k = dpr * this._zoom;
+        ctx.setTransform(k, 0, 0, k, view.x * dpr, view.y * dpr);
+        return ctx;
+    },
+
+    /** ズーム・パンのたびに、使用中のツールの編集表示を描き直す */
+    _refreshHud() {
+        if (this._activeTool === "vector") this._vectorTool.render();
+        else if (this._maskVectorTool?.method === "trace") this._maskVectorTool._renderPreview();
     },
 
     // ── ツールの切り替え ──────────────────────────
@@ -36,7 +72,6 @@ export const vectorOps = {
         const overlay = document.getElementById("ie-canvas-select-overlay");
         this._selectTool?.clearSelection();
         if (overlay) { overlay.style.pointerEvents = "auto"; overlay.style.cursor = "default"; }
-        this._vectorTool.setCanvas(overlay, this._selectMargin);
         this._vectorOpenActive();
     },
 
@@ -44,6 +79,8 @@ export const vectorOps = {
         this._vectorTool.close();
         const overlay = document.getElementById("ie-canvas-select-overlay");
         if (overlay) overlay.style.pointerEvents = "none";
+        const partsPane = document.getElementById("ie-vec-parts-pane");
+        if (partsPane) partsPane.style.display = "none";
         this._vectorPanel = null;
     },
 
@@ -57,11 +94,12 @@ export const vectorOps = {
     _renderVectorPanel() {
         const pane = document.getElementById("ie-props-pane"), body = document.getElementById("ie-props-body");
         const title = document.getElementById("ie-props-title");
-        if (!pane || !body) return;
-        pane.style.display = "flex";
+        const partsPane = document.getElementById("ie-vec-parts-pane"), partsBody = document.getElementById("ie-vec-parts-body");
+        if (!pane || !body || !partsPane || !partsBody) return;
+        pane.style.display = partsPane.style.display = "flex";
         if (title) title.textContent = "Vector";
         body.innerHTML = "";
-        this._vectorPanel = buildVectorPanel(body, {
+        this._vectorPanel = buildVectorPanel(body, partsBody, {
             tool: this._vectorTool, conv: this._vectorize,
             targets:    () => this._traceTargets(),
             status:     () => this._vectorizeStatus,

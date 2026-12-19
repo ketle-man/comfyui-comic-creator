@@ -362,31 +362,32 @@ async function refreshAll() {
     if (_pmInited) await renderMossLayoutManager();
 }
 
-// ─── 折りたたみ（MOSS タブとレイアウトタブ） ───
-// MOSS は既定で閉じる（開くと右端の生成列を隠す）、レイアウトは既定で開く。開閉状態はタブごとに覚える
-const LAYOUT_OPEN_KEY = 'ccc_layout_asset_open';
-let _collapseTab = null; // 'moss' | 'layout' | null（開閉ボタンを出しているタブ）
+// ─── 折りたたみ（MOSS・レイアウト・Image タブ） ───
+// MOSS は既定で閉じる（開くと右端の生成列を隠す）、ほかは既定で開く。開閉状態はタブごとに覚える
+const OPEN_KEYS = { moss: OPEN_KEY, layout: 'ccc_layout_asset_open', image: 'ccc_image_asset_open' };
+let _collapseTab = null; // OPEN_KEYS のキー | null（開閉ボタンを出しているタブ）
 
 function isOpen(tab = _collapseTab) {
     try {
-        if (tab === 'layout') return localStorage.getItem(LAYOUT_OPEN_KEY) !== '0';
-        return localStorage.getItem(OPEN_KEY) === '1';
-    } catch { return tab === 'layout'; }
+        const v = localStorage.getItem(OPEN_KEYS[tab]);
+        return tab === 'moss' ? v === '1' : v !== '0';
+    } catch { return tab !== 'moss'; }
 }
 
 function setOpen(open) {
-    try { localStorage.setItem(_collapseTab === 'layout' ? LAYOUT_OPEN_KEY : OPEN_KEY, open ? '1' : '0'); } catch { /* 保存できなくても動作は継続 */ }
-    applyMossAssetPanel(_collapseTab === 'moss', _collapseTab === 'layout');
+    try { localStorage.setItem(OPEN_KEYS[_collapseTab], open ? '1' : '0'); } catch { /* 保存できなくても動作は継続 */ }
+    applyMossAssetPanel(_collapseTab);
 }
 
 /**
- * タブ切り替えのたびに呼ぶ（01-state.js の switchTab）。onMoss: 今のタブが MOSS-Image か、onLayout: レイアウトか。
- * MOSS / レイアウトでは開閉ボタンを出し、開閉状態に合わせてアセットペインを切り替える。他のタブでは元に戻す。
+ * タブ切り替えのたびに呼ぶ（01-state.js の switchTab）。tabId: 今のタブ。
+ * MOSS / レイアウト / Image では開閉ボタンを出し、開閉状態に合わせてアセットペインを切り替える。他のタブでは元に戻す。
  * MOSS では開いている間、右端の生成列を隠す
  */
-function applyMossAssetPanel(onMoss, onLayout = false) {
+function applyMossAssetPanel(tabId) {
     initMossLayoutAssets();
-    _collapseTab = onMoss ? 'moss' : (onLayout ? 'layout' : null);
+    const onMoss = tabId === 'moss';
+    _collapseTab = Object.hasOwn(OPEN_KEYS, tabId) ? tabId : null;
     const panel = $('asset-panel');
     const btn = $('asset-collapse-btn');
     const mossTab = $('moss-tab');
