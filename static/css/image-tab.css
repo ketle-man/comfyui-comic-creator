@@ -373,6 +373,20 @@
 .ie-trace-status { font-size: 11px; line-height: 1.4; color: var(--it-text); }
 .ie-trace-hint { font-size: 10px; line-height: 1.5; color: var(--it-text-secondary); white-space: pre-line; }
 
+/* Vector ツール */
+.ie-vec-col { display: flex; flex-direction: column; gap: 6px; }
+.ie-vec-col > * { flex-shrink: 0; }
+.ie-vec-tree { max-height: 220px; overflow-y: auto; border: 1px solid var(--it-border); border-radius: 3px; }
+.ie-vec-item { display: flex; align-items: center; gap: 2px; font-size: 11px; line-height: 20px; cursor: pointer; color: var(--it-text); }
+.ie-vec-item:hover { background: rgba(128, 128, 128, 0.2); }
+.ie-vec-item.active { background: rgba(53, 196, 255, 0.28); }
+.ie-vec-item .ie-layer-vis-btn { font-size: 10px; padding: 0 2px; }
+.ie-vec-twist { width: 11px; flex-shrink: 0; font-size: 8px; text-align: center; }
+.ie-vec-note { flex: 1; font-size: 10px; text-align: right; }
+.ie-vec-num { width: 56px; }
+.ie-vec-code { width: min(820px, 80vw); height: 55vh; box-sizing: border-box; font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre; resize: vertical; }
+.ie-layer-item[data-type="vector"] .ie-layer-type-icon { color: #35c4ff; opacity: 1 !important; }
+
 /* Mask layer item highlight */
 .ie-layer-item[data-type="mask"] .ie-layer-type-icon {
     color: #e25252;

@@ -23,7 +23,7 @@ function el(tag, props = {}, ...children) {
 
 /**
  * @param {HTMLElement} container
- * @param {object} o { trace, out, targets(): {id,name}[], onFill, onCutout, onSave, onCopy, rebuild }
+ * @param {object} o { trace, out, targets(): {id,name}[], onFill, onCutout, onVector, onSave, onCopy, rebuild }
  * @returns {{ refreshTargets(): void }}
  */
 export function buildTracePanel(container, o) {
@@ -162,14 +162,20 @@ export function buildTracePanel(container, o) {
         c.oninput = () => { out[prop] = c.value; };
         return c;
     };
+    // ── ベクターレイヤー ──────────────────────────
+    const outlineStyle = () => [
+        el("div", { className: "ie-trace-head" }, el("label", { textContent: tr("strokeColor") }), color("strokeColor")),
+        slider("strokeWidth", out, "strokeWidth", 0, 30, 0.5),
+        el("div", { className: "ie-trace-head" }, check("fillEnabled", out, "fillEnabled"), color("fillColor")),
+    ];
+    const vecBtn = button(tr("toVector"), o.onVector, "it-btn-primary");
+    needPaths.push(vecBtn);
+    container.append(section("vector", ...outlineStyle(), vecBtn));
+
     container.append(section("export",
         select(["svg-outline", "svg-cutout", "svg-mask", "png-cutout", "png-mask"].map(v => [v, tr("format." + v)]),
             out.format, v => { out.format = v; o.rebuild(); }),
-        ...(out.format === "svg-outline" ? [
-            el("div", { className: "ie-trace-head" }, el("label", { textContent: tr("strokeColor") }), color("strokeColor")),
-            slider("strokeWidth", out, "strokeWidth", 0, 30, 0.5),
-            el("div", { className: "ie-trace-head" }, check("fillEnabled", out, "fillEnabled"), color("fillColor")),
-        ] : []),
+        ...(out.format === "svg-outline" ? [el("div", { className: "ie-trace-hint", textContent: tr("outlineStyleHint") })] : []),
         el("div", { className: "ie-trace-btns" }, saveBtn, ...(isSvg ? [copyBtn] : [])),
     ));
 

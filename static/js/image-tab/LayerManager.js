@@ -2,12 +2,13 @@
  * Image Edit Tab - Layer & LayerManager
  * Inspired by comfyui-mask-editor-one LayerManager.js
  */
+import { rasterizeSvg, cleanStoredSvg } from "./vector-doc.js";
 
 export class Layer {
     constructor(name, type, contentW, contentH) {
         this.id = crypto.randomUUID();
         this.name = name;
-        this.type = type; // 'draw' | 'image' | 'text'
+        this.type = type; // 'draw' | 'image' | 'text' | 'mask' | 'adjustment' | 'vector'
         // layer.canvas のサイズ = コンテンツのネイティブ解像度
         this.canvas = document.createElement("canvas");
         this.canvas.width  = contentW;
@@ -27,6 +28,7 @@ export class Layer {
         this.flipY     = false;
         this.textProps  = null;        // テキストレイヤー用プロパティ（再編集・再描画に使用）
         this.text3dProps = null;       // 3Dテキストレイヤー用プロパティ（type==="image"のレイヤーに付与、再編集に使用）
+        this.vectorProps = null;       // ベクターレイヤー（type==='vector'）の原本 { svg }。canvas はこれを表示サイズで描いた結果
         this.locked     = false;       // ロック中は SelectTool の変形を禁止
         this.maskApply  = false;       // マスクレイヤー: true=クリッピングマスクとして機能
         this.operation  = "add";       // マスクレイヤー合成モード: "add" | "subtract"
@@ -37,6 +39,19 @@ export class Layer {
 
     clear() {
         this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    }
+
+    /** ベクターレイヤーの canvas を、原本の SVG から表示サイズで描き直す。待っている間に原本が変わっていたら何もしない
+     *  @returns {Promise<boolean>} 描き直したら true */
+    async renderVector() {
+        const svg = this.vectorProps?.svg;
+        if (!svg) return false;
+        const src = await rasterizeSvg(svg, this.displayW, this.displayH);
+        if (this.vectorProps?.svg !== svg) return false;
+        this.canvas.width  = src.width;
+        this.canvas.height = src.height;
+        this.ctx.drawImage(src, 0, 0);
+        return true;
     }
 
     getThumbnailDataURL(size = 32) {
@@ -76,12 +91,14 @@ export class Layer {
     toJSON() {
         return {
             id: this.id, name: this.name, type: this.type,
-            imageData: this.canvas.toDataURL("image/png"),
+            // ベクターレイヤーは原本から描き直せるので、画像は保存しない
+            imageData: this.vectorProps ? null : this.canvas.toDataURL("image/png"),
             visible: this.visible, opacity: this.opacity, blendMode: this.blendMode,
             x: this.x, y: this.y, displayW: this.displayW, displayH: this.displayH,
             rotation: this.rotation, flipX: this.flipX, flipY: this.flipY,
             textProps:  this.textProps  ?? null,
             text3dProps: this.text3dProps ?? null,
+            vectorProps: this.vectorProps ? { ...this.vectorProps } : null,
             locked:     this.locked     ?? false,
             maskApply:  this.maskApply  ?? false,
             operation:  this.operation  ?? "add",
@@ -108,6 +125,10 @@ export class Layer {
         layer.flipY     = json.flipY     ?? false;
         layer.textProps  = json.textProps  ?? null;
         layer.text3dProps = json.text3dProps ?? null;
+        // プロジェクトファイルは他人が作ったものかもしれないため、SVG は読み込みのたびに無害化する
+        const svg = json.vectorProps ? cleanStoredSvg(json.vectorProps.svg) : null;
+        layer.vectorProps = svg ? { svg } : null;
+        if (layer.type === "vector" && !svg) layer.type = "image";
         layer.locked     = json.locked     ?? false;
         layer.maskApply  = json.maskApply  ?? false;
         layer.operation  = json.operation  ?? "add";
@@ -115,6 +136,9 @@ export class Layer {
         layer.adjValue   = json.adjValue   ?? 0;
         layer.groupId    = json.groupId    ?? null;
 
+        if (layer.vectorProps) {
+            return layer.renderVector().catch(err => console.warn("[image-tab] vector layer:", err)).then(() => layer);
+        }
         if (json.imageData) {
             return new Promise(resolve => {
                 const img = new Image();
@@ -225,6 +249,18 @@ export class LayerManager {
         this._pruneEmptyGroups();
         this._emit("change");
         return merged;
+    }
+
+    /** 指定したレイヤー群を、別に用意した1枚で置き換える（一番手前にあった位置に入れる） */
+    replaceLayers(ids, layer) {
+        const idSet = new Set(ids);
+        const insertIdx = this.layers.findIndex(l => idSet.has(l.id));
+        if (insertIdx < 0) return;
+        this.layers = this.layers.filter(l => !idSet.has(l.id));
+        this.layers.splice(insertIdx, 0, layer);
+        this.activeIndex = insertIdx;
+        this._pruneEmptyGroups();
+        this._emit("change");
     }
 
     deleteLayer(id) {
@@ -343,6 +379,7 @@ export class LayerManager {
         copy.flipX     = src.flipX;
         copy.flipY     = src.flipY;
         copy.textProps = src.textProps ? JSON.parse(JSON.stringify(src.textProps)) : null;
+        copy.vectorProps = src.vectorProps ? { ...src.vectorProps } : null;
         copy.locked    = src.locked;
         copy.maskApply = src.maskApply;
         copy.operation = src.operation;

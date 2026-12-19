@@ -3,6 +3,7 @@
  * type="module" として読み込まれる（ESモジュール化 G6）。
  */
 
+import { SVG_NS, sanitizeSvg } from './svg-sanitize.js';
 import { t, resolveBackendError } from './i18n.js';
 import { insertImage, getBoundingBoxFromPoints } from './main/08-panels-images.js';
 import { insertGroupAsset, sanitizeSvgTree } from './main/02-assets.js';
@@ -1094,40 +1095,13 @@ function loadGoogleFontCss(url) {
     document.head.appendChild(link);
 }
 
-const _SVG_NS = 'http://www.w3.org/2000/svg';
+const _SVG_NS = SVG_NS;
 
-// レイアウトへインラインで入れるSVGの厳しめのサニタイズ（許可リスト方式）。既存の sanitizeSvgTree() は
+// レイアウトへインラインで入れるSVGの厳しめのサニタイズ（許可リスト方式、svg-sanitize.js）。既存の sanitizeSvgTree() は
 // script/foreignObject・on*属性・javascript: で始まる href だけを消すため、<animate>/<set> による href の書き換えや
-// 空白・制御文字を混ぜた javascript: を通してしまう。ここでは描画に要る要素だけを残し、
-// href は '#…' と data:image/(png|jpeg|webp|gif) だけを許す（外部URLの画像も読み込ませない）。
-const _SVG_ALLOWED_TAGS = new Set([
-    'svg', 'g', 'defs', 'symbol', 'use', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon',
-    'text', 'tspan', 'textPath', 'image', 'title', 'desc',
-    'linearGradient', 'radialGradient', 'stop', 'clipPath', 'mask', 'pattern', 'filter',
-    'feGaussianBlur', 'feOffset', 'feBlend', 'feColorMatrix', 'feComposite', 'feFlood', 'feMerge', 'feMergeNode', 'feMorphology',
-]);
-const _SAFE_SVG_HREF = /^(#[\w.:-]+|data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=\s]+)$/i;
-
+// 空白・制御文字を混ぜた javascript: を通してしまう。
 function strictSanitizeSvg(root) {
-    for (const el of [root, ...root.querySelectorAll('*')]) {
-        if (el !== root && !el.isConnected) continue;   // 既に親ごと消えた要素
-        if (!_SVG_ALLOWED_TAGS.has(el.localName) || el.namespaceURI !== _SVG_NS) {
-            if (el === root) throw new Error(t('nb.layersParseFailed'));
-            el.remove();
-            continue;
-        }
-        for (const attr of [...el.attributes]) {
-            const name = attr.name.toLowerCase();
-            const value = attr.value.replace(/[\u0000-\u0020\u007f-\u009f]/g, '');   // 制御文字・空白を除いてから判定
-            if (name.startsWith('on')) {
-                el.removeAttribute(attr.name);
-            } else if (name === 'href' || name.endsWith(':href')) {
-                if (!_SAFE_SVG_HREF.test(value)) el.removeAttribute(attr.name);
-            } else if (/url\s*\(/i.test(value) && !/url\(\s*['"]?(#[\w.:-]+|data:image\/(png|jpeg|webp|gif);)/i.test(value)) {
-                el.removeAttribute(attr.name);   // fill="url(#grad)" 等の内部参照以外の url() は外す
-            }
-        }
-    }
+    if (!sanitizeSvg(root)) throw new Error(t('nb.layersParseFailed'));
     return root;
 }
 

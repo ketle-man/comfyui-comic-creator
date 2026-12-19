@@ -1,0 +1,51 @@
+/**
+ * SVG の許可リスト方式サニタイズ（Nanobanana の SVG 挿入と Image タブのベクターレイヤーで共用）。DOM 依存。
+ *
+ * 描画に要る要素だけを残し、script / foreignObject / アニメーション / on* 属性 / 外部参照を落とす。
+ * href は '#…' と data:image/(png|jpeg|webp|gif) だけを許す（外部URLの画像も読み込ませない）。
+ */
+
+export const SVG_NS = 'http://www.w3.org/2000/svg';
+
+const ALLOWED_TAGS = new Set([
+    'svg', 'g', 'defs', 'symbol', 'use', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon',
+    'text', 'tspan', 'textPath', 'image', 'title', 'desc', 'marker',
+    'linearGradient', 'radialGradient', 'stop', 'clipPath', 'mask', 'pattern', 'filter',
+    'feGaussianBlur', 'feOffset', 'feBlend', 'feColorMatrix', 'feComposite', 'feFlood', 'feMerge', 'feMergeNode', 'feMorphology',
+    'feDropShadow', 'feComponentTransfer', 'feFuncR', 'feFuncG', 'feFuncB', 'feFuncA', 'feTurbulence', 'feDisplacementMap', 'feTile',
+]);
+const SAFE_HREF = /^(#[\w.:-]+|data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)$/i;
+const SAFE_URL  = /url\((['"]?)(#[^'"()\\]+|data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)\1\)/gi;
+
+/**
+ * root 以下をその場でサニタイズする。root が許可外なら null。
+ * @returns {{ root: Element, removed: string[] }|null} removed = 落とした要素名（重複なし）
+ */
+export function sanitizeSvg(root) {
+    if (!root || root.localName !== 'svg' || root.namespaceURI !== SVG_NS) return null;
+    const removed = new Set();
+    for (const el of [root, ...root.querySelectorAll('*')]) {
+        if (el !== root && !root.contains(el)) continue;   // 既に親ごと消えた要素
+        if (!ALLOWED_TAGS.has(el.localName) || el.namespaceURI !== SVG_NS) {
+            removed.add(el.localName);
+            el.remove();
+            continue;
+        }
+        for (const attr of [...el.attributes]) {
+            const name  = attr.name.toLowerCase();
+            const value = attr.value.replace(/[\u0000-\u0020\u007f-\u009f]/g, '');   // 制御文字・空白を除いてから判定
+            if (name.startsWith('on')) {
+                el.removeAttributeNode(attr);
+            } else if (name === 'href' || name.endsWith(':href')) {
+                if (!SAFE_HREF.test(value)) {
+                    if (el.localName === 'image') removed.add('image');
+                    el.removeAttributeNode(attr);
+                }
+            } else if (/url\(/i.test(value.replace(SAFE_URL, ''))
+                || (name === 'style' && /\\|image-set\(|expression\(|@import/i.test(value))) {
+                el.removeAttributeNode(attr);   // 内部参照以外の url() や、エスケープで隠した指定は外す
+            }
+        }
+    }
+    return { root, removed: [...removed] };
+}

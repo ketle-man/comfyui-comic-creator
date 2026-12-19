@@ -21,6 +21,7 @@ import { MaskColorTool, MaskAlphaTool, MaskTextTool, MaskVectorTool, MaskShapeTo
                                 from "./image-tab/MaskEditorOneTools.js";
 import { buildTracePanel, DEFAULT_TRACE_OUTPUT } from "./image-tab/TracePanel.js";
 import { outlineSvg, maskSvg, cutoutSvg }        from "./image-tab/contour-svg.js";
+import { vectorOps }           from "./image-tab/vector-ops.js";
 import { state, switchTab } from './main/01-state.js';
 import { _fontMgrCatLabel, _fontMgrEnsureFontLoaded, _fontMgrGoogleList } from './main/19-font-manager.js';
 import { getI2ISettingsState, saveI2ISettingsState, saveToEagle, sendI2IRunToWorkflowStudio, sendImageToWorkflowStudioI2I, sendInpaintToWorkflowStudio, sendOutpaintToWorkflowStudio } from './main/14-integrations.js';
@@ -43,6 +44,7 @@ const TOOL_DEFS = [
     { id: "text",     icon: "T",   label: "Text",      ready: true },
     { id: "text3d",   icon: "◪",  label: "3D Text",   ready: true },
     { id: "shape",    icon: "□",   label: "Shape",     ready: true },
+    { id: "vector",   icon: "⬡",  label: "Vector",    ready: true },
     { id: "fill",     icon: "🪣",  label: "Fill",      ready: true },
     { id: "mask",     icon: "🎭",  label: "Mask",      ready: true },
     { id: "blur",     icon: "≈",   label: "Blur",      ready: true },
@@ -103,6 +105,9 @@ const ADJ_DEFS = {
     temperature: { label: t("image.adjTemperature"), defaultValue: 0, min: -100, max: 100, step: 1   },
     vignette:    { label: t("image.adjVignette"),    defaultValue: 0, min: 0,    max: 100, step: 1   },
 };
+
+// レイヤー名はファイル名や SVG の中の部品名から付くので、HTML に埋め込む前に必ず通す
+const _esc = (s) => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
 function fitToCanvas(imgW, imgH, canvasW, canvasH) {
     const scale = Math.min(1, canvasW / imgW, canvasH / imgH);
@@ -421,6 +426,7 @@ class ImageTab {
         this._maskShapeTool  = null;
         this._traceOut       = { ...DEFAULT_TRACE_OUTPUT }; // 輪郭抽出の塗り・切り抜き・書き出し設定
         this._tracePanel     = null;
+        this._initVector(); // ベクターレイヤー（vector-ops.js）
         // Blur ツール
         this._blurRectMode  = null;   // null | 'blur' | 'mosaic'
         this._blurDragging  = false;
@@ -814,6 +820,7 @@ class ImageTab {
             if (this._cropMode) this._exitCropMode();
             if (this._extendMode) this._exitExtendMode();
         }
+        if (this._activeTool === "vector") this._vectorDeactivate();
         if (this._activeTool === "shape")  this._shapeTool?.deactivate();
         if (this._activeTool === "fill") {
             this._fillTool?.deactivate();
@@ -831,9 +838,9 @@ class ImageTab {
                 overlay.getContext("2d").clearRect(0, 0, overlay.width, overlay.height);
             }
         }
-        // Draw/Mask/Fill/Select以外に切り替えたらプロパティペインを非表示
+        // Draw/Mask/Fill/Select/Vector以外に切り替えたらプロパティペインを非表示
         // （SelectはInpaintと同様、常時プロパティパネル(I2I)を表示する）
-        if (toolId !== "mask" && toolId !== "draw" && toolId !== "fill" && toolId !== "select") {
+        if (toolId !== "mask" && toolId !== "draw" && toolId !== "fill" && toolId !== "select" && toolId !== "vector") {
             const pane = document.getElementById("ie-props-pane");
             if (pane) pane.style.display = "none";
         }
@@ -874,6 +881,8 @@ class ImageTab {
             const selectOverlayCanvas = document.getElementById("ie-canvas-select-overlay");
             this._selectTool.setCanvas(selectOverlayCanvas, this._selectMargin);
             this._selectTool.activate();
+        } else if (this._activeTool === "vector") {
+            this._vectorActivate();
         } else if (this._activeTool === "shape" && this._shapeTool) {
             this._shapeTool.setCanvas(overlayCanvas);
             this._shapeTool.activate();
@@ -1655,6 +1664,10 @@ class ImageTab {
             });
             document.getElementById("ie-upscale-run-btn")?.addEventListener("click", () => this._applyUpscale());
 
+        } else if (toolId === "vector") {
+            el.innerHTML = `<span style="font-size:12px;color:var(--it-text-secondary);">${t("image.vector.toolHint")}</span>`;
+            this._renderVectorPanel();
+
         } else {
             const def = TOOL_DEFS.find(d => d.id === toolId);
             const label = def?.label ?? toolId;
@@ -2278,6 +2291,7 @@ class ImageTab {
                     targets:  () => this._traceTargets(),
                     onFill:   () => this._traceFillMask(),
                     onCutout: () => this._traceCutout(),
+                    onVector: () => this._traceToVector(),
                     onSave:   () => this._traceSave(),
                     onCopy:   () => this._traceCopySvg(),
                     rebuild:  () => this._renderMaskProps("vector"),
@@ -3475,6 +3489,7 @@ class ImageTab {
         if (this._activeTool === "draw" && this._drawTool) {
             const activeLayer = this._layerMgr.activeLayer;
             if (!activeLayer) return;
+            if (activeLayer.type === "vector") { this._toast(t("image.vector.msg.cantPaint"), "info"); return; }
             this._saveUndo();
             this._drawTool.setCanvas(activeLayer.canvas);
             this._drawTool.onMouseDown(pos.x, pos.y, pressure);
@@ -3483,10 +3498,31 @@ class ImageTab {
         } else if (this._activeTool === "fill" && this._fillTool) {
             const activeLayer = this._layerMgr.activeLayer;
             if (!activeLayer) return;
+            if (activeLayer.type === "vector") { this._toast(t("image.vector.msg.cantPaint"), "info"); return; }
             this._saveUndo();
             this._fillTool.setCanvas(activeLayer.canvas);
             this._fillTool.onMouseDown(pos.x, pos.y);
             this._updateCompositeView();
+
+        } else if (this._activeTool === "vector") {
+            if (!this._vectorTool.selectionHit(pos.x, pos.y)) this._vectorPickLayer(pos.x, pos.y);
+            if (this._vectorTool.onMouseDown(pos.x, pos.y, e)) {
+                // キャンバス外に出てもドラッグを続ける
+                const onMove = e2 => {
+                    const p = DrawTool.getCanvasPos(refCanvas, e2);
+                    const m = refCanvas.id === "ie-canvas-select-overlay" ? this._selectMargin : 0;
+                    this._vectorTool.onMouseMove(p.x - m, p.y - m, e2);
+                };
+                const onUp = () => {
+                    window.removeEventListener("pointermove", onMove);
+                    window.removeEventListener("pointerup", onUp);
+                    window.removeEventListener("pointercancel", onUp);
+                    this._vectorTool.onMouseUp();
+                };
+                window.addEventListener("pointermove", onMove);
+                window.addEventListener("pointerup", onUp);
+                window.addEventListener("pointercancel", onUp);
+            }
 
         } else if (this._activeTool === "mask" && this._maskSubtool === "vector"
             && this._maskVectorTool?.method === "trace") {
@@ -4068,6 +4104,10 @@ class ImageTab {
     // ── 画像ロード ────────────────────────────────
 
     async _loadFile(file) {
+        if (file.type === "image/svg+xml" || /\.svg$/i.test(file.name)) {
+            if (await this._loadSvgText(await file.text(), file.name.replace(/\.[^.]+$/, ""))) return;
+            // ベクターとして扱えない SVG（HTML だけで描かれたもの等）は、これまでどおり画像として読む
+        }
         const dataUrl = await new Promise(resolve => {
             const reader = new FileReader();
             reader.onload = e => resolve(e.target.result);
@@ -4216,6 +4256,8 @@ class ImageTab {
     /** レイヤー・キャンバスを破棄し、プレースホルダー表示（未編集状態）に戻す */
     _resetToEmpty() {
         this._layerMgr  = null;
+        this._vectorTool.close();
+        this._vectorPanel?.refresh();
         this._maskVectorTool?.trace.reset();
         this._undoStack = [];
         this._redoStack = [];
@@ -4467,10 +4509,14 @@ class ImageTab {
         const selectOverlayCanvas = document.getElementById("ie-canvas-select-overlay");
         this._selectTool.setCanvas(selectOverlayCanvas, this._selectMargin);
         this._selectTool.onChange(eventType => {
+            this._vectorMoveGroup(eventType);
             if (eventType === "transformEnd") {
                 const sel = this._selectTool.getSelectedLayer();
                 if (sel?.type === "text" && sel.textProps) {
                     this._rerenderTextLayer(sel);
+                } else if (sel?.type === "vector"
+                    && (Math.round(sel.displayW) !== sel.canvas.width || Math.round(sel.displayH) !== sel.canvas.height)) {
+                    this._vectorRender(sel); // 大きさが変わったら、その大きさで描き直す
                 }
                 this._refreshLayerList();
             }
@@ -4505,7 +4551,7 @@ class ImageTab {
         if (this._compositeMode) return;
         const layer      = this._layerMgr?.activeLayer;
         const drawCanvas = document.getElementById("ie-canvas-draw");
-        if (!layer || !drawCanvas) return;
+        if (!layer || !drawCanvas || layer.type === "vector") return;
         layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
         const scaleX = layer.canvas.width  / layer.displayW;
         const scaleY = layer.canvas.height / layer.displayH;
@@ -4755,6 +4801,7 @@ class ImageTab {
             this._traceZoom = this._zoom;
             this._maskVectorTool._renderPreview();
         }
+        if (this._activeTool === "vector") this._vectorTool.render();
     }
 
     // ── レイヤーパネル ────────────────────────────
@@ -4909,6 +4956,8 @@ class ImageTab {
     // 選択中の2枚以上のレイヤーのみを1枚に統合する（他のレイヤーはそのまま残す）
     _mergeSelectedLayers(selectedIds) {
         if (!confirm(t("image.mergeSelectedConfirm", selectedIds.length))) return;
+        const targets = this._layerMgr.layers.filter(l => selectedIds.includes(l.id));
+        if (this._isVectorGroup(targets)) { this._vectorMerge(targets); return; } // ベクターどうしはベクターのまま
 
         this._syncActiveLayerFromCanvas();
         this._saveUndo();
@@ -4964,6 +5013,7 @@ class ImageTab {
                     this._saveUndo();
                     const active = this._layerMgr.activeLayer;
                     if (!active) return;
+                    this._bakeVector(active);
                     active.canvas.width  = img.width;
                     active.canvas.height = img.height;
                     active.ctx = active.canvas.getContext("2d");
@@ -4982,28 +5032,29 @@ class ImageTab {
     _renderLayerRowHtml(layer, isActive, isMultiSelected, indented) {
         const typeIcon = layer.type === "image" ? "🖼"
             : layer.type === "text" ? "T"
+            : layer.type === "vector" ? "⬡"
             : layer.type === "mask" ? "⬚"
             : layer.type === "adjustment" ? ""
             : "✏";
         const maskApplyBtn = layer.type === "mask"
-            ? `<button class="ie-layer-vis-btn" data-id="${layer.id}" data-action="mask-apply"
+            ? `<button class="ie-layer-vis-btn" data-id="${_esc(layer.id)}" data-action="mask-apply"
                     title="${layer.maskApply ? "Disable clipping mask" : "Enable as clipping mask"}"
                     style="color:${layer.maskApply ? "var(--it-primary)" : "inherit"};font-size:11px;">✂</button>
-               <button class="ie-layer-vis-btn" data-id="${layer.id}" data-action="mask-op"
+               <button class="ie-layer-vis-btn" data-id="${_esc(layer.id)}" data-action="mask-op"
                     title="${layer.operation === "subtract" ? "Mode: Subtract (click to switch to Add)" : "Mode: Add (click to switch to Subtract)"}"
                     style="font-size:10px;font-weight:bold;min-width:16px;color:${layer.operation === "subtract" ? "#e2534a" : "#4db84d"};">${layer.operation === "subtract" ? "S" : "A"}</button>`
             : "";
         return `
-            <div class="ie-layer-item ${isActive ? "active" : ""} ${isMultiSelected ? "multi-selected" : ""}${indented ? " ie-layer-item-grouped" : ""}" data-id="${layer.id}" data-action="select" data-type="${layer.type}">
-                <button class="ie-layer-vis-btn" data-id="${layer.id}" data-action="vis"
+            <div class="ie-layer-item ${isActive ? "active" : ""} ${isMultiSelected ? "multi-selected" : ""}${indented ? " ie-layer-item-grouped" : ""}" data-id="${_esc(layer.id)}" data-action="select" data-type="${_esc(layer.type)}">
+                <button class="ie-layer-vis-btn" data-id="${_esc(layer.id)}" data-action="vis"
                     title="${layer.visible ? "Hide" : "Show"}">${layer.visible ? "👁" : "🚫"}</button>
-                <button class="ie-layer-vis-btn" data-id="${layer.id}" data-action="lock"
+                <button class="ie-layer-vis-btn" data-id="${_esc(layer.id)}" data-action="lock"
                     title="${layer.locked ? "Unlock" : "Lock"}"
                     style="color:${layer.locked ? "#e2a04a" : "inherit"}">${layer.locked ? "🔒" : "🔓"}</button>
                 ${maskApplyBtn}
                 <img class="ie-layer-thumb" src="${layer.getThumbnailDataURL()}" draggable="false">
                 <span class="ie-layer-type-icon" style="font-size:10px;opacity:0.7;flex-shrink:0;">${typeIcon}</span>
-                <span class="ie-layer-name">${layer.name}</span>
+                <span class="ie-layer-name">${_esc(layer.name)}</span>
             </div>
         `;
     }
@@ -5012,14 +5063,19 @@ class ImageTab {
     _renderGroupHeaderHtml(group, members) {
         const anyVisible = members.some(l => l.visible);
         const allVisible  = members.every(l => l.visible);
+        const vector = this._isVectorGroup(members), linked = group.linked !== false;
+        const vecBtn = (action, icon, title, extra = "") =>
+            `<button class="ie-layer-vis-btn" data-group-id="${_esc(group.id)}" data-action="${action}" title="${t("image.vector." + title)}" style="font-size:11px;${extra}">${icon}</button>`;
         return `
-            <div class="ie-layer-group-header" data-group-id="${group.id}" data-action="group-toggle">
-                <button class="ie-layer-vis-btn" data-group-id="${group.id}" data-action="group-vis"
+            <div class="ie-layer-group-header" data-group-id="${_esc(group.id)}" data-action="group-toggle">
+                <button class="ie-layer-vis-btn" data-group-id="${_esc(group.id)}" data-action="group-vis"
                     title="${allVisible ? "Hide group" : "Show group"}">${anyVisible ? "👁" : "🚫"}</button>
                 <span class="ie-layer-group-icon">${group.collapsed ? "▶" : "▼"}</span>
-                <span class="ie-layer-group-name">📁 ${group.name}</span>
+                <span class="ie-layer-group-name">${vector ? "⬡" : "📁"} ${_esc(group.name)}</span>
                 <span class="ie-layer-group-count">${members.length}</span>
-                <button class="ie-layer-vis-btn" data-group-id="${group.id}" data-action="ungroup" title="${t("image.ungroupTitle")}">${t("image.ungroup")}</button>
+                ${vector ? vecBtn("group-link", "🔗", linked ? "groupLinkOn" : "groupLinkOff", linked ? "" : "opacity:0.35;")
+                    + vecBtn("group-merge", "⊕", "groupMerge") + vecBtn("group-svg", "⤓", "groupSvg") : ""}
+                <button class="ie-layer-vis-btn" data-group-id="${_esc(group.id)}" data-action="ungroup" title="${t("image.ungroupTitle")}">${t("image.ungroup")}</button>
             </div>
         `;
     }
@@ -5083,6 +5139,8 @@ class ImageTab {
                     this._layerMgr.setGroupVisible(gid, !allVisible);
                     this._updateCompositeView();
                     this._refreshLayerList();
+                } else if (action === "group-link" || action === "group-merge" || action === "group-svg") {
+                    this._vectorGroupAction(action, node.dataset.groupId);
                 } else if (action === "ungroup") {
                     this._layerMgr.ungroup(node.dataset.groupId);
                     this._refreshLayerList();
@@ -5142,6 +5200,9 @@ class ImageTab {
                         this._updateCompositeView();
                     } else if (layer?.type === "adjustment") {
                         // 上でpropsペイン表示・再描画済み
+                    } else if (this._activeTool === "vector") {
+                        this._vectorOpenActive();
+                        this._updateCompositeView();
                     } else if (this._activeTool === "draw" && layer) {
                         this._drawTool?.setCanvas(layer.canvas);
                         this._updateCompositeView();
@@ -5445,6 +5506,10 @@ class ImageTab {
         try {
             const r       = await fetch(url);
             const blob    = await r.blob();
+            if (blob.type.startsWith("image/svg") || /\.svg(\?|$)/i.test(url)) {
+                const base = name || url.split("/").pop().replace(/\.[^.]+$/, "") || "svg";
+                if (await this._loadSvgText(await blob.text(), base.replace(/\.svg$/i, ""))) return;
+            }
             const dataUrl = await new Promise(resolve => {
                 const reader = new FileReader();
                 reader.onload = e => resolve(e.target.result);
@@ -5614,7 +5679,12 @@ class ImageTab {
             if (this._activeTool === "mask" && this._maskSubtool === "vector") {
                 this._maskVectorTool?.onKeyDown(e);
             }
+            if (this._activeTool === "vector" && !e.target.closest("input, textarea, select") && this._vectorTool.onKeyDown(e)) {
+                e.preventDefault();
+                return;
+            }
             if (!e.ctrlKey && !e.target.closest("input, textarea, select")) {
+                if (e.key === "p") this._setActiveTool("vector");
                 if (e.key === "v") this._setActiveTool("select");
                 if (e.key === "b") {
                     if (this._activeTool === "draw") this._toggleDrawBrushPicker();
@@ -5682,6 +5752,8 @@ class ImageTab {
             if (!layer || !this._selectTool._isPointInLayer(pos.x, pos.y, layer)) return;
             if (layer.type === "text" && layer.textProps) {
                 this._openTextEditForLayer(layer, pos.x, pos.y);
+            } else if (layer.type === "vector") {
+                this._setActiveTool("vector");
             }
         } else if (this._activeTool === "text") {
             const layer = this._findTextLayerAt(pos.x, pos.y);
@@ -6212,6 +6284,7 @@ class ImageTab {
         const layer = this._layerMgr.activeLayer;
         if (!layer) { this._toast(window.t("image.msg.noActiveLayer2"), "error"); return; }
         this._saveUndo();
+        this._bakeVector(layer);
         const w = layer.canvas.width, h = layer.canvas.height;
         const tmp = document.createElement("canvas");
         tmp.width = w; tmp.height = h;
@@ -6229,6 +6302,7 @@ class ImageTab {
         const layer = this._layerMgr.activeLayer;
         if (!layer) { this._toast(window.t("image.msg.noActiveLayer2"), "error"); return; }
         this._saveUndo();
+        this._bakeVector(layer);
         _applyMosaicToRegion(layer.ctx, 0, 0, layer.canvas.width, layer.canvas.height, size);
         this._updateCompositeView();
         this._refreshLayerList();
@@ -6285,6 +6359,7 @@ class ImageTab {
         if (lw <= 0 || lh <= 0) return;
 
         this._saveUndo();
+        this._bakeVector(layer);
 
         if (this._blurRectMode === "blur") {
             const amount = parseInt(document.getElementById("ie-rect-blur")?.value ?? "10");
@@ -6435,6 +6510,7 @@ class ImageTab {
                 this._layerMgr.setActive(newL.id);
                 if (this._activeTool === "select") this._selectTool?.setLayer(newL);
             } else {
+                this._bakeVector(layer);
                 layer.canvas.width  = img.width;
                 layer.canvas.height = img.height;
                 layer.ctx = layer.canvas.getContext("2d");
@@ -6487,6 +6563,7 @@ class ImageTab {
             });
 
             this._saveUndo();
+            this._bakeVector(layer);
             // ネイティブ解像度だけ上げる（displayW/Hは維持し、見た目のサイズは変えず画質のみ向上させる）
             layer.canvas.width  = img.width;
             layer.canvas.height = img.height;
@@ -6634,6 +6711,7 @@ class ImageTab {
 
             const layer = this._layerMgr.activeLayer;
             if (!layer) throw new Error("No active layer");
+            this._bakeVector(layer);
 
             layer.canvas.width  = img.width;
             layer.canvas.height = img.height;
@@ -7082,6 +7160,8 @@ class ImageTab {
         );
     }
 }
+
+Object.assign(ImageTab.prototype, vectorOps);
 
 export const imageTab = new ImageTab();
 window._ccImageTab = imageTab;

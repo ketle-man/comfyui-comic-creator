@@ -63,6 +63,7 @@
 - **Fill工具** — 单色填充，或线性/放射状渐变填充（颜色渐变条与方向面板）
 - **Mask工具** — Paint/Color/Alpha/Text/Vector/Shape各子工具，也支持SAM3分割和ABR笔刷。在SAM3栏切换为 **WeVisOne-VL** 后，可用保留头发等边缘的软蒙版抠图（试用）（工具构成参考了 [comfyui-mask-editor-one](#致谢) 实现）。Paint子工具的画笔大小**会根据数位板笔压自动变化**（鼠标操作时与以往一样保持固定）。安装 Workflow Studio 后子工具栏会新增 **Inpaint** 按钮，可通过遮罩+提示词进行生成式AI局部重绘（通过 [ComfyUI-Workflow-Studio](#可选依赖) 联动）
 - **轮廓提取（Mask > Vector）** — 从图像或蒙版图层提取贝塞尔路径轮廓，编辑节点后可填充到蒙版、抠图到新图层或导出（轮廓线／抠图／黑白蒙版 SVG，抠图／黑白蒙版 PNG）。移植自 [comfyui-mask-editor-one](#致谢) v0.1.15 的轮廓提取
+- **矢量图层（Vector 工具）** — 以 SVG 形式保存的图层。可打开 SVG、从图像转换（需要 ComfyUI 的 Unlimited-SVG 节点和权重），或由轮廓提取生成。支持部件的移动・缩放・旋转・改色、节点编辑、编组、按部件拆分图层及重新合并（矢量组）、保存 SVG
 - **Outpaint（Workflow Studio联动）** — 通过Mask工具中Inpaint右侧的**Outpaint**按钮使用（无需提前创建蒙版图层）。设置上/右/下/左边距（可联动指定）、边距填充方式（扩展像素／透明／白色／黑色）、Positive/Negative提示词、Grow Mask By、Denoise后点击Run，即可一次性完成：①合成按边距扩展后的底图 → ②自动生成蒙版（白色=待生成的边距、黑色=需保留的原图）→ ③发送至Workflow Studio执行生成，成功后画布会实际扩大并将结果作为新图层添加。由于扩散模型的VAE编码/解码往返在图像尺寸不是64px倍数时会切除若干像素（导致结果出现透明缝隙），发送前会自动将实际扩展的边距调整为64px的倍数。默认工作流可在设置标签的"Outpaint设置"中独立于Inpaint设置指定
 - **PixiJS FX** — 通过工具栏按钮为当前图层应用粒子・滤镜效果。支持多个滤镜叠加与排序，组合可保存/读取/删除为预设（通过 [comfyUI-particle-pixijs](#可选依赖) 联动）
 - **图层面板** — 添加、复制、删除、调整层叠顺序、不透明度，以及12种调整图层（明度、对比度、饱和度等）。多选后点击"统合"可仅合并选中的图层（合并多个遮罩图层时，结果仍保持为遮罩图层）。工具栏第二行的「📁 分组」按钮可将多选的图层归入可折叠的分组文件夹（支持批量显示/隐藏切换与取消分组，可撤销）
@@ -423,6 +424,7 @@ MIT License — 详见 [LICENSE](LICENSE)。
 - **[ComfyUI-Workflow-Studio](https://github.com/ketle-man/ComfyUI-Workflow-Studio)** — 提供I2I联动和嵌入式图库功能的配套节点
 - **[comfyUI-particle-pixijs](https://github.com/ketle-man/comfyUI-particle-pixijs)** — 提供PixiJS FX（粒子・滤镜效果）功能的配套节点
 - **[comfyui-mask-editor-one](https://github.com/ketle-man/comfyui-mask-editor-one)** — 实现Image标签Mask工具及图层机制时参考的节点
+- **[Unlimited-SVG](https://github.com/baidu/Unlimited-SVG)**（baidu）— 图像转 SVG 的模型。调用 [T8版](https://github.com/T8mars/Comfyui-Unlimited-SVG-T8)・[jtydhr88版](https://github.com/jtydhr88/ComfyUI-UnlimitedSVG)・[Nynxz版](https://github.com/Nynxz/ComfyUI-UnlimitedSVG)・[filliptm版](https://github.com/filliptm/ComfyUI-FL-UnlimitedSVG) 节点（仅 T8版经过实机验证，均未随附）
 - **[ComfyUI-LiveChatStream](https://github.com/ketle-man/ComfyUI-LiveChatStream)** — VRAM 调整功能（生成图像前卸载 Ollama 模型以腾出显存）的移植来源节点
 - **[PaddleOCR-VL-For-Manga](https://huggingface.co/jzhang533/PaddleOCR-VL-For-Manga)**（jzhang533，Apache 2.0）— OCR 标签页"裁剪重新识别"中推荐用于读取竖排・装饰文字的漫画专用 OCR 模型。基于 [PaddleOCR-VL](https://huggingface.co/PaddlePaddle/PaddleOCR-VL)（PaddlePaddle，Apache 2.0），Ollama 用 GGUF 版本为 [LunarOilRig/PaddleOCR-VL-manga-GGUF](https://huggingface.co/LunarOilRig/PaddleOCR-VL-manga-GGUF)。应用不内置该模型，需用户通过 Ollama 自行获取
 - **[LightOnOCR-3](https://huggingface.co/lightonai/LightOnOCR-3-4B)**（LightOn，Apache 2.0）— OCR 标签页用于文字检测（内容和位置）的模型。Ollama 版本为 [maternion/LightOnOCR-3:4b](https://ollama.com/maternion/LightOnOCR-3:4b)。应用不内置，需用户通过 Ollama 自行获取
