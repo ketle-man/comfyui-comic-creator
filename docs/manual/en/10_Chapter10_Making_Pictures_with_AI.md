@@ -98,13 +98,13 @@ The screen is split in two: prompts and basic settings on the left, reference im
    ```
    calm cafe interior, morning light, wooden counter, manga background, monochrome
    ```
-3. Choose "Model:" and "Resolution:" (aspect ratio). For a wide panel, choose 3:2 or 16:9.
+3. Choose "Model:" and "Resolution:" (aspect ratio). For a wide panel, choose the closest of 4:3, 3:2, and 16:9.
 4. Press "Generate Images". After a while the result appears.
 
 | Item | Description |
 | --- | --- |
 | Model: | gemini-3.1-flash-lite-image / gemini-3.1-flash-image / gemini-3-pro-image / gemini-nano-banana-2.1 / gemini-nano-banana-3 |
-| Resolution: | Aspect ratio (1:1, 2:3, 3:2, 9:16, 16:9) |
+| Resolution: | Aspect ratio (1:1, 2:3, 3:4, 3:2, 4:3, 9:16, 16:9). When editing a reference picture, choose the ratio closest to it (with a different ratio, positions and shapes tend to shift) |
 | Output Size: | 1K (default) / 2K / 4K / 8K. "8K (nano-banana-3 only)" works only with gemini-nano-banana-3 (an estimated cost is shown before generating: about $0.34 per image). Models that do not support it may stay at 1K |
 | Thinking level: | Shown only for gemini-nano-banana-3. Model default (MEDIUM) / MINIMAL / HIGH. MINIMAL is fast; HIGH handles complex compositions and text instructions better but takes longer |
 | Batch size: | Number of images per run |
