@@ -382,6 +382,7 @@ export class LayerManager {
         copy.flipX     = src.flipX;
         copy.flipY     = src.flipY;
         copy.textProps = src.textProps ? JSON.parse(JSON.stringify(src.textProps)) : null;
+        copy.text3dProps = src.text3dProps ? JSON.parse(JSON.stringify(src.text3dProps)) : null;
         copy.vectorProps = src.vectorProps ? { ...src.vectorProps } : null;
         copy.locked    = src.locked;
         copy.maskApply = src.maskApply;

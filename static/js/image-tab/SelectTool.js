@@ -17,6 +17,8 @@ export class SelectTool {
         this._dragStart    = null;
         this._origTransform = null;
         this._onChange  = null;
+        this._onBeforeTransform = null; // ドラッグで最初に動く直前に1回だけ呼ぶ（Undo の記録用）
+        this._dragMoved = false;
         this._cursor    = "default";
     }
 
@@ -33,6 +35,8 @@ export class SelectTool {
     }
 
     onChange(fn) { this._onChange = fn; }
+
+    onBeforeTransform(fn) { this._onBeforeTransform = fn; }
 
     activate() {
         if (this._overlay) this._overlay.style.pointerEvents = "auto";
@@ -99,6 +103,12 @@ export class SelectTool {
         const dy = y - this._dragStart.y;
         const ot = this._origTransform;
 
+        if (!this._dragMoved) {
+            if (dx === 0 && dy === 0) return;
+            this._dragMoved = true;
+            if (this._onBeforeTransform) this._onBeforeTransform();
+        }
+
         if (this._dragMode === "move") {
             this._layer.x = ot.x + dx;
             this._layer.y = ot.y + dy;
@@ -147,6 +157,7 @@ export class SelectTool {
 
     _startDrag(mode, x, y) {
         this._dragMode  = mode;
+        this._dragMoved = false;
         this._dragStart = { x, y };
         this._origTransform = {
             x: this._layer.x, y: this._layer.y,

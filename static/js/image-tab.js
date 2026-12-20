@@ -3598,9 +3598,8 @@ class ImageTab {
             if (result === "select") {
                 const sel = this._selectTool.getSelectedLayer();
                 if (sel) { this._layerMgr.setActive(sel.id); this._refreshLayerList(); }
-            } else if (result && result !== null) {
-                this._saveUndo();
             }
+            // Undo の記録は、実際に動き始めたとき（SelectTool.onBeforeTransform）に行う
         } else if (this._activeTool === "blur" && this._blurRectMode) {
             this._blurDragging  = true;
             this._blurDragStart = { x: pos.x, y: pos.y };
@@ -4511,6 +4510,7 @@ class ImageTab {
         this._selectTool = new SelectTool();
         const selectOverlayCanvas = document.getElementById("ie-canvas-select-overlay");
         this._selectTool.setCanvas(selectOverlayCanvas, this._selectMargin);
+        this._selectTool.onBeforeTransform(() => this._saveUndo());
         this._selectTool.onChange(eventType => {
             this._vectorMoveGroup(eventType);
             if (eventType === "transformEnd") {
