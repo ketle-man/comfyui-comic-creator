@@ -213,6 +213,19 @@ ComfyUI Manager の「Install via Git URL」から以下の URL を入力して�
 https://github.com/ketle-man/comfyui-comic-creator
 ```
 
+### Comfy Registry で「Flagged」と表示される場合
+
+Comfy Registry の審査で、このノードのバージョンが「Flagged」（要確認）や「Pending」（審査待ち）と表示されることがあります。自動検査が、外部プログラムを起動するコードを検出するためです。該当するのは次の 2 か所です（`py/ccc.py`）。
+
+| 起動するプログラム | 使う場面 | 制限 |
+|---|---|---|
+| G'MIC Qt（`gmic_qt.exe`） | 「G'MIC」のフィルタ編集を使うとき | 初期状態では未設定で、起動しません。設定できるのは G'MIC Qt の実行ファイルだけです。パスの変更は、ComfyUI を動かしている PC で `localhost` から開いた画面でだけできます |
+| `nvidia-smi` | 画像生成の前などに、空き VRAM を調べるとき | 決まった引数で空き容量を読み取るだけです |
+
+- 自動検査では、ほかに環境変数の読み取り（`.env` の API キーなど）、ネットワーク通信（画像生成 API など）、同梱ライブラリも検出されます。
+- v1.82.1 以前は G'MIC Qt のパスの検証が不十分でした。**v1.82.2 以降**をお使いください。
+- Registry や ComfyUI Manager からインストールできない場合は、上の「手動インストール」か「Install via Git URL」をお使いください。ソースコードはすべてこのリポジトリで確認できます。
+
 ## 任意設定
 
 ### Nanobanana（Gemini API）を使う場合

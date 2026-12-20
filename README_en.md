@@ -213,6 +213,19 @@ You can install it via ComfyUI Manager's "Install via Git URL" using the followi
 https://github.com/ketle-man/comfyui-comic-creator
 ```
 
+### If Comfy Registry shows "Flagged"
+
+Comfy Registry may show a version of this node as "Flagged" or "Pending" (waiting for review). Its automated scan detects code that starts external programs. There are two such places, both in `py/ccc.py`:
+
+| Program | When it is used | Limits |
+|---|---|---|
+| G'MIC Qt (`gmic_qt.exe`) | When you use the G'MIC filter editing | Not set by default, so it never starts until you set it. Only a G'MIC Qt executable is accepted. The path can be changed only on the PC running ComfyUI, with Comic Creator opened via `localhost` |
+| `nvidia-smi` | When checking free VRAM, for example before image generation | Runs with fixed arguments and only reads the free memory |
+
+- The scan also reports reading environment variables (such as API keys in `.env`), network access (such as image generation APIs) and bundled libraries.
+- v1.82.1 and earlier did not check the G'MIC Qt path strictly enough. Please use **v1.82.2 or later**.
+- If you cannot install from the Registry or ComfyUI Manager, use "Manual installation" or "Install via Git URL" above. All source code is available in this repository.
+
 ## Optional setup
 
 ### To use Nanobanana (Gemini API)

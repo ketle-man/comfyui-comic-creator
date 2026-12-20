@@ -213,6 +213,19 @@ ComfyUI/
 https://github.com/ketle-man/comfyui-comic-creator
 ```
 
+### Comfy Registry 显示“Flagged”时
+
+在 Comfy Registry 的审核中，本节点的某些版本可能会显示为“Flagged”（需确认）或“Pending”（等待审核）。这是因为自动检查会检测到启动外部程序的代码。相关代码有以下两处（均在 `py/ccc.py` 中）。
+
+| 启动的程序 | 使用场景 | 限制 |
+|---|---|---|
+| G'MIC Qt（`gmic_qt.exe`） | 使用 G'MIC 滤镜编辑时 | 默认未设置，不会启动。只能设置 G'MIC Qt 的可执行文件。只有在运行 ComfyUI 的电脑上、通过 `localhost` 打开的页面中才能更改路径 |
+| `nvidia-smi` | 图像生成前等需要查看空闲显存时 | 仅以固定参数读取空闲容量 |
+
+- 自动检查还会报告读取环境变量（如 `.env` 中的 API 密钥）、网络通信（如图像生成 API）以及内置的第三方库。
+- v1.82.1 及更早版本对 G'MIC Qt 路径的检查不够严格，请使用 **v1.82.2 或更高版本**。
+- 如果无法从 Registry 或 ComfyUI Manager 安装，请使用上面的“手动安装”或“Install via Git URL”。全部源代码均可在本仓库中查看。
+
 ## 可选设置
 
 ### 使用 Nanobanana（Gemini API）
