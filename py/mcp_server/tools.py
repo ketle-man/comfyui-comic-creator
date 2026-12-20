@@ -23,6 +23,7 @@ from urllib.parse import quote, urlencode
 import aiohttp
 
 from . import comic_logic as L
+from . import mask_edit
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,7 @@ IMAGE_TYPES = ["output", "input", "temp"]
 GEMINI_THINKING = ["LOW", "MEDIUM", "HIGH", "XHIGH"]
 NB_IMAGE_SIZES = ["1K", "2K", "4K"]
 NB3_IMAGE_SIZES = ["1K", "2K", "4K", "8K"]   # 8K: gemini-nano-banana-3 only
+NB3_MODEL = "gemini-nano-banana-3"
 NB3_THINKING = ["MINIMAL", "MEDIUM", "HIGH"]
 
 
@@ -576,13 +578,36 @@ async def t_moss_generate(api, a):
 async def t_nb_generate(api, a):
     body = {k: a[k] for k in ("prompt", "negative_prompt", "model", "width", "height", "num_images", "image_size",
                               "thinking_level", "background", "task") if k in a}
-    body.setdefault("model", "gemini-3.1-flash-lite-image")
+    mask = a.get("mask")
+    body.setdefault("model", NB3_MODEL if mask is not None else "gemini-3.1-flash-lite-image")
     body.setdefault("prompt", "")
     big = body.get("image_size") in ("4K", "8K") or body.get("thinking_level") == "HIGH" or body.get("task")
     if a.get("reference_images"):
         body["images"] = await _refs_to_inline(api, a["reference_images"])
+    mask_req = None
+    if mask is not None:
+        if body["model"] != NB3_MODEL or body.get("task"):
+            raise ToolError(f"mask works only with model {NB3_MODEL} and without task.")
+        if not body.get("images"):
+            raise ToolError("mask needs the picture to edit as the first item of reference_images.")
+        if not body["prompt"].strip():
+            raise ToolError("mask needs a prompt that says what to change in the masked area.")
+        if not mask.get("areas") and not mask.get("image"):
+            raise ToolError("mask needs areas or image.")
+        mask_data = await api.view(mask["image"]) if mask.get("image") else None
+        try:
+            mask_req = await asyncio.to_thread(mask_edit.build_request, base64.b64decode(body["images"][0]["data"]),
+                                               mask.get("areas"), mask_data)
+        except (mask_edit.MaskError, OSError) as e:
+            raise ToolError(f"Could not prepare the mask: {e}")
+        body["images"][0], body["mask"] = mask_req.base, mask_req.mask
+        body["width"], body["height"] = mask_req.width, mask_req.height
+        big = True
     r = await api.post("/api/ccc/nanobanana/generate", body, timeout=(320 if big else 150) * a.get("num_images", 1) + 30)
     images = r.get("images") or []
+    if mask_req:
+        images = [await asyncio.to_thread(mask_edit.apply_result, b64, mask_req, mask.get("keep_outside", True))
+                  for b64 in images]
     if not images:
         raise ToolError("Gemini returned no image (the prompt may have been refused). Try rephrasing it.")
     refs = []
@@ -598,7 +623,7 @@ async def t_nb_generate(api, a):
         await api.post("/api/ccc/nanobanana/history/append", {
             "engine": "gemini", "model": body["model"], "width": body.get("width", 1024), "height": body.get("height", 1024),
             "image_size": body.get("image_size", ""), "thinking_level": body.get("thinking_level", ""),
-            "background": body.get("background", ""), "task": body.get("task", ""),
+            "background": body.get("background", ""), "task": body.get("task") or ("mask_edit" if mask_req else ""),
             "filenames": [r_["filename"] for r_ in refs] + svg_files,
             "prompt": body["prompt"], "negative_prompt": body.get("negative_prompt", "")})
     except ToolError as e:
@@ -757,6 +782,18 @@ def _tool(name, title, group, description, schema, handler, **ann):
 _LIMIT = lambda d: _i(f"Maximum results to return (default {d})", minimum=1, maximum=500)
 _PREVIEW = _b("Attach small previews (512 px) of the generated images (default true)")
 _REFS = _arr("Reference images for image-to-image editing (e.g. a moss_generate result)", _IMAGE_REF, maxItems=4)
+_MASK = _obj({
+    "areas": _arr("Areas to change, as fractions (0-1) of the picture, top-left origin. Several areas are combined",
+                  _obj({"x": _n("Left edge", minimum=0, maximum=1), "y": _n("Top edge", minimum=0, maximum=1),
+                        "w": _n("Width", minimum=0, maximum=1), "h": _n("Height", minimum=0, maximum=1),
+                        "shape": _s("rect (default) or ellipse", enum=["rect", "ellipse"])}, ["x", "y", "w", "h"]),
+                  minItems=1, maxItems=50),
+    "image": _obj(_IMAGE_REF["properties"], ["filename"], "Mask picture instead of (or in addition to) areas: white = "
+                  "change, black = keep, same shape as the picture to edit"),
+    "keep_outside": _b("Keep the original picture, at its original size, outside the masked area (default true)"),
+}, None, "gemini-nano-banana-3 only: mask edit. Redraws only the masked area of the FIRST reference image as the prompt "
+         "says; the other reference images are used as references. width/height are ignored. Mark the area a little larger "
+         "than the thing to change.")
 _LLM = {
     "backend": _s("gemini (Gemini API key on the server, default) or local (an OpenAI-compatible server on localhost: "
                   "Ollama, Unsloth, LM Studio)", enum=["gemini", "local"]),
@@ -888,7 +925,7 @@ TOOLS = [
           "Generate or edit images with Google Gemini image models using the server's Gemini API key (charged to that "
           "key). Images are saved to output/cc_nanobanana and recorded in the Nanobanana history.",
           _obj({**_NB_COMMON, "model": _s("Gemini image model (default gemini-3.1-flash-lite-image; "
-                                          "gemini-nano-banana-3 is the newest, paid tier only)"),
+                                          "gemini-nano-banana-3 is the newest, paid tier only, and the default with mask)"),
                 "image_size": _s("Output resolution 1K/2K/4K/8K (default 1K; 8K only with gemini-nano-banana-3, "
                                  "about $0.34 per image)", enum=NB3_IMAGE_SIZES),
                 "thinking_level": _s("gemini-nano-banana-3 only: thinking level (default MEDIUM)", enum=NB3_THINKING),
@@ -896,7 +933,8 @@ TOOLS = [
                                  "image and 'cut out only ...' it cuts out a subject)", enum=["transparent", "opaque", "auto"]),
                 "task": _s("gemini-nano-banana-3 only: 'svg_layering' splits the image (reference image, or the prompt's "
                            "picture) into layers and also saves a layered SVG; 'upscale' enlarges the reference images to "
-                           "image_size 2K/4K/8K (prompt is ignored, may be empty)", enum=["svg_layering", "upscale"])},
+                           "image_size 2K/4K/8K (prompt is ignored, may be empty)", enum=["svg_layering", "upscale"]),
+                "mask": _MASK},
                ["prompt"]),
           t_nb_generate, openWorldHint=True),
     _tool("nanobanana_native_generate", "Generate with Nanobanana (ComfyUI partner node)", "run",

@@ -404,6 +404,33 @@ class NanobananaManager {
         this.updateMaskUi();
     }
 
+    /** Image タブのマスクから: 画像とマスクを I2I の1枚目に入れ、NB3 の「マスク編集」に切り替えて開く。
+     *  今の設定や画像が変わるときは先に確認し、やめたら false を返す */
+    async openMaskEdit(dataUrl, mask) {
+        const notes = [];
+        if (this.i2iImages.length) notes.push(t('nb.maskSendReplace'));
+        if (this.engine === 'comfyui') notes.push(t('nb.maskSendEngine'));
+        if (notes.length && !confirm(`${notes.join('\n')}\n\n${t('nb.maskSendConfirm')}`)) return false;
+
+        if (this.isLocal()) {
+            const cloud = document.querySelector('input[name="nanobanana-mode"][value="cloud"]');
+            cloud.checked = true;
+            cloud.dispatchEvent(new Event('change'));
+        }
+        if (this.engine === 'comfyui') setNanobananaEngine('gemini');
+        document.getElementById('nanobanana-model').value = 'gemini-nano-banana-3';
+        document.getElementById('nanobanana-nb3-op').value = 'mask';
+        this.applyModelUi();
+        this.i2iImages[0] = { b64: dataUrl, mime: 'image/png', mask };
+        this.renderI2IGrid();
+
+        document.querySelector('[data-nanobanana-subtab="prompt"]')?.click();
+        await switchTab('nanobanana');
+        document.getElementById('nanobanana-progress-text').textContent = t('nb.maskSent');
+        document.getElementById('nanobanana-prompt')?.focus();
+        return true;
+    }
+
     restoreHistoryAutoSetting() {
         const checkbox = document.getElementById('nanobanana-history-auto');
         if (!checkbox) return;
@@ -1390,7 +1417,13 @@ function initNanobananaTab() {
     }
 }
 
-export { initNanobananaTab, requestNanobananaGenerate, saveNanobananaImageAndMaybeEagle, checkNanobananaKeyStatus, getNanobananaEngine, setNanobananaEngine };
+/** @returns {Promise<boolean>} 開いたら true（確認でやめたら false） */
+function openNanobananaMaskEdit(dataUrl, mask) {
+    initNanobananaTab();
+    return nanobananaManager.openMaskEdit(dataUrl, mask);
+}
+
+export { initNanobananaTab, openNanobananaMaskEdit, requestNanobananaGenerate, saveNanobananaImageAndMaybeEagle, checkNanobananaKeyStatus, getNanobananaEngine, setNanobananaEngine };
 
 // まだESM化されていない main/以下の classic <script> から呼べるようにするブリッジ
 // （ESモジュール化移行中の一時措置。全分割ファイルのESM化が完了したら、

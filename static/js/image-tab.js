@@ -23,6 +23,7 @@ import { buildTracePanel, DEFAULT_TRACE_OUTPUT } from "./image-tab/TracePanel.js
 import { outlineSvg, maskSvg, cutoutSvg }        from "./image-tab/contour-svg.js";
 import { vectorOps }           from "./image-tab/vector-ops.js";
 import { state, switchTab } from './main/01-state.js';
+import { openNanobananaMaskEdit } from './nanobanana.js';
 import { _fontMgrCatLabel, _fontMgrEnsureFontLoaded, _fontMgrGoogleList } from './main/19-font-manager.js';
 import { getI2ISettingsState, saveI2ISettingsState, saveToEagle, sendI2IRunToWorkflowStudio, sendImageToWorkflowStudioI2I, sendInpaintToWorkflowStudio, sendOutpaintToWorkflowStudio } from './main/14-integrations.js';
 import { pixiFxOpen } from './pixifx.js';
@@ -1410,7 +1411,7 @@ class ImageTab {
                 </span>
             ` : "";
             el.innerHTML = `
-                <div class="ie-opt-group" style="flex-wrap:nowrap;gap:2px;">
+                <div class="ie-opt-group" style="flex-wrap:wrap;gap:2px;">
                     <button class="it-btn it-btn-sm${sub === "paint"  ? " ie-opt-active" : ""}" id="ie-mask-paint-btn">Paint</button>
                     <button class="it-btn it-btn-sm${sub === "color"  ? " ie-opt-active" : ""}" id="ie-mask-color-btn">Color</button>
                     <button class="it-btn it-btn-sm${sub === "alpha"  ? " ie-opt-active" : ""}" id="ie-mask-alpha-btn">Alpha</button>
@@ -1421,6 +1422,7 @@ class ImageTab {
                         ${sam3Disabled} title="${sam3Title}">SAM3</button>
                     ${this._wfmAvailable ? `<button class="it-btn it-btn-sm${sub === "inpaint" ? " ie-opt-active" : ""}" id="ie-mask-inpaint-btn" title="Inpaint via Workflow Studio">Inpaint</button>` : ""}
                     ${this._wfmAvailable ? `<button class="it-btn it-btn-sm${sub === "outpaint" ? " ie-opt-active" : ""}" id="ie-mask-outpaint-btn" title="Outpaint via Workflow Studio">Outpaint</button>` : ""}
+                    <button class="it-btn it-btn-sm" id="ie-mask-nanobanana-btn" title="${t("image.maskToNanobananaTitle")}">Nanobanana+</button>
                 </div>
                 <div style="width:1px;height:22px;background:var(--it-border);margin:0 4px;flex-shrink:0;"></div>
                 ${sam3Ui}
@@ -1475,6 +1477,7 @@ class ImageTab {
             document.getElementById("ie-mask-outpaint-btn")?.addEventListener("click", () => {
                 this._switchMaskSubtool("outpaint");
             });
+            document.getElementById("ie-mask-nanobanana-btn")?.addEventListener("click", () => this._sendMaskToNanobanana());
             document.getElementById("ie-sam3-prompt")?.addEventListener("input", e => {
                 this._sam3Prompt = e.target.value;
             });
@@ -3143,6 +3146,45 @@ class ImageTab {
         return canvas;
     }
 
+    /** Inpaint・Nanobanana+ で使うマスク: 選択中のマスク、なければ一番手前のマスク（非表示は対象外） */
+    _editMaskLayer() {
+        const active = this._layerMgr.activeLayer;
+        return (active?.type === "mask" && active.visible) ? active
+            : this._layerMgr.layers.find(l => l.type === "mask" && l.visible);
+    }
+
+    /** 合成画像とマスクを Nanobanana+ タブの「マスク編集」（Nano Banana 3）へ渡す */
+    async _sendMaskToNanobanana() {
+        if (!this._layerMgr) { this._toast(window.t("image.msg.noImageLoaded2"), "error"); return; }
+        const maskLayer = this._editMaskLayer();
+        if (!maskLayer) { this._toast(window.t("image.msg.createMaskFirst"), "info"); return; }
+
+        // 塗った所が不透明な赤の canvas（nb-mask-editor.js のマスクと同じ形）。画面の赤い表示と同じく Invert を反映する
+        const mask = this._layerToDocCanvas(maskLayer);
+        const mctx = mask.getContext("2d");
+        mctx.setTransform(1, 0, 0, 1, 0, 0);
+        mctx.globalCompositeOperation = this._maskInverted ? "source-out" : "source-in";
+        mctx.fillStyle = "#f00";
+        mctx.fillRect(0, 0, mask.width, mask.height);
+        const px = mctx.getImageData(0, 0, mask.width, mask.height).data;
+        let painted = false;
+        for (let i = 3; i < px.length && !painted; i += 4) painted = px[i] > 127;
+        if (!painted) { this._toast(window.t("image.msg.maskEmpty"), "info"); return; }
+
+        // 範囲の指定に使うマスクで絵が切り抜かれないよう、合成の間だけクリッピングを外す
+        const clip = maskLayer.maskApply;
+        let image;
+        maskLayer.maskApply = false;
+        try { image = this._buildCompositeCanvas(); } finally { maskLayer.maskApply = clip; }
+
+        try {
+            await openNanobananaMaskEdit(image.toDataURL("image/png"), mask);
+        } catch (err) {
+            console.error("[ImageTab] send mask to Nanobanana+:", err);
+            this._toast(window.t("common.errorPrefix", err.message), "error");
+        }
+    }
+
     // Maskツールの Inpaint サブツールから呼ばれるRunハンドラ。合成画像とマスクを
     // Workflow Studio(iframe)に送信し、実行結果を新規レイヤーとして追加する
     async _runInpaint() {
@@ -3150,9 +3192,7 @@ class ImageTab {
         if (!this._layerMgr) { this._toast(window.t("image.msg.noImageLoaded2"), "error"); return; }
 
         // 非表示のマスクレイヤーはInpaint対象から除外する（目玉アイコンOFF=対象外）
-        const maskLayer = (this._layerMgr.activeLayer?.type === "mask" && this._layerMgr.activeLayer.visible)
-            ? this._layerMgr.activeLayer
-            : this._layerMgr.layers.find(l => l.type === "mask" && l.visible);
+        const maskLayer = this._editMaskLayer();
         if (!maskLayer) { this._toast(window.t("image.msg.createMaskFirst"), "info"); return; }
 
         const runBtn   = document.getElementById("ie-inpaint-run-btn");
