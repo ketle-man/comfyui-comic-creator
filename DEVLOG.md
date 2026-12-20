@@ -2,6 +2,14 @@
 
 ---
 
+## 2026-12-20（v1.82.1: SVG のサニタイズのすり抜けと、G'MIC Qt のパス検証を修正）
+
+- `py/ccc.py`: 設定 API で変更できる `gmicQtPath` は「実在するファイル」なら何でも登録・起動できた。`_validate_gmic_qt_path()` に置き換え、ファイル名（`gmic_qt…`、Windows は `.exe`）・フルパス・UNC でないこと・API から書き込めるフォルダ（ComfyUI の input / output / temp / user と Comic Creator 本体）の外であることを確かめる。リンク先も確認する。保存時と起動の直前の両方で検査する。
+- きっかけは Comfy Registry の審査（`arbitrary-file-launch` で Flagged）。該当箇所は明示されておらず、コードからの推測。
+- `svg-sanitize.js`: バックスラッシュのエスケープ（`u\72l(...)`）と `image-set(` の検査が `style` 属性だけだった。`fill` / `mask` / `clip-path` / `marker-*` などの属性も CSS として解釈されるため、細工された SVG を開くと外部 URL への通信が起きた（スクリプトの実行ではない）。検査をすべての属性に広げ、`src(` と `cross-fade(` も加えた。
+- 確認（Chromium、通信を横取りする単体テスト）: 修正前は8種の指定のうち6種がすり抜け、5種で通信が発生。修正後は残り0・通信0。グラデーション・内部参照・日本語フォント名・`image(1)` という部品名を含む正常な SVG は変化なし。
+- 確認（G'MIC）: 単体テストで、実物の gmic_qt.exe は通り、cmd.exe・.bat・UNC・相対パス・書き込み可能フォルダ内など13件は拒否。設定に直接 cmd.exe を書いても起動されない。画面でエラー文言の表示を確認。未確認: 新しい Python コードを読み込んだ ComfyUI 本体で G'MIC の画面を開くこと、Linux / macOS。
+
 ## 2026-12-19（v1.82.0: Image タブにベクターレイヤー・ベクターグループ、画像→SVG 変換を追加）
 
 - **ベクターレイヤー**: `Layer.type === "vector"` と `layer.vectorProps = { svg }`。サニタイズ・正規化した SVG 文字列が原本で、`canvas` は表示サイズで描いた結果。保存データに画素は含めず、読み込み時に描き直す。サイズを変えると描き直す。

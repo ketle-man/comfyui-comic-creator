@@ -17,6 +17,9 @@ const ALLOWED_TAGS = new Set([
 const SAFE_HREF = /^(#[\w.:-]+|data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)$/i;
 const SAFE_URL  = /url\((['"]?)(#[^'"()\\]+|data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)\1\)/gi;
 
+// 外部を読みに行ける CSS の書き方。'\' は u\72l( のように関数名を隠せるので、あるだけで外す
+const UNSAFE_VALUE = /\\|(?:url|src|image-set|cross-fade|expression)\(|@import/i;
+
 /**
  * root 以下をその場でサニタイズする。root が許可外なら null。
  * @returns {{ root: Element, removed: string[] }|null} removed = 落とした要素名（重複なし）
@@ -41,9 +44,10 @@ export function sanitizeSvg(root) {
                     if (el.localName === 'image') removed.add('image');
                     el.removeAttributeNode(attr);
                 }
-            } else if (/url\(/i.test(value.replace(SAFE_URL, ''))
-                || (name === 'style' && /\\|image-set\(|expression\(|@import/i.test(value))) {
-                el.removeAttributeNode(attr);   // 内部参照以外の url() や、エスケープで隠した指定は外す
+            } else if (UNSAFE_VALUE.test(value.replace(SAFE_URL, ''))) {
+                // 内部参照以外の url() や、エスケープで隠した指定は外す。fill / mask / filter などの属性も
+                // style と同じく CSS として解釈されるので、属性名で区別せずすべてに掛ける
+                el.removeAttributeNode(attr);
             }
         }
     }

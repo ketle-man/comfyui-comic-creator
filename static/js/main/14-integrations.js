@@ -140,7 +140,7 @@ function initGmicSettings() {
                     body: JSON.stringify({ gmicQtPath: pathInput.value.trim() }),
                 });
                 const data = await res.json();
-                if (data.status !== 'ok') throw new Error(data.detail || 'save failed');
+                if (data.status !== 'ok') throw new Error(resolveBackendError(data.error_code, data.error_params) || data.detail || 'save failed');
                 if (pathInput.value.trim() && !data.exists) {
                     showStatus(t('settings.gmicPathNotFound'), true);
                 } else {

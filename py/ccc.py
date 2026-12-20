@@ -73,17 +73,43 @@ def _local_urlopen(req, timeout):
     ローカルサービスが返したLocationで外部ホストへ接続させない（SSRF対策。Workflow Studioのurl_guardと同じ方針）。"""
     return _local_opener.open(req, timeout=timeout)
 
-def _validate_local_exe_path(path: str, param_name: str = 'gmicQtPath') -> str:
-    """ローカル実行ファイルパスを検証する（UNC/ネットワークパスを拒否し、実在するファイルであることを要求）。
-    任意のパスをそのまま subprocess.Popen の実行ファイルとして使う設定値は、保存前に必ずこれを通すこと
-    （さもないと未検証の値が後で任意プロセス起動に使われ、リモートコード実行につながる）。"""
+_GMIC_QT_NAME_RE = re.compile(r'^gmic[-_]?qt[\w.-]*$', re.IGNORECASE)
+
+def _upload_writable_dirs() -> list:
+    """ComfyUI や Comic Creator の API からファイルを書き込めるフォルダ。ここにある実行ファイルは起動しない。"""
+    import folder_paths
+    dirs = [PLUGIN_DIR]
+    for getter in ('get_input_directory', 'get_output_directory', 'get_temp_directory', 'get_user_directory'):
+        fn = getattr(folder_paths, getter, None)
+        if fn:
+            dirs.append(fn())
+    return [os.path.normcase(os.path.realpath(str(d))) for d in dirs if d]
+
+def _validate_gmic_qt_path(path: str) -> str:
+    """G'MIC Qt の実行ファイルのパスを検証し、リンクを解決した実際のパスを返す（空なら空のまま）。
+    このパスは HTTP API から変更でき、そのまま subprocess.Popen で起動される。任意のプログラムを起動されないよう、
+    ファイル名を G'MIC Qt のものに限り、API から書き込めるフォルダの中は拒否する。
+    保存時だけでなく起動の直前にも必ず通すこと（settings.json の古い値や、保存後の差し替えを防ぐ）。"""
     if not path:
         return path
-    if path.startswith('\\\\') or path.startswith('//'):
-        raise CCCError('exe_path_unc_forbidden', f"{param_name}: ネットワークパス（UNC）は指定できません", param=param_name)
+    # UNC はファイルに触れる前に拒否する（触れた時点で相手ホストへ認証情報つきで接続してしまうため）
+    if path.replace('/', '\\').startswith('\\\\'):
+        raise CCCError('gmic_path_unc', "ネットワークパス（UNC）は指定できません")
+    if not os.path.isabs(path):
+        raise CCCError('gmic_path_not_absolute', "フルパスで指定してください")
     if not os.path.isfile(path):
-        raise CCCError('exe_path_not_found', f"{param_name}: 指定されたファイルが見つかりません: {path}", param=param_name, path=path)
-    return path
+        raise CCCError('gmic_path_not_found', "指定されたファイルが見つかりません")
+    real = os.path.realpath(path)
+    if real.replace('/', '\\').startswith('\\\\'):
+        raise CCCError('gmic_path_unc', "ネットワークパス（UNC）は指定できません")
+    for p in (path, real):
+        name = os.path.basename(p)
+        if not _GMIC_QT_NAME_RE.match(name) or (os.name == 'nt' and not name.lower().endswith('.exe')):
+            raise CCCError('gmic_path_not_gmic', "G'MIC Qt の実行ファイル（gmic_qt.exe）を指定してください")
+    folder = os.path.normcase(real)
+    if any(folder.startswith(d.rstrip(os.sep) + os.sep) for d in _upload_writable_dirs()):
+        raise CCCError('gmic_path_in_writable_dir', "ComfyUI の入出力フォルダや Comic Creator のフォルダの中にあるファイルは指定できません")
+    return real
 
 # ─── i18n対応エラー ─────────────────────────────────────────────────────────
 # フロントエンドは error_code を i18n.js の t('err.<camelCaseコード>') にマッピングして
@@ -216,15 +242,15 @@ def _sniff_image_ext(b: bytes):
     return None
 
 def _gmic_run_gui(job_id: str, input_path: str, output_path: str):
-    gmic_exe = _app_settings.get('gmicQtPath', '')
-    args = [gmic_exe, '-o', output_path, input_path]
     try:
+        gmic_exe = _validate_gmic_qt_path(_app_settings.get('gmicQtPath', ''))
         if not gmic_exe:
             raise CCCError('gmic_qt_not_configured', "G'MIC Qtの実行ファイルパスが設定されていません（設定でgmicQtPathを指定してください）")
         with _gmic_jobs_lock:
             _gmic_jobs[job_id]['status'] = 'processing'
             _gmic_jobs[job_id]['message'] = "G'MIC GUIで編集中..."
             _gmic_jobs[job_id]['message_code'] = 'gmic_editing'
+        args = [gmic_exe, '-o', output_path, input_path]
         proc = subprocess.Popen(args, creationflags=subprocess.CREATE_NEW_CONSOLE)
         proc.wait()
         time.sleep(0.5)
@@ -1943,7 +1969,7 @@ async def handle_post_local_gmic_settings(request):
     try:
         data = await request.json()
         gmic_path = str(data.get('gmicQtPath', '')).strip()
-        gmic_path = _validate_local_exe_path(gmic_path)
+        _validate_gmic_qt_path(gmic_path)
         _app_settings['gmicQtPath'] = gmic_path
         _save_settings()
         return web.json_response({
