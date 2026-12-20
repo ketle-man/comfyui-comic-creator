@@ -70,6 +70,8 @@ When something does not work, try these three things first. They solve most prob
 | Nano Banana Pro or Nano Banana 3 is unavailable with the native node, or 2K/4K cannot be chosen for Lite | Limits of the native node route (Pro and Nano Banana 3 unsupported; Lite is 1K only) | Set "Engine" in the Settings tab to Gemini API |
 | 8K, "Thinking level:" or "Feature:" does not appear (or is grayed out) | The model is not gemini-nano-banana-3, or the engine is the native node | Set the engine to Gemini API and choose gemini-nano-banana-3 as the model (Chapter 10, 10-4) |
 | "Add the image to upscale to the I2I input." appears | "Feature:" is Upscale, but there is no image in the I2I input | Add the image you want to enlarge to "Image-to-Image" on the right |
+| A message telling you to use "Paint mask" appears | "Feature:" is Mask edit, but nothing is painted on the first image | Press "Paint mask", paint the area and press "Done" (Chapter 10, 10-4) |
+| With Mask edit, the whole image changes or the painted area is ignored | ComfyUI was not restarted after updating Comic Creator | Restart ComfyUI and reload the browser |
 | MOSS-Image says "ComfyUI is too old (please update)" | ComfyUI is too old to support MOSS-Image | Update ComfyUI and restart |
 | MOSS-Image says "model not found" | The diffusion model, text encoder, or VAE is not in the expected folder | Place them as in the table in 10-6 (Chapter 10), then press "Reload model lists" |
 | Nothing is drawn where an empty Text box was | Boxes with no text are not sent | Type text into the box |

@@ -152,6 +152,7 @@ When the engine is Gemini API and you choose gemini-nano-banana-3 as the model, 
 | Layer split | Separate the background and the characters/objects into separate transparent PNGs. Where the characters were, the background is filled in. With an image in I2I, the prompt may be empty |
 | Generate as SVG (vector) | Make text and lines as SVG (vector). Good for logos and hand-drawn lettering |
 | Upscale (2K/4K/8K) | Enlarge the image in I2I to the "Output Size:" |
+| Mask edit (change only the painted area) | Redraw only the area painted on the first I2I image, as instructed (explained in the next section) |
 
 Below the result, buttons that match the feature appear.
 
@@ -166,6 +167,39 @@ Below the result, buttons that match the feature appear.
 
 > **Caution**
 > Layer split and SVG take tens of seconds per run. 8K costs more per image and takes longer. When the engine is "ComfyUI native node", Nano Banana 3 cannot be used.
+
+### Redrawing only the painted area (mask edit)
+
+To fix only part of a picture, such as "change just this cat into another character" or "change only what she is holding", use "Mask edit (change only the painted area)" in "Feature:".
+
+1. Set the engine to Gemini API and the model to gemini-nano-banana-3, then choose "Mask edit (change only the painted area)" in "Feature:".
+2. Put the picture you want to fix in the **first** slot of "Image-to-Image" on the right.
+3. Press "Paint mask" under "Feature:", paint the area you want to change in red, and press "Done". "Set (first image)" is shown.
+4. Write how the painted area should change in Positive Prompt, and press "Generate Images".
+   ```
+   Replace the cat in the painted area with a red teapot
+   ```
+
+On the "Paint mask" screen you can do the following.
+
+| Control | What it does |
+| --- | --- |
+| Brush / Rectangle / Eraser | Brush paints where you drag. Rectangle paints the area you drag over. Eraser removes paint. The selected tool has a red outline |
+| Size | Change the width of the brush and the eraser |
+| Undo (Ctrl+Z) | Undo one painting step |
+| Invert | Swap the painted and unpainted areas |
+| Clear | Remove all paint |
+| Cancel (Esc) | Close without changing the mask |
+
+The second and later images are sent as reference images. For example, put a picture of a character in the second slot and write "Replace the cat in the painted area with the character from the second image" to draw that character into the picture.
+
+"Keep the original image outside the painted area" (on by default) places only the painted area of the generated picture over the original. The result is the same size as the original, and the quality of the unpainted area does not change.
+
+> **Tip**
+> - Paint a little wider than the exact shape of the thing you want to change, so that it blends with its surroundings. When you change it into something larger, paint enough room for the new size.
+> - If the border is noticeable, paint a slightly larger area, or turn off "Keep the original image outside the painted area" and compare.
+> - Removing the first image also removes the painted mask.
+> - The "Resolution:" setting is not used. The size and the aspect ratio are adjusted automatically. Transparent parts of the original are sent as white.
 
 ### Keeping a history
 

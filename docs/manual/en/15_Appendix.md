@@ -32,6 +32,7 @@
 | Decision model | An AI that answers questions with probabilities instead of writing text | Chapters 11 and 10 |
 | Thinking level | How much Gemini 4 thinks before answering (LOW to XHIGH). Lower is faster and cheaper. Nano Banana 3 image generation also has it (MINIMAL to HIGH) | Chapters 11 and 10 |
 | Layer split | In Nano Banana 3, separating one picture into transparent PNGs of the background, characters, objects and so on | Chapter 10 |
+| Mask edit | In Nano Banana 3, redrawing only the painted area of an image | Chapter 10 |
 | SVG | An image format that keeps lines and text as shapes (vector). It does not get rough when enlarged | Chapters 9, 10 |
 | Vector layer | A layer kept as SVG (Image tab). You can change the color and shape of each part | Chapter 9 |
 | Node (point) | A point that defines the shape of a vector or outline. Not the same as a ComfyUI "node" | Chapter 9 |

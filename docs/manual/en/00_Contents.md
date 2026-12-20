@@ -2,7 +2,7 @@
 
 Author: ketle-man
 
-Target version: v1.82.1 (`pyproject.toml`)
+Target version: v1.83.0 (`pyproject.toml`)
 
 ## Editions
 
