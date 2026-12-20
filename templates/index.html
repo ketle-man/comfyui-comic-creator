@@ -2121,7 +2121,15 @@
                         <option value="layers" data-i18n="nb.opLayers">レイヤー分解</option>
                         <option value="svg" data-i18n="nb.opSvg">SVG（ベクター）で生成</option>
                         <option value="upscale" data-i18n="nb.opUpscale">アップスケール（2K/4K/8K）</option>
+                        <option value="mask" data-i18n="nb.opMask">マスク編集（塗った範囲だけ変更）</option>
                       </select>
+                    </div>
+                    <div class="comfyui-field nb-cloud-only" id="nanobanana-mask-row" style="display:none">
+                      <button id="nanobanana-mask-edit-btn" class="btn small secondary" type="button" data-i18n="nb.maskEditBtn" title="" data-i18n-title="nb.maskHint">マスクを塗る</button>
+                      <span id="nanobanana-mask-status" style="font-size:12px; color:var(--text-secondary); margin-left:6px;"></span>
+                      <label class="comfyui-checkbox-label" style="cursor:pointer; display:flex; align-items:center; gap:4px; margin-top:6px;">
+                        <input type="checkbox" id="nanobanana-mask-keep" checked> <span data-i18n="nb.maskKeep">塗った範囲の外は元の画像のまま残す</span>
+                      </label>
                     </div>
                     <div class="comfyui-field">
                       <label class="comfyui-label" data-i18n="nb.batchLabel">生成枚数:</label>

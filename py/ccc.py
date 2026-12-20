@@ -735,6 +735,18 @@ async def handle_delete_asset(request):
     except Exception as e:
         return web.json_response({'status': 'error', 'message': str(e)}, status=500)
 
+def _check_nb_mask(base_b64: str, mask_b64: str):
+    """マスクが PNG で、元画像と同じ大きさかを確かめる（違うと API が 400 を返すため、送る前に分かるようにする）。"""
+    from PIL import Image
+    import io
+    try:
+        with Image.open(io.BytesIO(base64.b64decode(mask_b64))) as m, Image.open(io.BytesIO(base64.b64decode(base_b64))) as b:
+            ok = m.format == 'PNG' and m.size == b.size
+    except Exception:
+        ok = False
+    if not ok:
+        raise CCCError('nanobanana_invalid_mask', 'マスクは元画像と同じ大きさの PNG にしてください')
+
 async def handle_nanobanana_generate(request):
     try:
         if not NANOBANANA_API_KEY:
@@ -767,6 +779,10 @@ async def handle_nanobanana_generate(request):
         task = data.get('task') or ''
         if task not in ('', 'svg_layering', 'upscale'):
             raise CCCError('nanobanana_invalid_option', f'不正なタスクです: {task!r}', value=str(task)[:20])
+        # マスク編集（NB3のみ）: images の1枚目が元画像。白い所だけを編集する
+        mask_data = (data.get('mask') or {}).get('data') or ''
+        if mask_data and (model != 'gemini-nano-banana-3' or task):
+            raise CCCError('nanobanana_invalid_option', 'マスク編集は gemini-nano-banana-3 の通常の生成でだけ使えます', value='mask')
         if task:
             num_images = 1   # レイヤー分解・拡大は1回分だけ（結果の組み合わせが曖昧になるため）
         if task == 'upscale' and image_size not in ('2K', '4K', '8K'):
@@ -774,12 +790,11 @@ async def handle_nanobanana_generate(request):
 
         def get_aspect_ratio(w, h):
             ratio = w / h
-            for ar, rval in [("1:1",1.0),("2:3",2/3),("3:2",3/2),("3:4",3/4),("4:3",4/3),
-                              ("9:16",9/16),("16:9",16/9),("21:9",21/9),("4:5",4/5),("5:4",5/4),
-                              ("1:4",1/4),("4:1",4/1),("1:8",1/8),("8:1",8/1)]:
-                if abs(ratio - rval) < 0.05:
-                    return ar
-            return "1:1"
+            table = [("1:1",1.0),("2:3",2/3),("3:2",3/2),("3:4",3/4),("4:3",4/3),
+                     ("9:16",9/16),("16:9",16/9),("21:9",21/9),("4:5",4/5),("5:4",5/4),
+                     ("1:4",1/4),("4:1",4/1),("1:8",1/8),("8:1",8/1)]
+            ar, rval = min(table, key=lambda x: abs(ratio - x[1]))   # いちばん近い比率（4:5 と 3:4 は差が小さい）
+            return ar if abs(ratio - rval) < 0.05 else "1:1"
 
         aspect_ratio = get_aspect_ratio(width, height)
 
@@ -813,6 +828,18 @@ async def handle_nanobanana_generate(request):
             parts = [] if task == 'upscale' else [{"text": full_prompt}]
             for img in i2i_images:
                 parts.insert(0, {"inline_data": {"mime_type": img['mime_type'], "data": img['data']}})
+            if mask_data:
+                mask_data = mask_data.split(',', 1)[-1]
+                _check_nb_mask(i2i_images[0]['data'] if i2i_images else '', mask_data)
+                # どの画像が元画像・マスクかは imageMetadata.referenceType で示す（2026-12-20 実測）
+                def _img_part(img, ref=None):
+                    part = {"inline_data": {"mime_type": img['mime_type'], "data": img['data']}}
+                    if ref:
+                        part["imageMetadata"] = {"referenceType": ref}
+                    return part
+                parts = [_img_part(i2i_images[0], 'BASE_IMAGE'),
+                         _img_part({'mime_type': 'image/png', 'data': mask_data}, 'MASK'),
+                         *(_img_part(i) for i in i2i_images[1:]), {"text": full_prompt}]
             if task:
                 # 拡大は aspectRatio を付けると400。レイヤー分解も実測で通った形（aspectRatio なし）に合わせる
                 image_config = {"task": task}
@@ -831,7 +858,7 @@ async def handle_nanobanana_generate(request):
             }
             req_body = json.dumps(payload).encode('utf-8')
             # 4K/8K・思考HIGH・レイヤー分解/拡大は時間がかかるため長めに待つ（8Kの実測は約35秒、レイヤー分解は約45秒）
-            call_timeout = 300 if (image_size in ('4K', '8K') or thinking_level == 'HIGH' or task) else 120
+            call_timeout = 300 if (image_size in ('4K', '8K') or thinking_level == 'HIGH' or task or mask_data) else 120
             def _call():
                 results, svg_results = [], []
                 for _ in range(num_images):

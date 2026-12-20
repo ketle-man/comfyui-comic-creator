@@ -12,6 +12,7 @@ import { saveToEagle, _eagleSettings, sendMultiImageI2IToWorkflowStudio } from '
 import { attachTranslateButton, refreshTranslateButtons, autoTranslateTexts } from './prompt-translate.js';
 import { state, switchTab } from './main/01-state.js';
 import { maxImageSlots } from './nb-image-slots.js';
+import { openMaskEditor, buildMaskRequest, applyMaskResult } from './nb-mask-editor.js';
 
 const HISTORY_AUTO_KEY = 'ccc_nanobanana_history_auto';
 const ENGINE_KEY = 'ccc_nanobanana_engine';   // 'gemini'（Gemini API直叩き） | 'comfyui'（ComfyUIネイティブノード）
@@ -366,12 +367,41 @@ class NanobananaManager {
         if (field) field.style.display = caps.thinking ? '' : 'none';
         const opField = document.getElementById('nanobanana-nb3-op-field');
         if (opField) opField.style.display = caps.ops ? '' : 'none';
+        this.updateMaskUi();
         const sizeSel = document.getElementById('nanobanana-image-size');
         const opt8k = sizeSel?.querySelector('option[value="8K"]');
         if (opt8k) {
             opt8k.disabled = !caps.size8k;
             if (!caps.size8k && sizeSel.value === '8K') sizeSel.value = '4K';
         }
+    }
+
+    // マスク編集の欄。マスクは I2I の1枚目の画像に付ける（画像を消せばマスクも消える）
+    updateMaskUi() {
+        const row = document.getElementById('nanobanana-mask-row');
+        const op = document.getElementById('nanobanana-nb3-op');
+        if (!row || !op) return;
+        if (!op.dataset.nbMaskBound) {
+            op.dataset.nbMaskBound = '1';
+            op.addEventListener('change', () => this.updateMaskUi());
+            document.getElementById('nanobanana-mask-edit-btn')?.addEventListener('click', () => this.editMask());
+        }
+        const caps = nanobananaModelCaps(this.engine === 'comfyui' ? '' : document.getElementById('nanobanana-model')?.value);
+        row.style.display = caps.ops && op.value === 'mask' ? '' : 'none';
+        const status = document.getElementById('nanobanana-mask-status');
+        if (status) status.textContent = t(this.i2iImages[0]?.mask ? 'nb.maskSet' : 'nb.maskUnset');
+    }
+
+    async editMask() {
+        const img = this.i2iImages[0];
+        if (!img) { alert(t('nb.maskNeedsImage')); return; }
+        try {
+            const mask = await openMaskEditor(img.b64, img.mask);
+            if (mask !== undefined) img.mask = mask;
+        } catch (e) {
+            alert(t('common.errorPrefix', e.message));
+        }
+        this.updateMaskUi();
     }
 
     restoreHistoryAutoSetting() {
@@ -567,6 +597,7 @@ class NanobananaManager {
         grid.innerHTML = '';
         const count = this.i2iImages.length;
         if (countEl) countEl.textContent = `(${count}/${this.maxI2I()})`;
+        this.updateMaskUi();
 
         this.i2iImages.forEach((img, idx) => {
             const cell = document.createElement('div');
@@ -613,7 +644,7 @@ class NanobananaManager {
         const prompt = document.getElementById('nanobanana-prompt').value;
         const model = document.getElementById('nanobanana-model').value;
         const caps = nanobananaModelCaps(model);
-        // NB3 の機能（Gemini API方式のみ）: transparent / layers / svg / upscale
+        // NB3 の機能（Gemini API方式のみ）: transparent / layers / svg / upscale / mask
         const op = (this.engine !== 'comfyui' && caps.ops) ? (document.getElementById('nanobanana-nb3-op')?.value || '') : '';
         // 拡大は文字の指示を使わない。レイヤー分解はI2I画像があれば指示なしでよい（サーバー側で既定の指示を入れる）
         const promptOptional = op === 'upscale' || (op === 'layers' && this.i2iImages.length > 0);
@@ -624,6 +655,10 @@ class NanobananaManager {
         if (this.engine === 'comfyui') return this.generateNative(prompt);
         if (op === 'upscale' && !this.i2iImages.length) {
             alert(t('nb.opNeedsImage'));
+            return;
+        }
+        if (op === 'mask' && !this.i2iImages[0]?.mask) {
+            alert(t(this.i2iImages.length ? 'nb.maskNeedsPaint' : 'nb.maskNeedsImage'));
             return;
         }
 
@@ -671,8 +706,22 @@ class NanobananaManager {
                 }));
             }
 
+            // マスク編集: 1枚目を元画像として、同じ大きさの白黒マスクと一緒に送る。2枚目以降は参照画像
+            let maskReq = null;
+            if (op === 'mask') {
+                maskReq = await buildMaskRequest(this.i2iImages[0].b64, this.i2iImages[0].mask);
+                payload.images[0] = maskReq.base;
+                payload.mask = maskReq.mask;
+                payload.width = maskReq.layout.W;
+                payload.height = maskReq.layout.H;
+            }
+            const keepOutside = document.getElementById('nanobanana-mask-keep')?.checked !== false;
+
             const data = await requestNanobananaGenerateRaw(payload, { allowEmpty: op === 'layers' || op === 'svg' });
-            const images = data.images || [];
+            let images = data.images || [];
+            if (maskReq) {
+                images = await Promise.all(images.map(b64 => applyMaskResult(_normalizeNanobananaImage(b64).dataUrl, maskReq, keepOutside)));
+            }
 
             progress.textContent = t('nb.saving');
             this.generatedImages = [];
@@ -713,10 +762,10 @@ class NanobananaManager {
             this.updateLayerSetUi();
 
             this.lastGenerationMeta = {
-                engine: 'gemini', model, width, height, image_size: imageSize || '', seed: payload.seed,
+                engine: 'gemini', model, width: payload.width, height: payload.height, image_size: imageSize || '', seed: payload.seed,
                 ...(thinkingLevel ? { thinking_level: thinkingLevel } : {}),
                 ...(payload.background ? { background: payload.background } : {}),
-                ...(payload.task ? { task: payload.task } : {}),
+                ...(payload.task || maskReq ? { task: payload.task || 'mask_edit' } : {}),
                 prompt, negative_prompt: negative,
                 filenames: savedNames,
             };
