@@ -73,7 +73,7 @@ The main things the AI can do:
 
 | Group | What it can do |
 | --- | --- |
-| Make images | Generate with MOSS-Image and Nanobanana. MOSS-Image can also use character reference (Chapter 10, 10-6), taking reference pictures from the input or output folder of ComfyUI. The AI looks at a small version of each image to check it. Images are saved to the same folders as each tab (such as `output/cc_moss`) |
+| Make images | Generate with MOSS-Image and Nanobanana. MOSS-Image can also use character reference (Chapter 10, 10-6), taking reference pictures from the input or output folder of ComfyUI. Nanobanana can also use mask edit of Nano Banana 3 (Chapter 10, 10-4), so you can ask for things like "change only the rock at the lower right into a treasure chest". The AI looks at a small version of each image to check it. Images are saved to the same folders as each tab (such as `output/cc_moss`) |
 | Write stories | Write stories and scripts (with the same prompts as the Auto tab; Gemini or an LLM on your own PC) |
 | Lay out pages | Make a panel layout template (SVG) from a script, and work out balloon positions, sizes, and line breaks. The SVG can be loaded with "Create Template from SVG" in the Page tab (Chapter 5) |
 | Convert | Turn OCR results into a MOSS-Image layout |

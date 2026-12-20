@@ -201,6 +201,23 @@ The second and later images are sent as reference images. For example, put a pic
 > - Removing the first image also removes the painted mask.
 > - The "Resolution:" setting is not used. The size and the aspect ratio are adjusted automatically. Transparent parts of the original are sent as white.
 
+### Sending a mask from the Image tab
+
+While you are fixing a picture in the Image tab, you can use the mask you made there for mask edit. Masks made with Shape, SAM3 and so on work as well as the Paint brush, which helps when you need a detailed shape. Workflow Studio is not needed.
+
+1. Open the picture in the Image tab, press "🎭" (Mask) in the toolbar, and paint the area you want to change (Chapter 9).
+2. Press "Nanobanana+" in the options bar.
+3. The Nanobanana+ tab opens. The picture and the mask are in the first I2I slot, the model is gemini-nano-banana-3, and "Feature:" is "Mask edit (change only the painted area)".
+4. Write how the painted area should change in Positive Prompt, and press "Generate Images".
+
+Pressing "Nanobanana+" alone does not generate anything and costs nothing.
+
+> **Tip**
+> - The selected mask layer is used. When another kind of layer is selected, the frontmost visible mask is used.
+> - While "Invert" is on, the unpainted area is the one that changes. "Blur" only affects the display, not the mask that is sent.
+> - If the I2I input already has images, you are asked before the first one is replaced. The second and later images stay as references.
+> - If the engine is the ComfyUI native node, you are asked before switching to the Gemini API. This setting is shared with Semi-Auto Manga and the Auto tab.
+
 ### Keeping a history
 
 Turn on "Automatically add to history on generate" to record the date, model, prompt, and so on for each generation. Even when it is off, press "Add to History" on a result to record only the ones you like. View records in the "History" sub-tab.
