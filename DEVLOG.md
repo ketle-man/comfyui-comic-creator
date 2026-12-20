@@ -2,7 +2,7 @@
 
 ---
 
-## 2026-12-20（Nanobanana+ タブ: Nano Banana 3 のマスク編集）
+## 2026-12-20（v1.83.0: Nanobanana+ タブに Nano Banana 3 のマスク編集を追加）
 
 - 「機能」に「マスク編集」を追加。I2I の1枚目の画像に範囲を塗り（`static/js/nb-mask-editor.js`）、白黒の PNG マスクと一緒に送る。2枚目以降は参照画像。
 - API の指定: generateContent の画像パーツに `imageMetadata.referenceType`（`BASE_IMAGE` / `MASK`）を付ける。実測（1024x768）: 10.2秒、出力は元と同じ大きさ、塗った範囲の外で差が16を超えた画素は 0.01%。
