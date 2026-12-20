@@ -32,7 +32,9 @@
 | Decision model | An AI that answers questions with probabilities instead of writing text | Chapters 11 and 10 |
 | Thinking level | How much Gemini 4 thinks before answering (LOW to XHIGH). Lower is faster and cheaper. Nano Banana 3 image generation also has it (MINIMAL to HIGH) | Chapters 11 and 10 |
 | Layer split | In Nano Banana 3, separating one picture into transparent PNGs of the background, characters, objects and so on | Chapter 10 |
-| SVG | An image format that keeps lines and text as shapes (vector). It does not get rough when enlarged | Chapter 10 |
+| SVG | An image format that keeps lines and text as shapes (vector). It does not get rough when enlarged | Chapters 9, 10 |
+| Vector layer | A layer kept as SVG (Image tab). You can change the color and shape of each part | Chapter 9 |
+| Node (point) | A point that defines the shape of a vector or outline. Not the same as a ComfyUI "node" | Chapter 9 |
 | BiRefNet-v2 | A newer version of the AI model for background removal. It keeps hair and thin lines well. Used through Mask Editor One | Chapters 6 and 9 |
 | OCR | Reading the text in an image. In the OCR tab, it also finds each text's position (box) | Chapter 10 |
 | bbox (box) | A rectangle within an image. Used in the MOSS-Image layout and in OCR results | Chapter 10 |
@@ -100,7 +102,7 @@ In the Layout tab, use the "↶" (Undo) button in the control bar to undo.
 
 | Key | Effect |
 | --- | --- |
-| V / B / T / S / G | Switch to Select / Draw / Text / Shape / Fill |
+| V / B / T / S / P / G | Switch to Select / Draw / Text / Shape / Vector / Fill |
 | Space + drag | Pan the view |
 | Ctrl+Z / Ctrl+Y | Undo / Redo |
 | Delete / Backspace | Delete the selected layer (Select tool) |
@@ -109,6 +111,11 @@ In the Layout tab, use the "↶" (Undo) button in the control bar to undo.
 | D / E | Switch to Draw / Erase (Draw tool) |
 | X | Swap Color 1 and Color 2 (Draw tool) |
 | [ / ] | Make the brush smaller / larger (Draw tool) |
+| Ctrl + G / Ctrl + Shift + G | Group / ungroup parts (Vector tool) |
+| Ctrl + D | Duplicate parts (Vector tool) |
+| Arrow keys | Move parts or nodes by 1px (10px with Shift; Vector tool) |
+| C | Switch the selected nodes between corner and smooth (Vector tool) |
+| Shift + click | Select several parts or nodes (Vector tool) |
 
 ### 3D Pose and 3D Text
 

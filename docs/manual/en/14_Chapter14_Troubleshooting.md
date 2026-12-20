@@ -44,6 +44,8 @@ When something does not work, try these three things first. They solve most prob
 | Dialogue overflows a balloon | The balloon is too small | Enlarge the balloon with its handles (Chapter 7) |
 | Clicking a panel does not place text | Text mode is off | Turn on the "T" button in "Text" |
 | Text is not confirmed in the Image tab | Enter starts a new line there | Press Ctrl+Enter (⌘+Enter on Mac) to confirm (Chapter 9) |
+| The Image tab says "You cannot paint on a vector layer" | You used the brush or bucket fill with a vector layer selected | Add a new layer, or press "Rasterize" in the Vector tool (Chapter 9, 9-8) |
+| Image to SVG says "the picture is incomplete" | The conversion reached the "Detail limit" | Change the "Image type" to "Illustration" or "Photo", or raise the "Detail limit" (Chapter 9, 9-8) |
 | The original image disappeared after processing | Processing in the "Image" sub-tab hides the original image | Show the original again with the 👁 button in the layer panel (Chapter 6) |
 | Background removal fails | No internet connection, or the BiRefNet model or Mask Editor One is not set up correctly | Choose "Light (@imgly)". The first use needs internet. If "BiRefNet" is grayed out, check Mask Editor One and the model. If only BiRefNet-v2 models fail, update ComfyUI to a version that supports BiRefNet-v2 |
 | The "BiRefNet model" selector does not appear | Mask Editor One is v0.1.13 or earlier | Update Mask Editor One to v0.1.14 or later (background removal still works with the default model without updating) |
@@ -100,7 +102,7 @@ When something does not work, try these three things first. They solve most prob
 | An AI agent (such as Claude Code) cannot connect to Comic Creator | The MCP server is off, ComfyUI is not running, or the port number in the URL is wrong | Turn on "Enable the MCP server" in the Settings tab and register the address shown in "Endpoint URL" (Chapter 13) |
 | The AI agent gets a connection error (401, authentication required, etc.) | The token is wrong (it was regenerated, or the copy was incomplete) | Register again with "Copy with token" (Chapter 13) |
 | The AI agent cannot save or delete assets | "Allow write tools" is off | Turn it on (Chapter 13) |
-| G'MIC does not open | The executable path is wrong | Check for a red warning in "Settings" > "G'MIC Settings" |
+| G'MIC does not open, or its setting cannot be saved | The location or name of the executable is wrong, or it is inside ComfyUI's `input`, `output`, or similar folders | Check the red warning in "Settings" > "G'MIC Settings" and specify the location of `gmic_qt.exe` again (Chapter 12, 12-4) |
 
 > **Chapter summary**
 > - When stuck, try reloading, restarting ComfyUI, and searching the Help tab, in that order

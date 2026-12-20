@@ -25,6 +25,7 @@ const LANGUAGES = {
         'common.initErrorPrefix': (m) => `初期化エラー: ${m}`,
         // -- バックエンドエラーコード（py/ccc.pyのerror_codeに対応、resolveBackendError()経由で参照） --
         'err.autoGeminiTimeout': (s) => `Gemini の応答が ${s} 秒以内に返りませんでした。思考レベルを下げるか、別のモデルを選んでください`,
+        'err.gmicPathLocalOnly': "G'MIC Qt のパスは、ComfyUI を動かしている PC で localhost（127.0.0.1）から開いた画面でだけ変更できます",
         'err.gmicPathUnc': "ネットワークパス（UNC）は指定できません",
         'err.gmicPathNotAbsolute': "フルパスで指定してください",
         'err.gmicPathNotFound': "指定されたパスにファイルが見つかりません",
@@ -2511,6 +2512,7 @@ const LANGUAGES = {
         'common.initErrorPrefix': (m) => `Initialization error: ${m}`,
         // -- Backend error codes (correspond to error_code in py/ccc.py, used via resolveBackendError()) --
         'err.autoGeminiTimeout': (s) => `Gemini did not respond within ${s} seconds. Lower the thinking level or choose another model`,
+        'err.gmicPathLocalOnly': "The G'MIC Qt path can only be changed on the PC running ComfyUI, with Comic Creator opened via localhost (127.0.0.1)",
         'err.gmicPathUnc': "Network (UNC) paths are not allowed",
         'err.gmicPathNotAbsolute': "Please enter the full path",
         'err.gmicPathNotFound': "File not found at the specified path",
@@ -4967,6 +4969,7 @@ const LANGUAGES = {
         'common.initErrorPrefix': (m) => `初始化错误：${m}`,
         // -- 后端错误代码（对应py/ccc.py的error_code，通过resolveBackendError()引用） --
         'err.autoGeminiTimeout': (s) => `Gemini 未在 ${s} 秒内返回响应。请降低思考级别或选择其他模型`,
+        'err.gmicPathLocalOnly': "只能在运行 ComfyUI 的电脑上，通过 localhost（127.0.0.1）打开的页面中更改 G'MIC Qt 路径",
         'err.gmicPathUnc': "不能指定网络路径（UNC）",
         'err.gmicPathNotAbsolute': "请输入完整路径",
         'err.gmicPathNotFound': "在指定路径未找到文件",

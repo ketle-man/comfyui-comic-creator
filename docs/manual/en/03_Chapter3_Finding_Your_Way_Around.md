@@ -72,7 +72,7 @@ At the top of the asset panel is a row of one-letter tabs. Hover over one to see
 
 If a list is out of date, press "↺" (Refresh asset list) at the top right.
 
-The asset panel is not shown on the "Page" tab. On the "Image" tab only A, F, and I are shown; on the "Script" tab only S (Saved Works / Page Works); on the "MOSS-Image" tab only L (saved layouts). On the Layout tab and the MOSS-Image tab, the asset panel can be collapsed and opened with ◀ / ▶ at its top right (it starts open on the Layout tab and collapsed on the MOSS-Image tab). Collapsing it gives the preview more room.
+The asset panel is not shown on the "Page" tab. On the "Image" tab only A, F, and I are shown; on the "Script" tab only S (Saved Works / Page Works); on the "MOSS-Image" tab only L (saved layouts). On the Layout, Image, and MOSS-Image tabs, the asset panel can be collapsed and opened with ◀ / ▶ at its top right (it starts open on the Layout and Image tabs and collapsed on the MOSS-Image tab). Collapsing it gives the preview more room.
 
 ### ② Tool pane
 
@@ -154,7 +154,7 @@ The "Help" tab is a manual built into Comic Creator. It covers features in even 
 Help is available in Japanese, English, and Chinese, and follows the language chosen in the "Settings" tab.
 
 > **Tip**
-> This book is based on v1.81.0. If button names or positions differ from this book, search the Help tab to find the explanation for your current version.
+> This book is based on v1.82.1. If button names or positions differ from this book, search the Help tab to find the explanation for your current version.
 
 > **Chapter summary**
 > - The twelve tabs fall into three groups: "Create", "Create with AI", and "Support". The ones you use most are "Page" and "Layout"

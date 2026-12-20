@@ -6,6 +6,7 @@ The "Image" tab is an image editor that works with stacked layers. You work on a
 - Crop an image, add margins, remove the background
 - Stack layers to paint and process
 - Send the edited image back to a panel in the Layout tab
+- Extract the outline of a picture, or edit an SVG (a picture made of shapes that stays sharp when enlarged)
 
 ## 9-1 The Screen
 
@@ -19,7 +20,7 @@ The "Image" tab is an image editor that works with stacked layers. You work on a
 
 Press "Fit" below the canvas to fit it to the screen, or "100%" for actual size. Hold Space and drag to pan the view.
 
-The asset panel (A, F, I) also appears on the left. Assets in "A" can be added as a new layer with "Insert as Layer".
+The asset panel (A, F, I) also appears on the left. Assets in "A" can be added as a new layer with "Insert as Layer". To make the work area wider, collapse the asset panel with ◀ at its top right (▶ opens it).
 
 ## 9-2 Adding Text to a Single Image
 
@@ -70,6 +71,7 @@ First, let's go through the most common task: adding text to an image and saving
 | T | Text | T | Add text |
 | ◪ | 3D Text | — | 3D lettering (requires comfyui-vrm-pose-editor; Chapter 12) |
 | □ | Shape | S | Draw shapes |
+| ⬡ | Vector | P | Edit an SVG part by part (9-8) |
 | 🪣 | Fill | G | Bucket fill (solid or gradient) |
 | 🎭 | Mask | — | Create masks |
 | ≈ | Blur | — | Blur / mosaic |
@@ -117,7 +119,7 @@ Fills the clicked spot and the connected area of similar color. Raise "Tolerance
 
 ### Mask
 
-Create mask layers to hide parts of an image or to mark areas for AI to redraw. Besides Paint (brush), there are sub-tools that define areas by color, transparency, text, or shapes.
+Create mask layers to hide parts of an image or to mark areas for AI to redraw. Besides Paint (brush), there are sub-tools that define areas by color, transparency, text, or shapes. With "Vector" you can enclose a shape with a pen, or extract the outline of a picture automatically (9-7).
 
 When Workflow Studio is installed, the Mask tool shows "Inpaint" (redraw an area with AI) and "Outpaint" (extend the image outward with AI) (Chapter 10).
 
@@ -180,8 +182,115 @@ Save and send buttons are on the right side of the action bar.
 > **Tip**
 > A canvas made with "Draft" and sent with "Layout" goes into the page-wide draft layer, not a panel.
 
+## 9-7 Tracing Outlines: Turning a Shape into Lines
+
+"Vector" in the Mask tool can extract the outline of a picture as lines automatically. After adjusting the points (nodes), you can use the lines for a mask, a cut-out, a vector layer, or an exported file.
+
+1. Open an image, press "🎭" (Mask) in the toolbar, then press "Vector" in the options bar.
+2. In the right panel, choose "Trace" under "Method".
+3. Choose the "Target image" (all visible layers, or one layer) and the "Source".
+4. Press "Extract Outline". The outline and its points appear over the picture.
+5. If the shape is not right, move the sliders under "Extraction". The outline is extracted again as you move them.
+
+| Source | Good for |
+| --- | --- |
+| Image (auto background) | Pictures with a nearly plain background. Try this first |
+| Image (pick background) | Choosing the background color yourself. Press "Pick color" and click the background |
+| Image (dark areas) | Line art on white paper and the like |
+| Mask layer | Pictures with a busy background. Turns the shape of a mask made with SAM3 and so on into lines |
+
+### Adjusting the lines
+
+| Action | Result |
+| --- | --- |
+| Click a line | Select that line (path) |
+| Drag a point | Change the shape. The handles coming out of a point change the curve (hold Alt to move one side only) |
+| Double-click a line | Add a point |
+| Delete / Shift + Delete | Delete the point / delete the whole line |
+
+> **Caution**
+> Changing "Extraction" extracts the outline again, so any points you moved by hand are lost. Match the shape with the sliders first, then adjust the points.
+
+### Using the outline
+
+| Button | What it does |
+| --- | --- |
+| Fill to Mask | Fills the inside of the outline into the mask layer (the Enter key also works). If no mask layer is selected, a new one is made |
+| Cut Out to New Layer | Makes a new layer cut out along the outline. "Feather" softens the edge |
+| Make vector layer | Makes a vector layer whose colors and shapes you can change later (9-8) |
+| Save (under "Export") | Saves the outline, cut-out, or black-and-white mask as SVG, or the cut-out or mask as PNG |
+
+## 9-8 Vector Layers: Editing SVG
+
+A vector layer keeps a picture as shapes (SVG) instead of a grid of dots. It is redrawn whenever you resize it, so its edges do not become rough. It suits crisp pictures such as logos, decorative lettering, and marks.
+
+Edit it with "⬡" (Vector, the P key) in the toolbar. On the right are the settings ("VECTOR") and the list of parts ("Parts").
+
+### Three ways to make one
+
+| Way | Steps |
+| --- | --- |
+| Open an SVG file | Press "Open SVG". File Open and drag and drop also work |
+| From an outline | Press "Make vector layer" in Trace (9-7) |
+| Convert an image with AI | Press "Convert to SVG" under "Image to SVG" (see below) |
+
+### Editing parts
+
+An SVG is made of a number of "parts".
+
+| Action | Result |
+| --- | --- |
+| Click | Select a part (Shift + click for several; you can also select in the "Parts" list) |
+| Drag | Move |
+| Drag a corner | Resize |
+| Drag the circle at the top | Rotate (hold Shift for 15° steps) |
+| Double-click | Enter a group. Esc goes back |
+| Ctrl + G / Ctrl + Shift + G | Group / ungroup |
+| Ctrl + D / Delete | Duplicate / delete |
+
+Change colors with "Fill", "Stroke", "Stroke width", and "Opacity" under "Fill & stroke".
+
+### Moving points (nodes) to change a shape
+
+Select one shape and press "Nodes" to change its shape by moving its points.
+
+- Double-click a line to add a point. Delete removes it.
+- Drag a box from an empty spot, or Shift + click, to select several points. You can move or delete them together.
+- The C key (or "Corner ⇄ smooth") switches between a sharp corner and a smooth curve.
+
+### Converting an image to SVG (Unlimited-SVG)
+
+With the AI model Unlimited-SVG, you can convert an ordinary image to SVG. It needs an Unlimited-SVG custom node pack in ComfyUI and the model weights. The weights are not downloaded automatically, so place them as the node pack describes. If your GPU has 12 GB of memory or less, "Unlimited-SVG T8", which can use smaller weights, is a good choice.
+
+1. Under "Image to SVG", choose the layer to convert in "Source".
+2. Choose the "Image type" (Logo / icon, Line art / diagram, Illustration, Photo).
+3. Press "Convert to SVG". One picture takes tens of seconds. "Cancel" stops it.
+
+> **Caution**
+> This does not trace the original; the AI redraws it. Fine details such as eyes and hands may change. To keep the exact shape, use Trace (9-7).
+
+> **Tip**
+> If you do not like the result, change the "Image type" or "Seed" and try again. Even for an illustration, "Photo" sometimes comes closer to the original. Using "Line art / diagram" on a colored picture may leave it unfinished.
+
+### Splitting into layers, rasterizing, saving
+
+| Button | What it does |
+| --- | --- |
+| Split into layers | Makes each part its own vector layer, inside a group (up to 60 parts) |
+| Edit SVG code | Edits the SVG directly as text (for advanced users) |
+| Rasterize | Turns it into an ordinary image layer. Its parts can no longer be edited |
+| Save SVG / Copy | Saves / copies the selected layer as SVG |
+| All vectors as one SVG | Saves all visible vector layers together (image layers are not included) |
+
+Handle the resulting group with the buttons on its heading in the layer panel: "🔗" sets whether the Select tool moves the layers together, "⊕" joins them back into one, and "⤓" saves the group as SVG.
+
+> **Caution**
+> You cannot use the brush or bucket fill on a vector layer. To paint, add a new layer or convert it with "Rasterize". Using blur, background removal, upscaling, and so on turns it into an image layer automatically ("↩" brings it back).
+
 > **Chapter summary**
 > - The Image tab is a single layered canvas. Open images by drag and drop or "File Open"
 > - To add text: "T" → click → type → OK. Enter is a new line; Ctrl+Enter confirms
 > - Use Select's "✂ Crop" to crop and "⛶ Extend Canvas" to add margins
 > - Save with "PNG", or "Project" if you will revise it. "Layout" sends it back to a panel
+> - Extract the outline of a picture with Mask > "Vector" > "Trace", and use it for cut-outs and masks
+> - Edit the colors and shapes of an SVG with "⬡" (Vector). Converting an image to SVG is an AI redraw, so details change

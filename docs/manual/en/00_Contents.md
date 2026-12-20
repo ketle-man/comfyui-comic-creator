@@ -2,7 +2,7 @@
 
 Author: ketle-man
 
-Target version: v1.81.0 (`pyproject.toml`)
+Target version: v1.82.1 (`pyproject.toml`)
 
 ## Editions
 
@@ -86,6 +86,8 @@ One source manuscript is maintained; at build time `[Image: ...]` lines are remo
 - 9-4 Tools
 - 9-5 The Layer Panel
 - 9-6 Saving and Sending
+- 9-7 Tracing Outlines: Turning a Shape into Lines
+- 9-8 Vector Layers: Editing SVG
 
 > Chapters 10–12 walk through the flow while building one sample work.
 

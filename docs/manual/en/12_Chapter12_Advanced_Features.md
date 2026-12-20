@@ -140,6 +140,8 @@ Open the screen of the image processor "G'MIC" (G'MIC Qt) and apply its many fil
 
 > **Caution**
 > If G'MIC Qt is not found at the specified location, a red warning appears in "G'MIC Settings".
+>
+> For safety, only an executable whose name starts with `gmic_qt` is accepted (since v1.82.1). One placed inside ComfyUI's `input`, `output`, and similar folders or inside the Comic Creator folder cannot be used. Change this setting on the PC running ComfyUI, with Comic Creator opened via `localhost` (`127.0.0.1`).
 
 > **Chapter summary**
 > - 3D Pose and 3D Text need comfyui-vrm-pose-editor. "Place in Panel" → adjust → "Commit to Panel"

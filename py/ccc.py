@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import ipaddress
 import json
 import math
 import os
@@ -78,7 +79,7 @@ _GMIC_QT_NAME_RE = re.compile(r'^gmic[-_]?qt[\w.-]*$', re.IGNORECASE)
 def _upload_writable_dirs() -> list:
     """ComfyUI や Comic Creator の API からファイルを書き込めるフォルダ。ここにある実行ファイルは起動しない。"""
     import folder_paths
-    dirs = [PLUGIN_DIR]
+    dirs = [PLUGIN_DIR, getattr(folder_paths, 'models_dir', None)]
     for getter in ('get_input_directory', 'get_output_directory', 'get_temp_directory', 'get_user_directory'):
         fn = getattr(folder_paths, getter, None)
         if fn:
@@ -95,7 +96,9 @@ def _validate_gmic_qt_path(path: str) -> str:
     # UNC はファイルに触れる前に拒否する（触れた時点で相手ホストへ認証情報つきで接続してしまうため）
     if path.replace('/', '\\').startswith('\\\\'):
         raise CCCError('gmic_path_unc', "ネットワークパス（UNC）は指定できません")
-    if not os.path.isabs(path):
+    # Windows は「C:\」のようなドライブ文字で始まるものだけ。\??\UNC\host\… のように、先頭が1つの \ でも
+    # ネットワークへ接続する書き方があるため、拒否リストではなく許可する形で判定する
+    if not (re.match(r'[A-Za-z]:[\\/]', path) if os.name == 'nt' else os.path.isabs(path)):
         raise CCCError('gmic_path_not_absolute', "フルパスで指定してください")
     if not os.path.isfile(path):
         raise CCCError('gmic_path_not_found', "指定されたファイルが見つかりません")
@@ -110,6 +113,19 @@ def _validate_gmic_qt_path(path: str) -> str:
     if any(folder.startswith(d.rstrip(os.sep) + os.sep) for d in _upload_writable_dirs()):
         raise CCCError('gmic_path_in_writable_dir', "ComfyUI の入出力フォルダや Comic Creator のフォルダの中にあるファイルは指定できません")
     return real
+
+def _require_local_request(request):
+    """ComfyUI を動かしている PC の Comic Creator の画面からの要求だけを通す（起動するプログラムを決める設定用）。
+    G'MIC Qt の画面はその PC に開くので、ほかの端末から変更できる必要はない。ほかのサイトからの要求（CSRF）と
+    DNS リバインディングは Origin / Host で弾く。"""
+    from .mcp_server import security
+    try:
+        ip = ipaddress.ip_address((request.remote or '').split('%')[0])
+        local = (getattr(ip, 'ipv4_mapped', None) or ip).is_loopback
+    except ValueError:
+        local = False
+    if not local or not security.same_origin_or_loopback(request.headers.get('Origin', ''), request.headers.get('Host', '')):
+        raise CCCError('gmic_path_local_only', "G'MIC Qt のパスは、ComfyUI を動かしている PC で localhost（127.0.0.1）から開いた画面でだけ変更できます")
 
 # ─── i18n対応エラー ─────────────────────────────────────────────────────────
 # フロントエンドは error_code を i18n.js の t('err.<camelCaseコード>') にマッピングして
@@ -1967,6 +1983,7 @@ async def handle_get_local_gmic_settings(request):
 
 async def handle_post_local_gmic_settings(request):
     try:
+        _require_local_request(request)
         data = await request.json()
         gmic_path = str(data.get('gmicQtPath', '')).strip()
         _validate_gmic_qt_path(gmic_path)
@@ -1977,7 +1994,7 @@ async def handle_post_local_gmic_settings(request):
             'exists': bool(gmic_path) and os.path.isfile(gmic_path),
         })
     except CCCError as e:
-        return _error_response(e, status=400, key='detail')
+        return _error_response(e, status=403 if e.code == 'gmic_path_local_only' else 400, key='detail')
     except Exception as e:
         return web.json_response({'detail': str(e)}, status=500)
 
