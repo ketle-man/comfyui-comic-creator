@@ -215,7 +215,7 @@ https://github.com/ketle-man/comfyui-comic-creator
 
 ### If Comfy Registry shows "Flagged"
 
-Comfy Registry may show a version of this node as "Flagged" or "Pending" (waiting for review). Its automated scan detects code that starts external programs. There are two such places, both in `py/ccc.py`:
+Comfy Registry may show a version of this node as "Flagged" or "Pending" (waiting for review). The Registry does not publish which finding decides the status, but one of the things its automated scan reports is code that starts external programs. There are two such places, both in `py/ccc.py`:
 
 | Program | When it is used | Limits |
 |---|---|---|

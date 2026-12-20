@@ -215,7 +215,7 @@ https://github.com/ketle-man/comfyui-comic-creator
 
 ### Comfy Registry で「Flagged」と表示される場合
 
-Comfy Registry の審査で、このノードのバージョンが「Flagged」（要確認）や「Pending」（審査待ち）と表示されることがあります。自動検査が、外部プログラムを起動するコードを検出するためです。該当するのは次の 2 か所です（`py/ccc.py`）。
+Comfy Registry の審査で、このノードのバージョンが「Flagged」（要確認）や「Pending」（審査待ち）と表示されることがあります。どの検出項目が決め手かは公開されていませんが、自動検査の検出項目の一つに、外部プログラムを起動するコードがあります。該当するのは次の 2 か所です（`py/ccc.py`）。
 
 | 起動するプログラム | 使う場面 | 制限 |
 |---|---|---|

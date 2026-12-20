@@ -215,7 +215,7 @@ https://github.com/ketle-man/comfyui-comic-creator
 
 ### Comfy Registry 显示“Flagged”时
 
-在 Comfy Registry 的审核中，本节点的某些版本可能会显示为“Flagged”（需确认）或“Pending”（等待审核）。这是因为自动检查会检测到启动外部程序的代码。相关代码有以下两处（均在 `py/ccc.py` 中）。
+在 Comfy Registry 的审核中，本节点的某些版本可能会显示为“Flagged”（需确认）或“Pending”（等待审核）。具体由哪个检测项目决定并未公开，但自动检查的检测项目之一是启动外部程序的代码。相关代码有以下两处（均在 `py/ccc.py` 中）。
 
 | 启动的程序 | 使用场景 | 限制 |
 |---|---|---|
