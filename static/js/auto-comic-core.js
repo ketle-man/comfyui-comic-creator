@@ -73,13 +73,14 @@ function pickSdxlResolution(aspectRatio) {
     return { width: best.width, height: best.height };
 }
 
-// Nanobananaの解像度プリセット（templates/index.htmlの#nanobanana-resolutionセレクトと同じ5種類）。
-// 値はSDXL_RESOLUTIONSと現状同一だが、Nanobanana側のプリセットが将来変更された場合に
-// 個別追従できるよう、意図的に独立した定数として持つ。
+// Nanobananaの解像度プリセット（templates/index.htmlの#nanobanana-resolutionセレクトと同じ7種類）。
+// Gemini APIには縦横比だけを渡すため、SDXL_RESOLUTIONSには無い 4:3 / 3:4 も持つ。
 const NANOBANANA_RESOLUTIONS = [
     { key: 'horizontal_wide', width: 1344, height: 768 },
     { key: 'horizontal',      width: 1216, height: 832 },
+    { key: 'horizontal_4_3',  width: 1152, height: 864 },
     { key: 'square',          width: 1024, height: 1024 },
+    { key: 'vertical_3_4',    width: 864,  height: 1152 },
     { key: 'vertical',        width: 832,  height: 1216 },
     { key: 'vertical_tall',   width: 768,  height: 1344 },
 ];
@@ -92,7 +93,7 @@ const NANOBANANA_RESOLUTIONS = [
  */
 function pickNanobananaResolution(aspectRatio) {
     const targetLogRatio = Math.log(aspectRatio > 0 ? aspectRatio : 1);
-    let best = NANOBANANA_RESOLUTIONS[2];
+    let best = NANOBANANA_RESOLUTIONS.find(r => r.key === 'square');
     let bestDiff = Infinity;
     for (const r of NANOBANANA_RESOLUTIONS) {
         const diff = Math.abs(targetLogRatio - Math.log(r.width / r.height));
