@@ -960,11 +960,15 @@ class ImageTab {
                 this._text3dTool.open(cx, cy, layer.text3dProps);
             });
             document.getElementById("ie-flip-h-btn")?.addEventListener("click", () => {
+                if (!this._selectTool.getSelectedLayer()) return;
+                this._saveUndo();
                 this._selectTool.flipH();
                 this._updateCompositeView();
                 this._refreshLayerList();
             });
             document.getElementById("ie-flip-v-btn")?.addEventListener("click", () => {
+                if (!this._selectTool.getSelectedLayer()) return;
+                this._saveUndo();
                 this._selectTool.flipV();
                 this._updateCompositeView();
                 this._refreshLayerList();
@@ -973,6 +977,8 @@ class ImageTab {
                 const layer = this._selectTool.getSelectedLayer();
                 if (!layer) return;
                 const deg = parseFloat(document.getElementById("ie-rotate-input").value) || 0;
+                if (layer.rotation === deg) return;
+                this._saveUndo();
                 layer.rotation = deg;
                 this._selectTool.setLayer(layer);
                 this._updateCompositeView();
@@ -981,6 +987,7 @@ class ImageTab {
             document.getElementById("ie-rotate-reset-btn")?.addEventListener("click", () => {
                 const layer = this._selectTool.getSelectedLayer();
                 if (!layer) return;
+                if (layer.rotation || layer.flipX || layer.flipY) this._saveUndo();
                 layer.rotation = 0;
                 layer.flipX    = false;
                 layer.flipY    = false;
