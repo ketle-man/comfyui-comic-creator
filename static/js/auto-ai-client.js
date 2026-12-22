@@ -292,6 +292,7 @@ export function geminiThinkingOptions(model) {
     return [{ value: '', label: t('aiThink.default', def) }, ...levels.map((v) => ({ value: v, label: t(`aiThink.${v}`) }))];
 }
 
+// 戻り値: 文字列。tools を渡したときは { content, toolCalls, geminiParts }（geminiParts はツールの結果と一緒に送り返す）
 export async function geminiChat(model, messages, opts = {}) {
     const data = await geminiRequest('/api/ccc/auto/gemini-text', {
         method: 'POST',
@@ -303,10 +304,13 @@ export async function geminiChat(model, messages, opts = {}) {
             temperature: opts.temperature,
             max_tokens: opts.maxTokens,
             thinking_level: opts.thinkingLevel || '',
+            tools: opts.tools,
+            tool_choice: opts.toolChoice,
         }),
         signal: opts.signal,
     });
-    return data.text || '';
+    if (!opts.tools) return data.text || '';
+    return { content: data.text || '', toolCalls: data.tool_calls?.length ? data.tool_calls : null, geminiParts: data.parts };
 }
 
 // ============================================
@@ -324,11 +328,13 @@ export function validateAiSettings(settings) {
     return null;
 }
 
-// messages: [{role, content}]。opts: { json?: boolean, tools?: array（ローカルのみ）, signal?: AbortSignal }
+// messages: [{role, content}]。opts: { json?: boolean, tools?: array, toolChoice?: 'none'（Gemini用）, signal?: AbortSignal }
 // 戻り値: { content, toolCalls }
 export async function aiChat(settings, messages, opts = {}) {
     if (settings.engine === 'gemini') {
-        const content = await geminiChat(settings.geminiModel, messages, { json: opts.json, thinkingLevel: settings.geminiThinkingLevel, signal: opts.signal });
+        const geminiOpts = { json: opts.json, thinkingLevel: settings.geminiThinkingLevel, signal: opts.signal };
+        if (opts.tools) return geminiChat(settings.geminiModel, messages, { ...geminiOpts, tools: opts.tools, toolChoice: opts.toolChoice });
+        const content = await geminiChat(settings.geminiModel, messages, geminiOpts);
         return { content, toolCalls: null };
     }
     const url = (settings.backendUrl || getBackendDefaultUrl(settings.backend)).replace(/\/+$/, '');

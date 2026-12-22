@@ -155,8 +155,7 @@ function renderControls() {
     undoBtn.style.display = isAuto() || panel.tab === 'layout' ? '' : 'none';
     undoBtn.textContent = t(isAuto() ? 'auto.chatUndo' : 'aiPanel.undoPage');
     undoBtn.disabled = !!panel.busy || (isAuto() && !autoChat.canUndo());
-    $('ai-panel-tools').checked = prefs().tools && !gemini;
-    $('ai-panel-tools').disabled = gemini;
+    $('ai-panel-tools').checked = prefs().tools;
     $('ai-panel-tools-row').title = t(gemini ? 'aiPanel.toolsGemini' : 'aiPanel.toolsTitle');
     const send = $('ai-panel-send-btn');
     send.textContent = t(panel.busy ? 'aiPanel.stop' : 'auto.chatSend');
@@ -284,7 +283,9 @@ async function send(text, { forceContext = false, noTools = false } = {}) {
     const abort = new AbortController();
     const steps = [];
     const key = chatKey();
-    const useTools = !noTools && prefs().tools && settings.engine !== 'gemini';
+    const useTools = !noTools && prefs().tools;
+    const gemini = settings.engine === 'gemini';
+    const backend = gemini ? 'gemini' : settings.backend;
     panel.busy = abort;
     panel.live = { key, steps };
     if (auto) autoChat.setBusy(true);
@@ -306,12 +307,17 @@ async function send(text, { forceContext = false, noTools = false } = {}) {
             auto ? autoChat.system(forceContext || $('ai-panel-context').checked, useTools) : '',
             tab === 'layout' ? pageContext() : '',
         ].filter(Boolean).join('\n\n');
-        const base = [{ role: 'system', content: system }, ...stepsToMessages(chat.messages(), settings.backend, useTools)];
+        const base = [{ role: 'system', content: system }, ...stepsToMessages(chat.messages(), backend, useTools)];
         const reply = await runToolLoop({
-            backend: settings.backend,
+            backend,
             handlers,
             signal: abort.signal,
-            ask: (extra, withTools) => aiChat(settings, [...base, ...extra], { tools: withTools ? tools : undefined, signal: abort.signal }),
+            // Gemini は、ツールを使わせない往復でも定義を送る（会話に呼び出しの記録が入っているため）
+            ask: (extra, withTools) => aiChat(settings, [...base, ...extra], {
+                tools: withTools || gemini ? tools : undefined,
+                toolChoice: withTools ? undefined : 'none',
+                signal: abort.signal,
+            }),
             onStart: (name) => { panel.running = name; setStatus('busy', t('aiPanel.running', name)); },
             onStep: (step) => { panel.running = null; steps.push(trimStep(step)); setStatus('busy', t('auto.chatThinking')); renderChat(); },
         });

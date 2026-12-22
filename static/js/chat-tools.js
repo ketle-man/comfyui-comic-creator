@@ -4,7 +4,7 @@
 // ComfyUI-Workflow-Studio の static/js/chat-tools.js から、必要部分を 2026-12-22 時点で移植したもの。
 // サーバー側ツールの定義と実行は /api/ccc/chat-tools（py/mcp_server/chat_tools.py）。
 // 会話に残すのは表示用の記録 steps（[{ name, args, ok, text, count }]）だけで、LLMへ送る形
-// （Ollama / OpenAI互換）は送信のたびに stepsToMessages() で作る。途中でバックエンドを変えても続けられる。
+// （Ollama / OpenAI互換 / Gemini）は送信のたびに stepsToMessages() で作る。途中でバックエンドを変えても続けられる。
 // ============================================================
 
 export const MAX_TOOL_ROUNDS = 6;     // 1回の送信で、ツールの結果を渡してLLMへ聞き直す最大回数
@@ -63,7 +63,14 @@ export function buildToolRules(tab, tabRules = [], language = null) {
     ].join('\n');
 }
 
-function toolMessages(steps, backend, content = '', prefix = 'h') {
+// reply: この往復のLLMの返答。Gemini は受け取った部品（署名つき）と呼び出しのIDをそのまま返す必要がある
+function toolMessages(steps, backend, content = '', prefix = 'h', reply = null) {
+    if (backend === 'gemini') {
+        return [
+            { role: 'assistant', content, tool_calls: steps.map((s) => ({ function: { name: s.name, arguments: s.args || {} } })), gemini_parts: reply?.geminiParts },
+            ...steps.map((s, i) => ({ role: 'tool', content: s.text, tool_name: s.name, tool_call_id: reply?.toolCalls?.[i]?.id })),
+        ];
+    }
     const calls = steps.map((s, i) => backend === 'ollama'
         ? { function: { name: s.name, arguments: s.args || {} } }
         : { id: `call_${prefix}_${i}`, type: 'function', function: { name: s.name, arguments: JSON.stringify(s.args || {}) } });
@@ -149,7 +156,7 @@ export async function runToolLoop({ ask, backend, handlers, signal, onStart, onS
     const names = Object.keys(handlers);
     const askWithTools = async (allow) => {
         const r = await ask(extra, allow);
-        const written = allow && !r.toolCalls?.length ? callFromText(r.content, names) : null;
+        const written = allow && backend !== 'gemini' && !r.toolCalls?.length ? callFromText(r.content, names) : null;
         return written ? { content: '', toolCalls: [written] } : r;
     };
     let reply = await askWithTools(true);
@@ -196,7 +203,7 @@ export async function runToolLoop({ ask, backend, handlers, signal, onStart, onS
             if (out.stop) { stop = out.stop; break; }
         }
         if (stop) return { content: stop };
-        extra.push(...toolMessages(steps, backend, reply.content || '', `r${round}`));
+        extra.push(...toolMessages(steps, backend, reply.content || '', `r${round}`, reply));
         signal?.throwIfAborted();
         const last = round >= MAX_TOOL_ROUNDS;
         reply = await askWithTools(!last);

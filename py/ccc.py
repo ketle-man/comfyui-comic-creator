@@ -21,6 +21,7 @@ from pathlib import Path as _Path
 from urllib.parse import urlparse as _urlparse
 from urllib.parse import quote as _urlquote
 
+from . import gemini_chat
 from .config import (
     PLUGIN_DIR,
     TEMPLATES_DIR, STATIC_DIR, ASSETS_DIR, ASSETS_JSON,
@@ -1597,22 +1598,15 @@ def _gemini_thinking_level(model, level):
 async def handle_auto_gemini_text(request):
     """Gemini APIでテキストを生成する（Autoタブのストーリー・脚本生成とChat用）。
     APIキーはサーバー側（NANOBANANA_API_KEY、Nanobananaタブと共通）にのみ置き、ブラウザへは出さない。
-    body: { model, messages:[{role:'system'|'user'|'assistant', content}], json?:bool, temperature?, max_tokens?, thinking_level? }
+    body: { model, messages:[{role:'system'|'user'|'assistant', content}], json?:bool, temperature?, max_tokens?, thinking_level?, tools?, tool_choice?:'none' }
+    tools（OpenAI形式の定義）を渡すと、応答の tool_calls に呼び出しが入る。parts は次の送信で gemini_parts としてそのまま返す
     thinking_level は Gemini 4 のときだけ送る（LOW/MEDIUM/HIGH/XHIGH、空ならモデル既定）"""
     try:
         if not NANOBANANA_API_KEY:
             return _error_response(CCCError('nanobanana_api_key_missing', 'Gemini APIキーが設定されていません。プラグインフォルダ直下の .env に NANOBANANA_API_KEY=... を記載し、ComfyUIを再起動してください。'), status=400)
         data = await request.json()
         model = _validate_gemini_model(data.get('model', ''))
-        system_parts = []
-        contents = []
-        for m in (data.get('messages') or []):
-            text = str(m.get('content', ''))
-            role = m.get('role')
-            if role == 'system':
-                system_parts.append({'text': text})
-            else:
-                contents.append({'role': 'model' if role == 'assistant' else 'user', 'parts': [{'text': text}]})
+        system_parts, contents = gemini_chat.to_contents(data.get('messages'))
         if not contents:
             return _error_response(CCCError('auto_gemini_no_messages', 'メッセージが空です'), status=400)
 
@@ -1628,7 +1622,7 @@ async def handle_auto_gemini_text(request):
         thinking_level = _gemini_thinking_level(model, data.get('thinking_level'))
         if thinking_level:
             generation_config['thinkingConfig'] = {'thinkingLevel': thinking_level}
-        payload = {'contents': contents}
+        payload = {'contents': contents, **gemini_chat.tool_config(data.get('tools'), data.get('tool_choice') != 'none')}
         if system_parts:
             payload['systemInstruction'] = {'parts': system_parts}
         if generation_config:
@@ -1650,12 +1644,7 @@ async def handle_auto_gemini_text(request):
             if isinstance(e, TimeoutError) or isinstance(getattr(e, 'reason', None), TimeoutError):
                 raise CCCError('auto_gemini_timeout', f'Gemini の応答が {timeout_s} 秒以内に返りませんでした', seconds=timeout_s)
             raise
-        texts = []
-        for cand in rd.get('candidates', [])[:1]:
-            for part in cand.get('content', {}).get('parts', []):
-                if part.get('text') and not part.get('thought'):
-                    texts.append(part['text'])
-        return web.json_response({'status': 'ok', 'text': ''.join(texts)})
+        return web.json_response({'status': 'ok', **gemini_chat.parse_reply(rd)})
     except CCCError as e:
         return _error_response(e, status=400)
     except urllib.error.HTTPError as e:
