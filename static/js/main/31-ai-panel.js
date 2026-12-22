@@ -312,6 +312,7 @@ async function send(text, { forceContext = false, noTools = false } = {}) {
             backend,
             handlers,
             signal: abort.signal,
+            language: detectLanguage(content, getLang()),
             // Gemini は、ツールを使わせない往復でも定義を送る（会話に呼び出しの記録が入っているため）
             ask: (extra, withTools) => aiChat(settings, [...base, ...extra], {
                 tools: withTools || gemini ? tools : undefined,
