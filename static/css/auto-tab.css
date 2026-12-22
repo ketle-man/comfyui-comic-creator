@@ -757,6 +757,53 @@ input[type="number"].auto-size-input {
   border-radius: 4px;
 }
 
+.ai-panel-attach {
+  display: flex;
+  gap: 6px;
+}
+
+.ai-panel-attach select {
+  flex: 1;
+  min-width: 0;
+}
+
+.ai-pic-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ai-pic {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 4px;
+  font-size: 11px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+}
+
+.ai-pic span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-pic img {
+  height: 40px;
+  max-width: 80px;
+  object-fit: contain;
+  background: #fff;
+}
+
+.ai-pic button {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+}
+
 .ai-confirm {
   border: 1px solid var(--primary-color);
   border-radius: 6px;

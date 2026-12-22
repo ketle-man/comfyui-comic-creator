@@ -218,10 +218,38 @@ export async function unloadModel(url, backend, model) {
     }
 }
 
-// messages: [{role:'system'|'user'|'assistant', content}]
+// 画像つきの発言（images: data URL の配列）を、バックエンドの形式に直す
+function withImages(messages, backend) {
+    return messages.map(({ images, ...m }) => {
+        if (!images?.length) return m;
+        if (backend === 'ollama') return { ...m, images: images.map((u) => u.slice(u.indexOf(',') + 1)) };
+        return { ...m, content: [{ type: 'text', text: m.content }, ...images.map((url) => ({ type: 'image_url', image_url: { url } }))] };
+    });
+}
+
+// 今のモデルが画像を読めるか。true / false / null（調べられない。LM Studio など）
+const visionCache = new Map();
+export async function supportsVision(settings) {
+    if (settings.engine === 'gemini') return true;
+    if (settings.backend !== 'ollama') return null;
+    const url = (settings.backendUrl || getBackendDefaultUrl(settings.backend)).replace(/\/+$/, '');
+    const key = `${url} ${settings.model}`;
+    if (!visionCache.has(key)) {
+        try {
+            const { capabilities } = await postJson(`${url}/api/show`, { model: settings.model }, AbortSignal.timeout(5000));
+            if (!Array.isArray(capabilities)) return null;   // 古い Ollama
+            visionCache.set(key, capabilities.includes('vision'));
+        } catch {
+            return null;
+        }
+    }
+    return visionCache.get(key);
+}
+
+// messages: [{role:'system'|'user'|'assistant', content, images?}]
 // 戻り値: { content, toolCalls }（toolCalls は tools を渡したときのみ入り得る）
 export async function callChat(url, backend, model, messages, tools, settings = {}, signal = undefined) {
-    const body = applyGenOptions({ model, messages, stream: false }, backend, settings);
+    const body = applyGenOptions({ model, messages: withImages(messages, backend), stream: false }, backend, settings);
     if (backend === 'ollama') {
         if (tools) body.tools = tools;
         const message = (await postJson(`${url}/api/chat`, body, signal)).message || {};

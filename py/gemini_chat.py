@@ -5,7 +5,21 @@ thoughtSignature, so the parts of a reply are handed to the browser as they are 
 returned unchanged. Calls of earlier turns are not validated and are rebuilt from tool_calls.
 """
 
+import re
+
+_IMAGE_RE = re.compile(r"data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})")
+MAX_IMAGES = 16          # per request
 _PART_KEYS = ("text", "functionCall", "thoughtSignature")
+
+
+def _image_parts(images):
+    """data URLs from the browser -> inlineData parts; anything else is dropped."""
+    out = []
+    for url in images if isinstance(images, list) else []:
+        m = _IMAGE_RE.fullmatch(url) if isinstance(url, str) else None
+        if m:
+            out.append({"inlineData": {"mimeType": m[1], "data": m[2]}})
+    return out[:MAX_IMAGES]
 
 
 def _clean_parts(parts):
@@ -46,7 +60,11 @@ def to_contents(messages):
                 parts = ([{"text": text}] if text else []) + [_call_part(c) for c in m.get("tool_calls") or []]
             contents.append({"role": "model", "parts": parts or [{"text": ""}]})
         else:
-            contents.append({"role": "user", "parts": [{"text": text}]})
+            parts = [{"text": text}, *_image_parts(m.get("images"))]
+            if after_tool and len(parts) > 1:  # pictures a tool shows belong to the tool results
+                contents[-1]["parts"].extend(parts)
+            else:
+                contents.append({"role": "user", "parts": parts})
         after_tool = role == "tool"
     return system, contents
 
