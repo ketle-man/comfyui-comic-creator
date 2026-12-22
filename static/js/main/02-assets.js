@@ -10,6 +10,7 @@
 //   renderGroupHandles（06a-polygon-geometry.js）, window._ccImageTab（image-tab.js）
 // ============================================================
 
+import { stripNonElementNodes } from '../svg-sanitize.js';
 import { t } from '../i18n.js';
 import { getPanelLayerSvg, renderLayerPanel } from './04b-layer-panel-render.js';
 import { state } from './01-state.js';
@@ -186,13 +187,14 @@ function selectAsset(path, projectPath = null) {
 }
 
 // 外部由来（アセット/テンプレート/プロジェクトファイル）のSVGをDOMに挿入する前に、
-// <script>・<foreignObject>・on*イベントハンドラ属性・javascript: URLを除去する。
+// <script>・<foreignObject>・on*イベントハンドラ属性・javascript: URL・コメント等を除去する。
 // テンプレートやグループアセットは他ユーザーと共有され得るため、埋め込みJSの実行を防ぐ。
 function sanitizeSvgTree(rootEl) {
     if (!rootEl) return rootEl;
+    stripNonElementNodes(rootEl);
     const all = [rootEl, ...rootEl.querySelectorAll('*')];
     all.forEach(el => {
-        if (el.tagName && /^(script|foreignObject)$/i.test(el.tagName)) {
+        if (/^(script|foreignObject)$/i.test(el.localName)) {
             el.remove();
             return;
         }

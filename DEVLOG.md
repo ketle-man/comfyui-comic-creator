@@ -7,6 +7,7 @@
 - 返答にSVGのコードがあると、コードの上に絵を表示し、「SVGを保存」を付ける（`chat-svg.js`）。安全のため `<img>` の data URL だけで描き、ページへは差し込まない。保存するファイルは直接開かれるため、スクリプト・外部参照・アニメーションを外す（`svg-sanitize.js`）。
 - レイアウトタブでは「コマに入れる」で、選択中のコマへグループとして入れる（`nanobanana.js` の `insertSvgToPanel`）。レイアウトは `<defs>` を保存しないため、グラデーションやマスクなどを使う絵はPNGで入れる。
 - ルートの `<svg>` に書かれた `fill` / `stroke` が挿入時に失われるのを修正（Nanobanana のSVG挿入にも効く）。
+- **安全対策**: SVGのコメント・処理命令・CDATA を無害化で取り除く（`svg-sanitize.js` の `stripNonElementNodes`）。レイアウトはSVGを文字列にして `innerHTML` で読み直すため、`<!--><img onerror=…>-->` がスクリプトとして動いた。素材・テンプレート・保存済みページにも効く。
 - `gemma4:e4b` は「SVGは作れない」と断ったため、SVGの話のときだけ、SVGを書けることを指示文に足す。
 - LLMが省きがちな `xmlns` と `viewBox` を補う。壊れたSVGは、描けないことを伝えてコードだけを残す。
 

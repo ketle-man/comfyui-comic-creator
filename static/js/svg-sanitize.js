@@ -21,11 +21,27 @@ const SAFE_URL  = /url\((['"]?)(#[^'"()\\]+|data:image\/(png|jpeg|webp|gif);base
 const UNSAFE_VALUE = /\\|(?:url|src|image-set|cross-fade|expression)\(|@import/i;
 
 /**
+ * コメントと処理命令を消し、CDATA を普通の文字にする。XML では無害でも、文字列にして innerHTML で読み直すと
+ * HTML では「<!-->」や「<?x >」がそこで閉じ、続きが要素（<img onerror> など）になるため。
+ */
+export function stripNonElementNodes(root) {
+    const doc = root.ownerDocument;
+    const walker = doc.createTreeWalker(root, NodeFilter.SHOW_COMMENT | NodeFilter.SHOW_PROCESSING_INSTRUCTION | NodeFilter.SHOW_CDATA_SECTION);
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    for (const n of nodes) {
+        if (n.nodeType === Node.CDATA_SECTION_NODE) n.replaceWith(doc.createTextNode(n.data));
+        else n.remove();
+    }
+}
+
+/**
  * root 以下をその場でサニタイズする。root が許可外なら null。
  * @returns {{ root: Element, removed: string[] }|null} removed = 落とした要素名（重複なし）
  */
 export function sanitizeSvg(root) {
     if (!root || root.localName !== 'svg' || root.namespaceURI !== SVG_NS) return null;
+    stripNonElementNodes(root);
     const removed = new Set();
     for (const el of [root, ...root.querySelectorAll('*')]) {
         if (el !== root && !root.contains(el)) continue;   // 既に親ごと消えた要素
