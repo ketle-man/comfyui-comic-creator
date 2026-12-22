@@ -149,7 +149,7 @@ function stable(v) {
  *                        repeat: 同じ引数での呼び直しを許す（間の操作で結果が変わるツール）
  * onStart(name) / onStep(step) … 表示用
  */
-export async function runToolLoop({ ask, backend, handlers, signal, onStart, onStep }) {
+export async function runToolLoop({ ask, backend, handlers, signal, language, onStart, onStep }) {
     const extra = [];
     const seen = new Set();
     const used = {};
@@ -159,14 +159,17 @@ export async function runToolLoop({ ask, backend, handlers, signal, onStart, onS
         const written = allow && backend !== 'gemini' && !r.toolCalls?.length ? callFromText(r.content, names) : null;
         return written ? { content: '', toolCalls: [written] } : r;
     };
-    let reply = await askWithTools(true);
-    // 「set_story を呼びます」と言うだけで終わることがあるため、ツール名を挙げただけの返答には1回だけ促す
-    if (!reply.toolCalls?.length && names.some((n) => n.includes('_') && reply.content?.includes(n))) {
-        const first = reply;
+    // 「set_story を呼びます」と言うだけで終わることがあるため、まだ使っていないツールの名を挙げただけの返答には1回だけ促す
+    let nudged = false;
+    const askOrNudge = async () => {
+        const first = await askWithTools(true);
+        if (nudged || first.toolCalls?.length || !names.some((n) => n.includes('_') && !used[n] && first.content?.includes(n))) return first;
+        nudged = true;
         extra.push({ role: 'assistant', content: first.content }, { role: 'user', content: 'You only wrote about the tool. Call it now with the complete arguments.' });
-        reply = await askWithTools(true);
-        if (!reply.toolCalls?.length) return first;
-    }
+        const next = await askWithTools(true);
+        return next.toolCalls?.length ? next : first;
+    };
+    let reply = await askOrNudge();
     for (let round = 1; reply.toolCalls?.length; round++) {
         const steps = [];
         let stop = '';
@@ -204,9 +207,11 @@ export async function runToolLoop({ ask, backend, handlers, signal, onStart, onS
         }
         if (stop) return { content: stop };
         extra.push(...toolMessages(steps, backend, reply.content || '', `r${round}`, reply));
+        // 英語のツール結果の後は英語で答えがちなので、最後の結果に言語の指示を添える（会話には残さない）
+        if (language) extra.at(-1).content += `\n\n(When you answer the user, write in ${language}.)`;
         signal?.throwIfAborted();
         const last = round >= MAX_TOOL_ROUNDS;
-        reply = await askWithTools(!last);
+        reply = last ? await askWithTools(false) : await askOrNudge();
         if (last) break;
     }
     // 小型モデルはツールの後に空で返すことがあるため、1回だけ聞き直す
