@@ -25,8 +25,7 @@ import { generateAutoImage, listWorkflowFilenames } from './28a-auto-image.js';
 import { attachTranslateButton, refreshTranslateButtons } from '../prompt-translate.js';
 import { LAYOUT_STYLES, READING_ORDERS } from '../auto-layout-core.js';
 import { initAutoLayoutSubtab } from './28b-auto-layout-tab.js';
-import { refreshAiPanel, syncAiPanelControls } from './31-ai-panel.js';
-import { switchTab } from './01-state.js';
+import { refreshAiPanel, syncAiPanelControls, showAiPanelSettings } from './31-ai-panel.js';
 import { estimateScript } from '../auto-decision.js';
 import { getDecisionSettings, testDecisionConnection } from '../decision-client.js';
 
@@ -38,7 +37,7 @@ const CHAT_MAX_MESSAGES = 60;             // 作品に保存するチャット�
 const UNDO_MAX = 10;                      // 「Chatの返答を反映」の取り消し履歴の上限
 const IMAGES_MAX = 30;                    // 作品に記録する生成画像の上限（ファイル自体は output/cc_auto/ に残る）
 
-const auto = { work: null, inited: false, busy: false, settingsOpened: false, undo: [] };
+const auto = { work: null, inited: false, busy: false, undo: [] };
 
 function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -393,38 +392,46 @@ function showRawOutput(raw) {
     box.open = false;
 }
 
+// ストーリーから脚本を作って反映する。戻り値: { ok, kind, message, pages }。busy管理・上書きの確認は呼び出し側
+// retry: 出力が崩れて読み取れなかったとき、もう1回だけ作り直す（チャットから使うとき。小型モデルは壊れたJSONを返すことがある）
+async function createScriptFromStory(settings, { statusId, signal, retry = false } = {}) {
+    const work = auto.work;
+    showRawOutput('');
+    const { content } = await aiChat(settings, buildScriptMessages({ story: work.story.trim(), theme: work.theme, pageCount: work.pageCount, lang: getLang() }), { json: true, signal });
+    const raw = (content || '').trim();
+    if (!raw) throw new Error(t('auto.errEmptyResponse'));
+    if (auto.work !== work) return { ok: false, kind: 'error', message: t('aiPanel.workChanged') };
+    const parsed = parseScriptResponse(raw);
+    if (!parsed && retry) return createScriptFromStory(settings, { statusId, signal });
+    if (!parsed) {
+        showRawOutput(raw);
+        return { ok: false, kind: 'error', message: t('auto.errParseFailed') };
+    }
+    pushUndo();
+    work.script = parsed.script;
+    saveCurrent();
+    renderScript();
+    // 'json-repaired'（末尾の閉じ括弧を補って復元）・'lines'（行ベース復元）は
+    // どちらもLLM出力が崩れていた復元経路なので、内容確認を促し生出力も表示する
+    if (parsed.method !== 'json') showRawOutput(raw);
+    const pages = parsed.script.pages.length;
+    const message = parsed.method !== 'json' ? t('auto.statusScriptRecovered', pages) : t('auto.statusScriptDone', pages);
+    setStatus(statusId, 'ok', message);
+    // 設定で意思決定モデルの推定がONなら、続けてフキダシの形・重要度を推定する
+    const decision = await estimateWithDecisionModel(statusId);
+    return { ok: true, kind: decision?.kind || 'ok', message: decision ? `${message}\n${decision.text}` : message, pages };
+}
+
 async function onCreateScript() {
-    const story = auto.work.story.trim();
-    if (!story) { setStatus('auto-script-status', 'error', t('auto.errStoryEmpty')); return; }
+    if (!auto.work.story.trim()) { setStatus('auto-script-status', 'error', t('auto.errStoryEmpty')); return; }
     const settings = loadAiSettings();
     const problem = validateAiSettings(settings);
     if (problem) { setStatus('auto-script-status', 'error', settingsProblemMessage(problem)); return; }
     if (auto.work.script.pages.length && !confirm(t('auto.confirmOverwriteScript'))) return;
 
-    showRawOutput('');
     await runBusy('auto-script-status', t('auto.statusGeneratingScript'), async () => {
-        const { content } = await aiChat(settings, buildScriptMessages({ story, theme: auto.work.theme, pageCount: auto.work.pageCount, lang: getLang() }), { json: true });
-        const raw = (content || '').trim();
-        if (!raw) throw new Error(t('auto.errEmptyResponse'));
-        const parsed = parseScriptResponse(raw);
-        if (!parsed) {
-            showRawOutput(raw);
-            setStatus('auto-script-status', 'error', t('auto.errParseFailed'));
-            return;
-        }
-        auto.work.script = parsed.script;
-        saveCurrent();
-        renderScript();
-        // 'json-repaired'（末尾の閉じ括弧を補って復元）・'lines'（行ベース復元）は
-        // どちらもLLM出力が崩れていた復元経路なので、内容確認を促し生出力も表示する
-        if (parsed.method !== 'json') showRawOutput(raw);
-        const doneMsg = parsed.method !== 'json'
-            ? t('auto.statusScriptRecovered', parsed.script.pages.length)
-            : t('auto.statusScriptDone', parsed.script.pages.length);
-        setStatus('auto-script-status', 'ok', doneMsg);
-        // 設定で意思決定モデルの推定がONなら、続けてフキダシの形・重要度を推定する
-        const decision = await estimateWithDecisionModel('auto-script-status');
-        if (decision) setStatus('auto-script-status', decision.kind, `${doneMsg}\n${decision.text}`);
+        const res = await createScriptFromStory(settings, { statusId: 'auto-script-status' });
+        setStatus('auto-script-status', res.kind, res.message);
     });
 }
 
@@ -533,7 +540,7 @@ function onAddPage() {
 }
 
 // ============================================================
-// 右ペイン: 設定（WFS AI TOOL の設定と同じ項目。CC側に保存）
+// AIの設定（WFS AI TOOL の設定と同じ項目。CC側に保存）。画面はAIチャットパネルの中にある（⚙ボタン）
 // ============================================================
 
 function checkedValue(name) {
@@ -570,6 +577,7 @@ function renderSettings() {
     fillSelect('auto-model-select', [], s.model);
     $('auto-thinking').checked = !!s.thinkingMode;
     $('auto-max-tokens').value = s.maxTokens || 0;
+    $('auto-release-llm').checked = s.releaseLlm !== false;
     fillSelect('auto-gemini-model-select', [], s.geminiModel);
     renderGeminiThinking(s.geminiThinkingLevel);
     updateEngineSections();
@@ -688,6 +696,7 @@ function onSaveSettings() {
         model: $('auto-model-select').value,
         thinkingMode: $('auto-thinking').checked,
         maxTokens: Math.max(0, parseInt($('auto-max-tokens').value, 10) || 0),
+        releaseLlm: $('auto-release-llm').checked,
         geminiModel: $('auto-gemini-model-select').value,
         geminiThinkingLevel: geminiThinkingLevels($('auto-gemini-model-select').value).length ? $('auto-gemini-thinking').value : '',
         imgLocalWfEnabled: $('auto-img-wf-enabled').checked,
@@ -705,6 +714,7 @@ function onSaveSettings() {
         decisionImportance: $('auto-decision-importance').checked,
     });
     updateDecideButton();
+    refreshAiPanel();
     setStatus('auto-settings-status', 'ok', t('auto.msgSettingsSaved'));
 }
 
@@ -773,15 +783,7 @@ function onScriptDecide() {
 
 function switchRightTab(name) {
     document.querySelectorAll('[data-auto-right]').forEach((btn) => btn.classList.toggle('active', btn.dataset.autoRight === name));
-    ['chat', 'image', 'settings'].forEach((key) => { $('auto-right-' + key).style.display = key === name ? '' : 'none'; });
-    if (name === 'settings') renderDecisionInfo();
-    if (name === 'settings' && !auto.settingsOpened) {
-        auto.settingsOpened = true;
-        // 初回に開いたとき、保存済みの接続先からモデル一覧を静かに更新する
-        if (checkedValue('auto-engine') === 'gemini') refreshGeminiModels(true);
-        else refreshLocalModels(true);
-        refreshWorkflowList(true);
-    }
+    ['chat', 'image'].forEach((key) => { $('auto-right-' + key).style.display = key === name ? '' : 'none'; });
 }
 
 // ============================================================
@@ -869,9 +871,9 @@ export const autoChat = {
         if (id === 'dialogue-polish') return auto.work.script.pages.length ? '' : t('auto.errScriptEmpty');
         return auto.work.story.trim() ? '' : t('auto.errStoryEmpty');
     },
-    system(includeContext) {
+    system(includeContext, useTools) {
         const { theme, pageCount, story, script } = getAutoWork();
-        return buildChatSystemMessage({ theme, pageCount, story, script, includeContext, lang: getLang() }).content;
+        return buildChatSystemMessage({ theme, pageCount, story, script, includeContext, lang: getLang(), useTools }).content;
     },
     busy: () => auto.busy,
     setBusy(busy) { auto.busy = busy; updateButtons(); },
@@ -883,11 +885,84 @@ function showStorySubtab() {
     document.querySelector('[data-auto-subtab="story"]').click();
 }
 
-// パネルの歯車ボタン: AIエンジンの設定（Autoタブの右ペイン）を開く
-export async function openAutoAiSettings() {
-    await switchTab('auto');
-    showStorySubtab();
-    switchRightTab('settings');
+// ============================================================
+// AIチャットのツールから使う処理（31a-ai-panel-tools.js）。どれも「反映を元に戻す」で戻せる
+// ============================================================
+
+export const autoTools = {
+    getStory() {
+        const { theme, pageCount, story, script } = getAutoWork();
+        return { theme, page_count: pageCount, story, script: { pages: script.pages } };
+    },
+    setStory(story) {
+        pushUndo();
+        auto.work.story = story.trim();
+        saveCurrent();
+        renderLeftAndStory();
+        updateButtons();
+        switchCenterTab('story');
+    },
+    async createScript(signal) {
+        const res = await createScriptFromStory(loadAiSettings(), { statusId: 'auto-script-status', signal, retry: true });
+        setStatus('auto-script-status', res.kind, res.message);
+        if (res.ok) switchCenterTab('script');
+        return res;
+    },
+    // 番号は1始まり。戻り値: エラー文（英語、LLM向け）。成功なら ''
+    editDialogue(page, panel, line, text) {
+        const pages = auto.work.script.pages;
+        if (!pages.length) return 'The script is empty. Create it with create_script first.';
+        const panels = pages[page - 1]?.panels;
+        if (!panels) return `There is no page ${page}. The script has ${pages.length} pages.`;
+        if (!panels[panel - 1]) return `There is no panel ${panel} on page ${page}. It has ${panels.length} panels.`;
+        const lines = panels[panel - 1].dialogues;
+        if (!lines[line - 1]) return `There is no line ${line} in that panel. It has ${lines.length} lines.`;
+        pushUndo();
+        lines[line - 1].text = text;
+        saveCurrent();
+        renderScript();
+        switchCenterTab('script');
+        return '';
+    },
+    addImage(image, prompt) {
+        auto.work.images = [...auto.work.images, { url: image.url, filename: image.filename, prompt, engine: image.engine }].slice(-IMAGES_MAX);
+        saveCurrent();
+        renderImages();
+    },
+};
+
+// AIの設定欄の初期化（AIチャットパネルの初期化時に1回。Autoタブを開いていなくても使えるようにする）
+export function initAiSettings() {
+    renderSettings();
+    document.querySelectorAll('input[name="auto-engine"]').forEach((r) => r.addEventListener('change', () => {
+        updateEngineSections();
+        if (checkedValue('auto-engine') === 'gemini') refreshGeminiModels(true);
+    }));
+    document.querySelectorAll('input[name="auto-backend"]').forEach((r) => r.addEventListener('change', () => {
+        // バックエンドを切り替えたら接続先を既定値へ戻し、モデル一覧を取り直す
+        $('auto-backend-url').value = getBackendDefaultUrl(checkedValue('auto-backend'));
+        fillSelect('auto-model-select', [], '');
+        refreshLocalModels(true);
+    }));
+    $('auto-test-btn').addEventListener('click', onTestConnection);
+    $('auto-unload-btn').addEventListener('click', onUnloadModel);
+    $('auto-model-refresh-btn').addEventListener('click', () => refreshLocalModels(false));
+    $('auto-gemini-refresh-btn').addEventListener('click', () => refreshGeminiModels(false));
+    $('auto-gemini-model-select').addEventListener('change', () => renderGeminiThinking($('auto-gemini-thinking').value));
+    $('auto-settings-save-btn').addEventListener('click', onSaveSettings);
+    $('auto-decision-test-btn').addEventListener('click', onDecisionTest);
+    $('auto-img-wf-refresh-btn').addEventListener('click', () => refreshWorkflowList(false));
+}
+
+// 設定欄を開くたび。初回は保存済みの接続先からモデル一覧を静かに更新する
+let _settingsShown = false;
+export function onAiSettingsShown() {
+    renderDecisionInfo();
+    if (_settingsShown) return;
+    _settingsShown = true;
+    if (checkedValue('auto-engine') === 'gemini') refreshGeminiModels(true);
+    else refreshLocalModels(true);
+    refreshWorkflowList(true);
 }
 
 // ------------------------------------------------------------
@@ -1015,26 +1090,7 @@ function bindEvents() {
     attachTranslateButton($('auto-img-prompt'), { visible: () => loadAiSettings().imageEngine !== 'gemini' });
     $('auto-img-make-prompt-btn').addEventListener('click', onMakeImagePrompt);
     $('auto-img-generate-btn').addEventListener('click', onGenerateImage);
-    $('auto-img-wf-refresh-btn').addEventListener('click', () => refreshWorkflowList(false));
-
-    // 右ペイン: 設定
-    document.querySelectorAll('input[name="auto-engine"]').forEach((r) => r.addEventListener('change', () => {
-        updateEngineSections();
-        if (checkedValue('auto-engine') === 'gemini') refreshGeminiModels(true);
-    }));
-    document.querySelectorAll('input[name="auto-backend"]').forEach((r) => r.addEventListener('change', () => {
-        // バックエンドを切り替えたら接続先を既定値へ戻し、モデル一覧を取り直す
-        $('auto-backend-url').value = getBackendDefaultUrl(checkedValue('auto-backend'));
-        fillSelect('auto-model-select', [], '');
-        refreshLocalModels(true);
-    }));
-    $('auto-test-btn').addEventListener('click', onTestConnection);
-    $('auto-unload-btn').addEventListener('click', onUnloadModel);
-    $('auto-model-refresh-btn').addEventListener('click', () => refreshLocalModels(false));
-    $('auto-gemini-refresh-btn').addEventListener('click', () => refreshGeminiModels(false));
-    $('auto-gemini-model-select').addEventListener('change', () => renderGeminiThinking($('auto-gemini-thinking').value));
-    $('auto-settings-save-btn').addEventListener('click', onSaveSettings);
-    $('auto-decision-test-btn').addEventListener('click', onDecisionTest);
+    $('auto-img-settings-btn').addEventListener('click', () => { switchRightTab('chat'); showAiPanelSettings(); });
 }
 
 // ============================================================
@@ -1059,7 +1115,6 @@ export function initAutoTab() {
         auto.inited = true;
         auto.work = normalizeWork(readJson(CURRENT_KEY, null));
         bindEvents();
-        renderSettings();
     }
     renderAll();
 }

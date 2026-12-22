@@ -293,7 +293,8 @@ async def t_list_assets(api, a):
     data = await api.get("/api/ccc/refresh-assets")
     folders = data.get("folders") or []
     if a.get("folder"):
-        folders = [f for f in folders if f.get("name") == a["folder"]]
+        # The app shows folder names capitalized ("Speech"), so ignore case
+        folders = [f for f in folders if str(f.get("name", "")).lower() == a["folder"].lower()]
     out = []
     for f in folders:
         assets = f.get("assets") or []

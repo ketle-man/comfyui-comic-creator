@@ -687,6 +687,7 @@ input[type="number"].auto-size-input {
 
 /* AIチャットパネル（右側。31-ai-panel.js） */
 .ai-panel {
+  order: 1;   /* レイヤー欄より右（いちばん右）に置く */
   position: relative;
   flex-shrink: 0;
   display: flex;
@@ -708,7 +709,7 @@ input[type="number"].auto-size-input {
   border-left: none;
 }
 
-.ai-panel.docked .ai-panel-header,
+.ai-panel.docked #ai-panel-close-btn,
 .ai-panel.docked .ai-panel-resize {
   display: none;
 }
@@ -733,6 +734,38 @@ input[type="number"].auto-size-input {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.ai-panel-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#ai-panel-settings-btn.active {
+  color: #fff;
+  border-color: var(--primary-color);
+}
+
+.ai-step-image {
+  display: block;
+  max-width: 100%;
+  max-height: 260px;
+  margin: 4px 0;
+  border-radius: 4px;
+}
+
+.ai-confirm {
+  border: 1px solid var(--primary-color);
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 13px;
+  line-height: 1.55;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .ai-panel-title {

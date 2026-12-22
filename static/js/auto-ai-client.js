@@ -62,6 +62,7 @@ export const DEFAULT_AI_SETTINGS = Object.freeze({
     model: '',
     thinkingMode: false,
     maxTokens: 0,           // 0=バックエンド任せ
+    releaseLlm: true,       // AIチャットの画像生成（ローカル・MOSS）の前にLLMをVRAMから外す
     geminiModel: '',
     geminiThinkingLevel: '',   // Gemini 4 の思考レベル（''=モデル既定。geminiThinkingLevels を参照）
     // 画像生成（Chatの画像生成ボタン）。エンジンの選択はChat側、各エンジンの設定は設定タブ

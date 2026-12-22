@@ -5,7 +5,8 @@
 // どのタブからも開ける1つのパネルで、タブごとに形（置き場所・幅・ツール・クイック操作・文脈）が変わる。
 //   - Autoタブの「ストーリー・脚本」… 右ペインの Chat の位置に固定表示。会話は作品ごと（28-auto-tab.js の autoChat）
 //   - それ以外 … 画面の右端に並べる（幅が狭いときは重ねる）。会話は全タブ共通
-// LLMの接続設定は Auto タブの設定（ccc_auto_ai_settings）を使う。ツールの往復は ../chat-tools.js。
+// AIの設定（⚙）もこのパネルの中で開く（処理は 28-auto-tab.js の initAiSettings、保存先は ccc_auto_ai_settings）。
+// ツールの往復は ../chat-tools.js、画面側のツールは 31a-ai-panel-tools.js。
 // 計画: PLAN_ai_chat_tools.md
 // ============================================================
 
@@ -14,8 +15,10 @@ import { loadAiSettings, validateAiSettings, aiChat, getBackendDefaultUrl } from
 import {
     loadServerTools, callServerTool, toFunctionTool, detectLanguage, buildToolRules, stepsToMessages, trimStep, runToolLoop,
 } from '../chat-tools.js';
-import { autoChat, openAutoAiSettings, settingsProblemMessage, withHostHint } from './28-auto-tab.js';
-import { switchTab } from './01-state.js';
+import { autoChat, initAiSettings, onAiSettingsShown, settingsProblemMessage, withHostHint } from './28-auto-tab.js';
+import { CLIENT_TOOLS, TAB_TOOLS, tabRules, pageContext } from './31a-ai-panel-tools.js';
+import { state } from './01-state.js';
+import { undo } from './07-pages.js';
 
 const PREFS_KEY = 'ccc_ai_panel';        // { open: {tab: bool}, width: {tab: px}, tools: bool }
 const CHAT_KEY = 'ccc_ai_panel_chat';    // Auto以外の会話
@@ -26,40 +29,18 @@ const WIDTH_MAX = 720;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const TABS = ['output', 'layout', 'image', 'fontmgr', 'wfmgallery', 'nanobanana', 'moss', 'ocr', 'auto', 'project', 'settings', 'help'];
-
-// タブごとの違い。width: 初期の幅、tools: 共通に足すツール、quick: クイック操作（aiPanel.quick.<id> / aiPanel.quickPrompt.<id>）
-const COMMON_TOOLS = ['get_status', 'get_queue_status', 'list_assets', 'open_tab'];
+// タブごとの違い。width: 初期の幅、quick: クイック操作（aiPanel.quick.<id> / aiPanel.quickPrompt.<id>）
+const COMMON_TOOLS = ['get_status', 'get_queue_status', 'list_assets', 'open_tab', 'generate_image'];
 const TAB_MODES = {
-    layout: { width: 320, quick: ['assets', 'vram'] },
+    layout: { width: 320, quick: ['pageCheck', 'emptyPanels', 'assets'] },
     image: { quick: ['assets', 'vram'] },
-    moss: { tools: ['list_moss_models'], quick: ['mossModels', 'vram', 'queue'] },
+    moss: { quick: ['mossModels', 'vram', 'queue'] },
     nanobanana: { quick: ['queue', 'status'] },
 };
-const modeOf = (tab) => ({ width: 380, tools: [], quick: ['vram', 'queue'], ...TAB_MODES[tab] });
+const modeOf = (tab) => ({ width: 380, quick: ['vram', 'queue'], ...TAB_MODES[tab] });
 
-// どのタブでも足す規則
-const TAB_RULES = [
-    'When the user asks to open, show or go to a screen or tab, call open_tab at once ("設定" / "settings" is the settings tab).',
-];
-
-// 画面側で動くツール
-const CLIENT_TOOLS = {
-    open_tab: {
-        def: {
-            name: 'open_tab',
-            description: 'Switch the app to another tab. output = pages and works, layout = page editor, project = script, fontmgr = fonts, wfmgallery = Workflow Studio.',
-            inputSchema: { type: 'object', properties: { tab: { type: 'string', enum: TABS, description: 'Tab to open' } }, required: ['tab'] },
-        },
-        async run({ tab }) {
-            if (!TABS.includes(tab)) return { ok: false, text: `Unknown tab: ${tab}` };
-            await switchTab(tab);
-            return { ok: true, text: JSON.stringify({ ok: true, tab }) };
-        },
-    },
-};
-
-const panel = { tab: 'output', docked: false, busy: null, live: null };   // busy: AbortController、live: 応答待ちの表示 { chat, steps }
+const panel = { tab: 'output', docked: false, busy: null, live: null, confirm: null, settings: false };
+// busy: AbortController、live: 応答待ちの表示 { key, steps }、confirm: 確認カード { key, text, resolve }、settings: 設定を表示中か
 
 // ============================================================
 // 設定と会話の保存
@@ -124,7 +105,8 @@ function inlineHtml(text) {
 function stepsHtml(steps) {
     return (steps || []).map((s) => {
         const note = !s.ok ? t('aiPanel.stepFailed') : (s.count != null ? t('aiPanel.stepCount', s.count) : '');
-        return `<details class="auto-chat-code ai-step${s.ok ? '' : ' failed'}"><summary>🔧 ${esc(s.name)}${note ? ` — ${esc(note)}` : ''}</summary><pre>${esc(JSON.stringify(s.args))}\n\n${esc(s.text)}</pre></details>`;
+        return `<details class="auto-chat-code ai-step${s.ok ? '' : ' failed'}"><summary>🔧 ${esc(s.name)}${note ? ` — ${esc(note)}` : ''}</summary><pre>${esc(JSON.stringify(s.args))}\n\n${esc(s.text)}</pre></details>`
+            + (s.image ? `<a href="${esc(s.image)}" target="_blank" rel="noopener"><img class="ai-step-image" src="${esc(s.image)}" alt="${esc(t('auto.imgOpen'))}" /></a>` : '');
     }).join('');
 }
 
@@ -145,6 +127,11 @@ function renderChat() {
     const actions = isAuto() ? autoChat.actions() : [];
     let html = msgs.map((m, i) => messageHtml(m, i, actions)).join('');
     if (panel.live?.steps.length && panel.live.key === chatKey()) html += messageHtml({ role: 'assistant', steps: panel.live.steps }, -1, []);
+    if (panel.confirm && panel.confirm.key === chatKey()) {
+        html += `<div class="ai-confirm"><div class="auto-chat-body">${esc(panel.confirm.text)}</div><div class="auto-chat-actions">
+            <button class="btn small primary" data-confirm="yes">${esc(t('aiPanel.confirmYes'))}</button>
+            <button class="btn small secondary" data-confirm="no">${esc(t('aiPanel.confirmNo'))}</button></div></div>`;
+    }
     box.innerHTML = html || `<div class="auto-empty">${esc(t(isAuto() ? 'auto.chatEmpty' : 'aiPanel.empty'))}</div>`;
     box.scrollTop = box.scrollHeight;
 }
@@ -163,8 +150,11 @@ function renderControls() {
     $('ai-panel-quick').innerHTML = quickItems().map((q) => `<button class="auto-mini-btn" data-quick="${esc(q.id)}">${esc(q.label)}</button>`).join('');
     $('ai-panel-quick').querySelectorAll('button').forEach((b) => { b.disabled = !!panel.busy || blocked; });
     $('ai-panel-context-row').style.display = isAuto() ? '' : 'none';
-    $('ai-panel-undo-btn').style.display = isAuto() ? '' : 'none';
-    $('ai-panel-undo-btn').disabled = !!panel.busy || !autoChat.canUndo();
+    // Autoは脚本・ストーリーの反映、レイアウトはページの「元に戻す」
+    const undoBtn = $('ai-panel-undo-btn');
+    undoBtn.style.display = isAuto() || panel.tab === 'layout' ? '' : 'none';
+    undoBtn.textContent = t(isAuto() ? 'auto.chatUndo' : 'aiPanel.undoPage');
+    undoBtn.disabled = !!panel.busy || (isAuto() && !autoChat.canUndo());
     $('ai-panel-tools').checked = prefs().tools && !gemini;
     $('ai-panel-tools').disabled = gemini;
     $('ai-panel-tools-row').title = t(gemini ? 'aiPanel.toolsGemini' : 'aiPanel.toolsTitle');
@@ -196,6 +186,9 @@ function refreshAiPanel(tabId) {
     const btn = $('ai-panel-toggle');
     btn.classList.toggle('active', open);
     btn.disabled = docked;
+    $('ai-panel-main').style.display = panel.settings ? 'none' : '';
+    $('ai-panel-settings').style.display = panel.settings ? '' : 'none';
+    $('ai-panel-settings-btn').classList.toggle('active', panel.settings);
     if (!open) return notifyResize(moved || tabChanged);
     if (tabChanged && !panel.busy) setStatus('', '');
     renderControls();
@@ -206,6 +199,37 @@ function refreshAiPanel(tabId) {
 // 作業領域の幅が変わるので、キャンバスを合わせ直してもらう（各タブは resize イベントで再描画する）
 function notifyResize(needed) {
     if (needed) requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+}
+
+function toggleSettings(show) {
+    panel.settings = show;
+    refreshAiPanel();
+    if (show) onAiSettingsShown();
+}
+
+// 設定を開く（パネルが閉じていれば開く）
+function showAiPanelSettings() {
+    if (!panel.docked) setOpen(true);
+    toggleSettings(true);
+}
+
+// 会話の中に確認カードを出し、押されるまで待つ。パネルを閉じていても気付けるように開く
+function askConfirm(key, text) {
+    return new Promise((resolve) => {
+        panel.confirm = { key, text, resolve };
+        if (!panel.docked && !prefs().open[panel.tab]) setOpen(true);
+        setStatus('busy', t('aiPanel.waitingConfirm'));
+        renderChat();
+    });
+}
+
+function answerConfirm(yes) {
+    const c = panel.confirm;
+    if (!c) return;
+    panel.confirm = null;
+    setStatus('busy', t('auto.chatThinking'));
+    renderChat();
+    c.resolve(yes);
 }
 
 function setOpen(open) {
@@ -220,12 +244,16 @@ function setOpen(open) {
 // 送信
 // ============================================================
 
-async function buildTools(tab) {
-    const names = [...COMMON_TOOLS, ...modeOf(tab).tools];
+async function buildTools(tab, ctx) {
+    const names = [...COMMON_TOOLS, ...(TAB_TOOLS[tab] || [])];
     const server = (await loadServerTools()).filter((d) => names.includes(d.name));
     const handlers = {};
     server.forEach((d) => { handlers[d.name] = { run: (args, signal) => callServerTool(d.name, args, signal) }; });
-    const client = names.filter((n) => CLIENT_TOOLS[n]).map((n) => { handlers[n] = CLIENT_TOOLS[n]; return CLIENT_TOOLS[n].def; });
+    const client = names.filter((n) => CLIENT_TOOLS[n]).map((n) => {
+        const tool = CLIENT_TOOLS[n];
+        handlers[n] = { ...tool, run: (args, signal) => tool.run(args, signal, ctx) };
+        return tool.def;
+    });
     return { tools: [...server, ...client].map(toFunctionTool), handlers };
 }
 
@@ -235,13 +263,17 @@ function errorMessage(e, settings, usedTools) {
     return t('auto.statusError', withHostHint(e?.message || String(e), url));
 }
 
-async function send(text, { forceContext = false } = {}) {
+async function send(text, { forceContext = false, noTools = false } = {}) {
     const content = (text || '').trim();
     const auto = isAuto();
     if (!content || panel.busy || (auto && autoChat.busy())) return;
     const settings = loadAiSettings();
     const problem = validateAiSettings(settings);
-    if (problem) { setStatus('error', settingsProblemMessage(problem)); return; }
+    if (problem) {
+        showAiPanelSettings();
+        setStatus('error', settingsProblemMessage(problem));
+        return;
+    }
 
     const tab = panel.tab;
     const chat = currentChat();   // 応答待ちの間にタブや作品が変わっても、送った会話へ返す
@@ -251,20 +283,28 @@ async function send(text, { forceContext = false } = {}) {
 
     const abort = new AbortController();
     const steps = [];
-    const useTools = prefs().tools && settings.engine !== 'gemini';
+    const key = chatKey();
+    const useTools = !noTools && prefs().tools && settings.engine !== 'gemini';
     panel.busy = abort;
-    panel.live = { key: chatKey(), steps };
+    panel.live = { key, steps };
     if (auto) autoChat.setBusy(true);
     setStatus('busy', t('auto.chatThinking'));
     renderControls();
     renderChat();
 
     try {
-        const { tools, handlers } = useTools ? await buildTools(tab) : { tools: undefined, handlers: {} };
+        const { tools, handlers } = useTools ? await buildTools(tab, {
+            tab,
+            userText: content,
+            alive: chat.alive,
+            confirm: (message) => askConfirm(key, message),
+            status: (message) => setStatus('busy', message),
+        }) : { tools: undefined, handlers: {} };
         const system = [
-            auto ? autoChat.system(forceContext || $('ai-panel-context').checked) : '',
-            useTools ? buildToolRules(tab, TAB_RULES, detectLanguage(content, getLang()))
+            useTools ? buildToolRules(tab, tabRules(tab), detectLanguage(content, getLang()))
                 : (auto ? '' : t('aiPanel.systemNoTools')),
+            auto ? autoChat.system(forceContext || $('ai-panel-context').checked, useTools) : '',
+            tab === 'layout' ? pageContext() : '',
         ].filter(Boolean).join('\n\n');
         const base = [{ role: 'system', content: system }, ...stepsToMessages(chat.messages(), settings.backend, useTools)];
         const reply = await runToolLoop({
@@ -272,8 +312,8 @@ async function send(text, { forceContext = false } = {}) {
             handlers,
             signal: abort.signal,
             ask: (extra, withTools) => aiChat(settings, [...base, ...extra], { tools: withTools ? tools : undefined, signal: abort.signal }),
-            onStart: (name) => setStatus('busy', t('aiPanel.running', name)),
-            onStep: (step) => { steps.push(trimStep(step)); setStatus('busy', t('auto.chatThinking')); renderChat(); },
+            onStart: (name) => { panel.running = name; setStatus('busy', t('aiPanel.running', name)); },
+            onStep: (step) => { panel.running = null; steps.push(trimStep(step)); setStatus('busy', t('auto.chatThinking')); renderChat(); },
         });
         const answer = (reply.content || '').trim();
         // 小型モデルは操作の後に何も返さないことがある。操作が全部成功していればエラーにしない
@@ -284,7 +324,7 @@ async function send(text, { forceContext = false } = {}) {
     } catch (e) {
         // 実行済みのツールは、返答がなくても会話に残す
         if (steps.length && chat.alive()) add({ role: 'assistant', content: '', steps });
-        if (abort.signal.aborted) setStatus('', t('aiPanel.stopped'));
+        if (abort.signal.aborted) setStatus('', t(panel.running === 'generate_image' ? 'aiPanel.stoppedGenerating' : 'aiPanel.stopped'));
         else {
             console.error('[AI panel]', e);
             setStatus('error', errorMessage(e, settings, useTools));
@@ -292,6 +332,8 @@ async function send(text, { forceContext = false } = {}) {
     } finally {
         panel.busy = null;
         panel.live = null;
+        panel.running = null;
+        panel.confirm = null;
         if (auto) autoChat.setBusy(false);
         renderControls();
         renderChat();
@@ -299,6 +341,8 @@ async function send(text, { forceContext = false } = {}) {
 }
 
 function onMessagesClick(e) {
+    const answer = e.target.closest('[data-confirm]')?.dataset.confirm;
+    if (answer) { answerConfirm(answer === 'yes'); return; }
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (!act) return;
     const msg = currentChat().messages()[Number(e.target.closest('.auto-chat-msg')?.dataset.i)];
@@ -332,7 +376,7 @@ function bindResize() {
 function initAiPanel() {
     $('ai-panel-toggle').addEventListener('click', () => setOpen(!prefs().open[panel.tab]));
     $('ai-panel-close-btn').addEventListener('click', () => setOpen(false));
-    $('ai-panel-settings-btn').addEventListener('click', openAutoAiSettings);
+    $('ai-panel-settings-btn').addEventListener('click', () => toggleSettings(!panel.settings));
     $('ai-panel-send-btn').addEventListener('click', () => (panel.busy ? panel.busy.abort() : send($('ai-panel-input').value)));
     $('ai-panel-input').addEventListener('keydown', (e) => {
         // 日本語IMEの変換確定のEnterでは送信しない
@@ -348,9 +392,15 @@ function initAiPanel() {
         if (!item) return;
         const problem = isAuto() ? autoChat.quickProblem(id) : '';
         if (problem) setStatus('error', problem);
-        else send(item.prompt, { forceContext: true });   // Autoのクイック操作は今のストーリー・脚本が前提
+        // Autoのクイック操作は今のストーリー・脚本が前提。結果は返答の下のボタンで確かめてから反映するので、ツールは使わない
+        else send(item.prompt, { forceContext: true, noTools: isAuto() });
     });
-    $('ai-panel-undo-btn').addEventListener('click', () => { if (autoChat.undo()) setStatus('ok', t('auto.chatUndone')); });
+    $('ai-panel-undo-btn').addEventListener('click', async () => {
+        if (isAuto()) {
+            if (autoChat.undo()) setStatus('ok', t('auto.chatUndone'));
+        } else if (!state.history.length) setStatus('', t('page.msgNoHistory'));
+        else { await undo(); setStatus('ok', t('auto.chatUndone')); }
+    });
     $('ai-panel-clear-btn').addEventListener('click', () => {
         const chat = currentChat();
         if (chat.messages().length && !confirm(t('auto.chatConfirmClear'))) return;
@@ -360,6 +410,7 @@ function initAiPanel() {
     });
     $('ai-panel-messages').addEventListener('click', onMessagesClick);
     bindResize();
+    initAiSettings();
     refreshAiPanel(document.querySelector('.tab-btn.active')?.dataset.tab || 'output');
 }
 
@@ -368,4 +419,4 @@ function syncAiPanelControls() {
     if (isAuto()) renderControls();
 }
 
-export { initAiPanel, refreshAiPanel, syncAiPanelControls };
+export { initAiPanel, refreshAiPanel, showAiPanelSettings, syncAiPanelControls };

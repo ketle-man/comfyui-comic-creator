@@ -87,6 +87,38 @@ export function stepsToMessages(chat, backend, withTools) {
 export const trimStep = (s) => (s.text.length > KEEP_RESULT_CHARS
     ? { ...s, text: `${s.text.slice(0, KEEP_RESULT_CHARS)}\n... [shortened; call the tool again if you need it]` } : s);
 
+// 停止されたら、時間のかかる処理の終わりを待たずに抜ける（処理そのものは続く）
+function orAborted(promise, signal) {
+    if (!signal) return promise;
+    return new Promise((resolve, reject) => {
+        const stop = () => reject(signal.reason);
+        signal.addEventListener('abort', stop, { once: true });
+        promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+    });
+}
+
+// 小型モデルは長い引数のとき、ツールを呼ばずに set_story(story="…") と本文に書くことがある。
+// 返答全体がその形で、使えるツールの名前のときだけ、ツールの呼び出しとして扱う
+export function callFromText(content, names) {
+    const text = String(content || '').trim().replace(/^```\w*\s*|\s*```$/g, '');
+    const m = text.match(/^(\w+)\s*\(([\s\S]*)\)$/);
+    if (!m || !names.includes(m[1])) return null;
+    const unescapeText = (s) => s.replace(/\\(n|t|r|"|'|\\)/g, (_, k) => ({ n: '\n', t: '\t', r: '' }[k] ?? k));
+    const body = m[2].trim();
+    let args = {};
+    if (body.startsWith('{')) {
+        try { args = JSON.parse(body); } catch { return null; }
+    } else {
+        const pair = /\s*(\w+)\s*[=:]\s*("(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'|-?\d+(?:\.\d+)?)\s*(?:,|$)/y;
+        while (pair.lastIndex < body.length) {
+            const p = pair.exec(body);
+            if (!p) return null;
+            args[p[1]] = /^["']/.test(p[2]) ? unescapeText(p[2].slice(1, -1)) : Number(p[2]);
+        }
+    }
+    return { function: { name: m[1], arguments: args } };
+}
+
 function parseArgs(call) {
     const raw = call.function?.arguments ?? call.arguments;
     if (raw == null || raw === '') return {};
@@ -105,7 +137,8 @@ function stable(v) {
  * ツールを呼ばない返答が来るまで、実行と聞き直しを繰り返す。戻り値は最後の返答 { content }。
  *
  * ask(extra, useTools) … extra（この送信で増えたツールの往復）を足してLLMへ聞く → { content, toolCalls }
- * handlers             … { 名前: { run(args, signal) -> { ok, text, count? }, maxCalls?, repeat? } }
+ * handlers             … { 名前: { run(args, signal) -> { ok, text, count?, image? }, maxCalls?, repeat? } }
+ *                        結果に stop（文）があれば、LLMへ聞き直さず、その文を返答にして終える
  *                        repeat: 同じ引数での呼び直しを許す（間の操作で結果が変わるツール）
  * onStart(name) / onStep(step) … 表示用
  */
@@ -113,9 +146,23 @@ export async function runToolLoop({ ask, backend, handlers, signal, onStart, onS
     const extra = [];
     const seen = new Set();
     const used = {};
-    let reply = await ask(extra, true);
+    const names = Object.keys(handlers);
+    const askWithTools = async (allow) => {
+        const r = await ask(extra, allow);
+        const written = allow && !r.toolCalls?.length ? callFromText(r.content, names) : null;
+        return written ? { content: '', toolCalls: [written] } : r;
+    };
+    let reply = await askWithTools(true);
+    // 「set_story を呼びます」と言うだけで終わることがあるため、ツール名を挙げただけの返答には1回だけ促す
+    if (!reply.toolCalls?.length && names.some((n) => n.includes('_') && reply.content?.includes(n))) {
+        const first = reply;
+        extra.push({ role: 'assistant', content: first.content }, { role: 'user', content: 'You only wrote about the tool. Call it now with the complete arguments.' });
+        reply = await askWithTools(true);
+        if (!reply.toolCalls?.length) return first;
+    }
     for (let round = 1; reply.toolCalls?.length; round++) {
         const steps = [];
+        let stop = '';
         for (const call of reply.toolCalls) {
             signal?.throwIfAborted();
             const name = toolName(call);
@@ -137,23 +184,26 @@ export async function runToolLoop({ ask, backend, handlers, signal, onStart, onS
                 used[name] = (used[name] || 0) + 1;
                 onStart?.(name);
                 try {
-                    out = await handler.run(args, signal);
+                    out = await orAborted(Promise.resolve(handler.run(args, signal)), signal);
                 } catch (e) {
                     signal?.throwIfAborted();
                     out = { ok: false, text: `Error: ${e.message}` };
                 }
             }
-            const step = { name, args: args || {}, ok: !!out.ok, text: String(out.text ?? ''), count: out.count ?? null };
+            const step = { name, args: args || {}, ok: !!out.ok, text: String(out.text ?? ''), count: out.count ?? null, ...(out.image ? { image: out.image } : {}) };
             steps.push(step);
             if (shown) onStep?.(step);
+            if (out.stop) { stop = out.stop; break; }
         }
+        if (stop) return { content: stop };
         extra.push(...toolMessages(steps, backend, reply.content || '', `r${round}`));
         signal?.throwIfAborted();
         const last = round >= MAX_TOOL_ROUNDS;
-        reply = await ask(extra, !last);
+        reply = await askWithTools(!last);
         if (last) break;
     }
     // 小型モデルはツールの後に空で返すことがあるため、1回だけ聞き直す
     if (!reply.content?.trim() && extra.length) reply = await ask(extra, false);
-    return reply;
+    // ツールを使えない往復でも、呼び出しの記法を本文に書くモデルがある。利用者には見せない
+    return { ...reply, content: (reply.content || '').replace(/<tool_call>[\s\S]*?(?:<\/tool_call>|$)/g, '').trim() };
 }
