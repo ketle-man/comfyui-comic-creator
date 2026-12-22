@@ -25,6 +25,7 @@ import { generateAutoImage, listWorkflowFilenames } from './28a-auto-image.js';
 import { attachTranslateButton, refreshTranslateButtons } from '../prompt-translate.js';
 import { LAYOUT_STYLES, READING_ORDERS } from '../auto-layout-core.js';
 import { initAutoLayoutSubtab } from './28b-auto-layout-tab.js';
+import { refreshAiPanel, syncAiPanelControls, showAiPanelSettings } from './31-ai-panel.js';
 import { estimateScript } from '../auto-decision.js';
 import { getDecisionSettings, testDecisionConnection } from '../decision-client.js';
 
@@ -36,7 +37,7 @@ const CHAT_MAX_MESSAGES = 60;             // 作品に保存するチャット�
 const UNDO_MAX = 10;                      // 「Chatの返答を反映」の取り消し履歴の上限
 const IMAGES_MAX = 30;                    // 作品に記録する生成画像の上限（ファイル自体は output/cc_auto/ に残る）
 
-const auto = { work: null, inited: false, busy: false, settingsOpened: false, undo: [] };
+const auto = { work: null, inited: false, busy: false, undo: [] };
 
 function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -163,12 +164,12 @@ function setStatus(id, kind, text) {
 }
 
 // 接続失敗時、ページのホスト名（127.0.0.1/localhost）と接続先が食い違っていれば対処のヒントを付ける
-function withHostHint(message, url) {
+export function withHostHint(message, url) {
     const suggest = message === 'Failed to fetch' ? suggestHostMatchedUrl(url) : '';
     return suggest ? `${message}\n${t('auto.msgHostHint', location.hostname, suggest)}` : message;
 }
 
-function settingsProblemMessage(code) {
+export function settingsProblemMessage(code) {
     return { noModel: t('auto.errNoModel'), invalidUrl: t('auto.errInvalidUrl'), noGeminiModel: t('auto.errNoGeminiModel') }[code] || code;
 }
 
@@ -180,7 +181,8 @@ function updateButtons() {
     if (create) create.disabled = auto.busy;
     if (sample) sample.disabled = auto.busy;
     if (script) script.disabled = auto.busy || !hasStory;   // ストーリーが空の間は脚本を作成できない（2段階の徹底）
-    ['auto-chat-send-btn', 'auto-chat-tool-run-btn', 'auto-img-make-prompt-btn', 'auto-img-generate-btn', 'auto-script-decide-btn'].forEach((id) => { const b = $(id); if (b) b.disabled = auto.busy; });
+    ['auto-img-make-prompt-btn', 'auto-img-generate-btn', 'auto-script-decide-btn'].forEach((id) => { const b = $(id); if (b) b.disabled = auto.busy; });
+    syncAiPanelControls();
 }
 
 async function runBusy(statusId, busyText, fn) {
@@ -390,38 +392,46 @@ function showRawOutput(raw) {
     box.open = false;
 }
 
+// ストーリーから脚本を作って反映する。戻り値: { ok, kind, message, pages }。busy管理・上書きの確認は呼び出し側
+// retry: 出力が崩れて読み取れなかったとき、もう1回だけ作り直す（チャットから使うとき。小型モデルは壊れたJSONを返すことがある）
+async function createScriptFromStory(settings, { statusId, signal, retry = false } = {}) {
+    const work = auto.work;
+    showRawOutput('');
+    const { content } = await aiChat(settings, buildScriptMessages({ story: work.story.trim(), theme: work.theme, pageCount: work.pageCount, lang: getLang() }), { json: true, signal });
+    const raw = (content || '').trim();
+    if (!raw) throw new Error(t('auto.errEmptyResponse'));
+    if (auto.work !== work) return { ok: false, kind: 'error', message: t('aiPanel.workChanged') };
+    const parsed = parseScriptResponse(raw);
+    if (!parsed && retry) return createScriptFromStory(settings, { statusId, signal });
+    if (!parsed) {
+        showRawOutput(raw);
+        return { ok: false, kind: 'error', message: t('auto.errParseFailed') };
+    }
+    pushUndo();
+    work.script = parsed.script;
+    saveCurrent();
+    renderScript();
+    // 'json-repaired'（末尾の閉じ括弧を補って復元）・'lines'（行ベース復元）は
+    // どちらもLLM出力が崩れていた復元経路なので、内容確認を促し生出力も表示する
+    if (parsed.method !== 'json') showRawOutput(raw);
+    const pages = parsed.script.pages.length;
+    const message = parsed.method !== 'json' ? t('auto.statusScriptRecovered', pages) : t('auto.statusScriptDone', pages);
+    setStatus(statusId, 'ok', message);
+    // 設定で意思決定モデルの推定がONなら、続けてフキダシの形・重要度を推定する
+    const decision = await estimateWithDecisionModel(statusId);
+    return { ok: true, kind: decision?.kind || 'ok', message: decision ? `${message}\n${decision.text}` : message, pages };
+}
+
 async function onCreateScript() {
-    const story = auto.work.story.trim();
-    if (!story) { setStatus('auto-script-status', 'error', t('auto.errStoryEmpty')); return; }
+    if (!auto.work.story.trim()) { setStatus('auto-script-status', 'error', t('auto.errStoryEmpty')); return; }
     const settings = loadAiSettings();
     const problem = validateAiSettings(settings);
     if (problem) { setStatus('auto-script-status', 'error', settingsProblemMessage(problem)); return; }
     if (auto.work.script.pages.length && !confirm(t('auto.confirmOverwriteScript'))) return;
 
-    showRawOutput('');
     await runBusy('auto-script-status', t('auto.statusGeneratingScript'), async () => {
-        const { content } = await aiChat(settings, buildScriptMessages({ story, theme: auto.work.theme, pageCount: auto.work.pageCount, lang: getLang() }), { json: true });
-        const raw = (content || '').trim();
-        if (!raw) throw new Error(t('auto.errEmptyResponse'));
-        const parsed = parseScriptResponse(raw);
-        if (!parsed) {
-            showRawOutput(raw);
-            setStatus('auto-script-status', 'error', t('auto.errParseFailed'));
-            return;
-        }
-        auto.work.script = parsed.script;
-        saveCurrent();
-        renderScript();
-        // 'json-repaired'（末尾の閉じ括弧を補って復元）・'lines'（行ベース復元）は
-        // どちらもLLM出力が崩れていた復元経路なので、内容確認を促し生出力も表示する
-        if (parsed.method !== 'json') showRawOutput(raw);
-        const doneMsg = parsed.method !== 'json'
-            ? t('auto.statusScriptRecovered', parsed.script.pages.length)
-            : t('auto.statusScriptDone', parsed.script.pages.length);
-        setStatus('auto-script-status', 'ok', doneMsg);
-        // 設定で意思決定モデルの推定がONなら、続けてフキダシの形・重要度を推定する
-        const decision = await estimateWithDecisionModel('auto-script-status');
-        if (decision) setStatus('auto-script-status', decision.kind, `${doneMsg}\n${decision.text}`);
+        const res = await createScriptFromStory(settings, { statusId: 'auto-script-status' });
+        setStatus('auto-script-status', res.kind, res.message);
     });
 }
 
@@ -530,7 +540,7 @@ function onAddPage() {
 }
 
 // ============================================================
-// 右ペイン: 設定（WFS AI TOOL の設定と同じ項目。CC側に保存）
+// AIの設定（WFS AI TOOL の設定と同じ項目。CC側に保存）。画面はAIチャットパネルの中にある（⚙ボタン）
 // ============================================================
 
 function checkedValue(name) {
@@ -567,6 +577,7 @@ function renderSettings() {
     fillSelect('auto-model-select', [], s.model);
     $('auto-thinking').checked = !!s.thinkingMode;
     $('auto-max-tokens').value = s.maxTokens || 0;
+    $('auto-release-llm').checked = s.releaseLlm !== false;
     fillSelect('auto-gemini-model-select', [], s.geminiModel);
     renderGeminiThinking(s.geminiThinkingLevel);
     updateEngineSections();
@@ -685,6 +696,7 @@ function onSaveSettings() {
         model: $('auto-model-select').value,
         thinkingMode: $('auto-thinking').checked,
         maxTokens: Math.max(0, parseInt($('auto-max-tokens').value, 10) || 0),
+        releaseLlm: $('auto-release-llm').checked,
         geminiModel: $('auto-gemini-model-select').value,
         geminiThinkingLevel: geminiThinkingLevels($('auto-gemini-model-select').value).length ? $('auto-gemini-thinking').value : '',
         imgLocalWfEnabled: $('auto-img-wf-enabled').checked,
@@ -702,6 +714,7 @@ function onSaveSettings() {
         decisionImportance: $('auto-decision-importance').checked,
     });
     updateDecideButton();
+    refreshAiPanel();
     setStatus('auto-settings-status', 'ok', t('auto.msgSettingsSaved'));
 }
 
@@ -770,138 +783,41 @@ function onScriptDecide() {
 
 function switchRightTab(name) {
     document.querySelectorAll('[data-auto-right]').forEach((btn) => btn.classList.toggle('active', btn.dataset.autoRight === name));
-    ['chat', 'image', 'settings'].forEach((key) => { $('auto-right-' + key).style.display = key === name ? '' : 'none'; });
-    if (name === 'settings') renderDecisionInfo();
-    if (name === 'settings' && !auto.settingsOpened) {
-        auto.settingsOpened = true;
-        // 初回に開いたとき、保存済みの接続先からモデル一覧を静かに更新する
-        if (checkedValue('auto-engine') === 'gemini') refreshGeminiModels(true);
-        else refreshLocalModels(true);
-        refreshWorkflowList(true);
-    }
+    ['chat', 'image'].forEach((key) => { $('auto-right-' + key).style.display = key === name ? '' : 'none'; });
 }
 
 // ============================================================
-// 右ペイン: Chat（ストーリー・脚本の相談と編集、Auto向けツール）
+// Chat（ストーリー・脚本の相談と編集）
+// 画面と送信は共通のAIチャットパネル（31-ai-panel.js）が受け持ち、ここは作品に関わる部分だけを autoChat として渡す。
 // 返答は自動では反映せず、返答の下の「ストーリーに反映」「脚本に反映」ボタンで中央ペインへ反映する
-// （反映前に確認でき、直前の状態へ戻せる）。ツール呼び出し（LLMによる直接編集）には依存しない。
+// （反映前に確認でき、直前の状態へ戻せる）。
 // ============================================================
-
-// Chatの本文を表示用HTMLにする。``` で囲まれたコードブロック（脚本JSON等）は長くなりがちなので折りたたむ。
-function chatBodyHtml(content) {
-    const fence = /```[A-Za-z]*\s*([\s\S]*?)```/g;
-    let html = '';
-    let last = 0;
-    let m;
-    while ((m = fence.exec(content)) !== null) {
-        html += esc(content.slice(last, m.index));
-        html += `<details class="auto-chat-code"><summary>${esc(t('auto.chatCodeBlock'))}</summary><pre>${esc(m[1].trim())}</pre></details>`;
-        last = fence.lastIndex;
-    }
-    return html + esc(content.slice(last));
-}
-
-function renderChat() {
-    const box = $('auto-chat-messages');
-    const msgs = auto.work.chat;
-    if (!msgs.length) {
-        box.innerHTML = `<div class="auto-empty">${esc(t('auto.chatEmpty'))}</div>`;
-        return;
-    }
-    box.innerHTML = msgs.map((m, i) => {
-        const isAi = m.role === 'assistant';
-        const actions = isAi ? `
-            <div class="auto-chat-actions">
-                <button class="auto-mini-btn" data-act="apply-story">${esc(t('auto.chatApplyStory'))}</button>
-                <button class="auto-mini-btn" data-act="apply-script">${esc(t('auto.chatApplyScript'))}</button>
-                <button class="auto-mini-btn" data-act="to-image">${esc(t('auto.imgToPrompt'))}</button>
-                <button class="auto-mini-btn" data-act="copy">${esc(t('auto.chatCopy'))}</button>
-            </div>` : '';
-        return `
-            <div class="auto-chat-msg ${m.role}" data-i="${i}">
-                <div class="auto-chat-role">${esc(t(isAi ? 'auto.chatRoleAssistant' : 'auto.chatRoleUser'))}</div>
-                <div class="auto-chat-body">${chatBodyHtml(m.content)}</div>${actions}
-            </div>`;
-    }).join('');
-    box.scrollTop = box.scrollHeight;
-}
-
-function updateUndoButton() {
-    $('auto-chat-undo-btn').disabled = auto.undo.length === 0;
-}
 
 function pushUndo() {
     auto.undo.push({ story: auto.work.story, script: JSON.parse(JSON.stringify(auto.work.script)) });
     if (auto.undo.length > UNDO_MAX) auto.undo.shift();
-    updateUndoButton();
+    refreshAiPanel();
 }
 
-function onChatUndo() {
+function undoApply() {
     const snap = auto.undo.pop();
-    if (!snap) return;
+    if (!snap) return false;
     auto.work.story = snap.story;
     auto.work.script = snap.script;
     saveCurrent();
     renderLeftAndStory();
     renderScript();
     updateButtons();
-    updateUndoButton();
-    setStatus('auto-chat-status', 'ok', t('auto.chatUndone'));
+    refreshAiPanel();
+    return true;
 }
 
-async function sendChat(text, { forceContext = false } = {}) {
-    const content = (text || '').trim();
-    if (!content || auto.busy) return;
-    const settings = loadAiSettings();
-    const problem = validateAiSettings(settings);
-    if (problem) { setStatus('auto-chat-status', 'error', settingsProblemMessage(problem)); return; }
-
-    const work = auto.work;
-    work.chat = [...work.chat, { role: 'user', content }].slice(-CHAT_MAX_MESSAGES);
-    saveCurrent();
-    renderChat();
-    $('auto-chat-input').value = '';
-
-    const includeContext = forceContext || $('auto-chat-context').checked;
-    const messages = [
-        buildChatSystemMessage({ theme: work.theme, pageCount: work.pageCount, story: work.story, script: work.script, includeContext, lang: getLang() }),
-        ...work.chat.map((m) => ({ role: m.role, content: m.content })),
-    ];
-    await runBusy('auto-chat-status', t('auto.chatThinking'), async () => {
-        const { content: reply } = await aiChat(settings, messages);
-        const answer = (reply || '').trim();
-        if (!answer) throw new Error(t('auto.errEmptyResponse'));
-        if (auto.work !== work) return;   // 応答待ちの間に別の作品へ切り替えた場合は、返答を捨てる
-        work.chat = [...work.chat, { role: 'assistant', content: answer }].slice(-CHAT_MAX_MESSAGES);
-        saveCurrent();
-        renderChat();
-        setStatus('auto-chat-status', '', '');
-    });
-}
-
-function onChatToolRun() {
-    const tool = AUTO_TOOLS.find((x) => x.id === $('auto-chat-tool').value);
-    if (!tool) return;
-    if (tool.id === 'dialogue-polish') {
-        if (!auto.work.script.pages.length) { setStatus('auto-chat-status', 'error', t('auto.errScriptEmpty')); return; }
-    } else if (!auto.work.story.trim()) {
-        setStatus('auto-chat-status', 'error', t('auto.errStoryEmpty'));
-        return;
-    }
-    sendChat(getToolPrompt(tool.id, getLang()), { forceContext: true });   // ツールは現在のストーリー・脚本が前提のため、文脈は常に含める
-}
-
-function onChatClick(e) {
-    const btn = e.target.closest('[data-act]');
-    if (!btn) return;
-    const msg = auto.work.chat[Number(btn.closest('.auto-chat-msg')?.dataset.i)];
-    if (!msg) return;
-    const act = btn.dataset.act;
-    if (act === 'copy') {
-        navigator.clipboard?.writeText(msg.content).then(() => setStatus('auto-chat-status', 'ok', t('auto.chatCopied'))).catch(() => {});
-    } else if (act === 'to-image') {
+// 返答の下のボタン。status(kind, text) はパネルの状態表示
+function onChatAction(act, msg, status) {
+    if (act === 'to-image') {
         // 返答（場面の説明など）を画像プロンプト欄へ移す。「プロンプトを作成」で画像向けに書き直せる
         $('auto-img-prompt').value = msg.content.replace(/```[A-Za-z]*\s*[\s\S]*?```/g, '').trim();
+        showStorySubtab();
         switchRightTab('image');
         $('auto-img-prompt').focus();
     } else if (act === 'apply-story') {
@@ -912,10 +828,10 @@ function onChatClick(e) {
         renderLeftAndStory();
         updateButtons();
         switchCenterTab('story');
-        setStatus('auto-chat-status', 'ok', t('auto.chatAppliedStory'));
+        status('ok', t('auto.chatAppliedStory'));
     } else if (act === 'apply-script') {
         const parsed = parseScriptResponse(msg.content);
-        if (!parsed) { setStatus('auto-chat-status', 'error', t('auto.chatApplyScriptFailed')); return; }
+        if (!parsed) { status('error', t('auto.chatApplyScriptFailed')); return; }
         if (auto.work.script.pages.length && !confirm(t('auto.confirmOverwriteScript'))) return;
         pushUndo();
         auto.work.script = parsed.script;
@@ -923,14 +839,130 @@ function onChatClick(e) {
         renderScript();
         switchCenterTab('script');
         const doneMsg = t('auto.chatAppliedScript', parsed.script.pages.length);
-        setStatus('auto-chat-status', 'ok', doneMsg);
+        status('ok', doneMsg);
         if (!decisionEnabled()) return;
         // 反映前の状態はpushUndo済みなので、「反映を元に戻す」で推定結果ごと戻せる
-        runBusy('auto-chat-status', t('auto.decisionRunning', 0, '…'), async () => {
-            const decision = await estimateWithDecisionModel('auto-chat-status');
-            if (decision) setStatus('auto-chat-status', decision.kind, `${doneMsg}\n${decision.text}`);
+        runBusy('ai-panel-status', t('auto.decisionRunning', 0, '…'), async () => {
+            const decision = await estimateWithDecisionModel('ai-panel-status');
+            if (decision) status(decision.kind, `${doneMsg}\n${decision.text}`);
         });
     }
+}
+
+export const autoChat = {
+    key: () => getAutoWork().id,
+    // 送信時の作品に結び付いた会話。応答待ちの間に別の作品へ切り替えた場合は alive() が false になり、返答を捨てる
+    session() {
+        const work = getAutoWork();
+        return {
+            messages: () => work.chat,
+            save(list) { work.chat = list.slice(-CHAT_MAX_MESSAGES); if (auto.work === work) saveCurrent(); },
+            alive: () => auto.work === work,
+        };
+    },
+    actions: () => [
+        { act: 'apply-story', label: t('auto.chatApplyStory') },
+        { act: 'apply-script', label: t('auto.chatApplyScript') },
+        { act: 'to-image', label: t('auto.imgToPrompt') },
+    ],
+    onAction: onChatAction,
+    quick: () => AUTO_TOOLS.map((tool) => ({ id: tool.id, label: t(tool.labelKey), prompt: getToolPrompt(tool.id, getLang()) })),
+    quickProblem(id) {
+        if (id === 'dialogue-polish') return auto.work.script.pages.length ? '' : t('auto.errScriptEmpty');
+        return auto.work.story.trim() ? '' : t('auto.errStoryEmpty');
+    },
+    system(includeContext, useTools) {
+        const { theme, pageCount, story, script } = getAutoWork();
+        return buildChatSystemMessage({ theme, pageCount, story, script, includeContext, lang: getLang(), useTools }).content;
+    },
+    busy: () => auto.busy,
+    setBusy(busy) { auto.busy = busy; updateButtons(); },
+    canUndo: () => auto.undo.length > 0,
+    undo: undoApply,
+};
+
+function showStorySubtab() {
+    document.querySelector('[data-auto-subtab="story"]').click();
+}
+
+// ============================================================
+// AIチャットのツールから使う処理（31a-ai-panel-tools.js）。どれも「反映を元に戻す」で戻せる
+// ============================================================
+
+export const autoTools = {
+    getStory() {
+        const { theme, pageCount, story, script } = getAutoWork();
+        return { theme, page_count: pageCount, story, script: { pages: script.pages } };
+    },
+    setStory(story) {
+        pushUndo();
+        auto.work.story = story.trim();
+        saveCurrent();
+        renderLeftAndStory();
+        updateButtons();
+        switchCenterTab('story');
+    },
+    async createScript(signal) {
+        const res = await createScriptFromStory(loadAiSettings(), { statusId: 'auto-script-status', signal, retry: true });
+        setStatus('auto-script-status', res.kind, res.message);
+        if (res.ok) switchCenterTab('script');
+        return res;
+    },
+    // 番号は1始まり。戻り値: エラー文（英語、LLM向け）。成功なら ''
+    editDialogue(page, panel, line, text) {
+        const pages = auto.work.script.pages;
+        if (!pages.length) return 'The script is empty. Create it with create_script first.';
+        const panels = pages[page - 1]?.panels;
+        if (!panels) return `There is no page ${page}. The script has ${pages.length} pages.`;
+        if (!panels[panel - 1]) return `There is no panel ${panel} on page ${page}. It has ${panels.length} panels.`;
+        const lines = panels[panel - 1].dialogues;
+        if (!lines[line - 1]) return `There is no line ${line} in that panel. It has ${lines.length} lines.`;
+        pushUndo();
+        lines[line - 1].text = text;
+        saveCurrent();
+        renderScript();
+        switchCenterTab('script');
+        return '';
+    },
+    addImage(image, prompt) {
+        auto.work.images = [...auto.work.images, { url: image.url, filename: image.filename, prompt, engine: image.engine }].slice(-IMAGES_MAX);
+        saveCurrent();
+        renderImages();
+    },
+};
+
+// AIの設定欄の初期化（AIチャットパネルの初期化時に1回。Autoタブを開いていなくても使えるようにする）
+export function initAiSettings() {
+    renderSettings();
+    document.querySelectorAll('input[name="auto-engine"]').forEach((r) => r.addEventListener('change', () => {
+        updateEngineSections();
+        if (checkedValue('auto-engine') === 'gemini') refreshGeminiModels(true);
+    }));
+    document.querySelectorAll('input[name="auto-backend"]').forEach((r) => r.addEventListener('change', () => {
+        // バックエンドを切り替えたら接続先を既定値へ戻し、モデル一覧を取り直す
+        $('auto-backend-url').value = getBackendDefaultUrl(checkedValue('auto-backend'));
+        fillSelect('auto-model-select', [], '');
+        refreshLocalModels(true);
+    }));
+    $('auto-test-btn').addEventListener('click', onTestConnection);
+    $('auto-unload-btn').addEventListener('click', onUnloadModel);
+    $('auto-model-refresh-btn').addEventListener('click', () => refreshLocalModels(false));
+    $('auto-gemini-refresh-btn').addEventListener('click', () => refreshGeminiModels(false));
+    $('auto-gemini-model-select').addEventListener('change', () => renderGeminiThinking($('auto-gemini-thinking').value));
+    $('auto-settings-save-btn').addEventListener('click', onSaveSettings);
+    $('auto-decision-test-btn').addEventListener('click', onDecisionTest);
+    $('auto-img-wf-refresh-btn').addEventListener('click', () => refreshWorkflowList(false));
+}
+
+// 設定欄を開くたび。初回は保存済みの接続先からモデル一覧を静かに更新する
+let _settingsShown = false;
+export function onAiSettingsShown() {
+    renderDecisionInfo();
+    if (_settingsShown) return;
+    _settingsShown = true;
+    if (checkedValue('auto-engine') === 'gemini') refreshGeminiModels(true);
+    else refreshLocalModels(true);
+    refreshWorkflowList(true);
 }
 
 // ------------------------------------------------------------
@@ -983,10 +1015,6 @@ async function onGenerateImage() {
     });
 }
 
-function fillToolSelect() {
-    $('auto-chat-tool').innerHTML = AUTO_TOOLS.map((tool) => `<option value="${esc(tool.id)}">${esc(t(tool.labelKey))}</option>`).join('');
-}
-
 // ============================================================
 // 初期化
 // ============================================================
@@ -995,14 +1023,12 @@ function renderAll() {
     renderWorkBar();
     renderLeftAndStory();
     renderScript();
-    renderChat();
     renderImages();
-    updateUndoButton();
     showRawOutput('');
     setStatus('auto-status', '', '');
     setStatus('auto-theme-status', '', '');
     setStatus('auto-script-status', '', '');
-    setStatus('auto-chat-status', '', '');
+    setStatus('ai-panel-status', '', '');
     setStatus('auto-img-status', '', '');
     updateButtons();
 }
@@ -1012,6 +1038,7 @@ function bindEvents() {
     document.querySelectorAll('[data-auto-subtab]').forEach((btn) => btn.addEventListener('click', () => {
         document.querySelectorAll('[data-auto-subtab]').forEach((b) => b.classList.toggle('active', b === btn));
         ['story', 'layout'].forEach((key) => { $('auto-subtab-' + key).style.display = key === btn.dataset.autoSubtab ? '' : 'none'; });
+        refreshAiPanel();   // ストーリー・脚本では右ペインに固定し、オートレイアウトでは画面の右端へ移す
         if (btn.dataset.autoSubtab === 'layout') initAutoLayoutSubtab();
     }));
     document.querySelectorAll('[data-auto-center]').forEach((btn) => btn.addEventListener('click', () => switchCenterTab(btn.dataset.autoCenter)));
@@ -1055,25 +1082,6 @@ function bindEvents() {
     list.addEventListener('change', onScriptFieldChange);
     list.addEventListener('click', onScriptClick);
 
-    // 右ペイン: Chat
-    $('auto-chat-send-btn').addEventListener('click', () => sendChat($('auto-chat-input').value));
-    $('auto-chat-input').addEventListener('keydown', (e) => {
-        // 日本語IMEの変換確定のEnterでは送信しない
-        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
-            e.preventDefault();
-            sendChat(e.target.value);
-        }
-    });
-    $('auto-chat-tool-run-btn').addEventListener('click', onChatToolRun);
-    $('auto-chat-undo-btn').addEventListener('click', onChatUndo);
-    $('auto-chat-clear-btn').addEventListener('click', () => {
-        if (auto.work.chat.length && !confirm(t('auto.chatConfirmClear'))) return;
-        auto.work.chat = [];
-        saveCurrent();
-        renderChat();
-    });
-    $('auto-chat-messages').addEventListener('click', onChatClick);
-
     // 右ペイン: 画像生成
     document.querySelectorAll('input[name="auto-imggen-engine"]').forEach((r) => r.addEventListener('change', () => {
         saveAiSettings({ imageEngine: checkedValue('auto-imggen-engine') });   // エンジンの選択だけは即時に保存する
@@ -1082,26 +1090,7 @@ function bindEvents() {
     attachTranslateButton($('auto-img-prompt'), { visible: () => loadAiSettings().imageEngine !== 'gemini' });
     $('auto-img-make-prompt-btn').addEventListener('click', onMakeImagePrompt);
     $('auto-img-generate-btn').addEventListener('click', onGenerateImage);
-    $('auto-img-wf-refresh-btn').addEventListener('click', () => refreshWorkflowList(false));
-
-    // 右ペイン: 設定
-    document.querySelectorAll('input[name="auto-engine"]').forEach((r) => r.addEventListener('change', () => {
-        updateEngineSections();
-        if (checkedValue('auto-engine') === 'gemini') refreshGeminiModels(true);
-    }));
-    document.querySelectorAll('input[name="auto-backend"]').forEach((r) => r.addEventListener('change', () => {
-        // バックエンドを切り替えたら接続先を既定値へ戻し、モデル一覧を取り直す
-        $('auto-backend-url').value = getBackendDefaultUrl(checkedValue('auto-backend'));
-        fillSelect('auto-model-select', [], '');
-        refreshLocalModels(true);
-    }));
-    $('auto-test-btn').addEventListener('click', onTestConnection);
-    $('auto-unload-btn').addEventListener('click', onUnloadModel);
-    $('auto-model-refresh-btn').addEventListener('click', () => refreshLocalModels(false));
-    $('auto-gemini-refresh-btn').addEventListener('click', () => refreshGeminiModels(false));
-    $('auto-gemini-model-select').addEventListener('change', () => renderGeminiThinking($('auto-gemini-thinking').value));
-    $('auto-settings-save-btn').addEventListener('click', onSaveSettings);
-    $('auto-decision-test-btn').addEventListener('click', onDecisionTest);
+    $('auto-img-settings-btn').addEventListener('click', () => { switchRightTab('chat'); showAiPanelSettings(); });
 }
 
 // ============================================================
@@ -1125,9 +1114,7 @@ export function initAutoTab() {
     if (!auto.inited) {
         auto.inited = true;
         auto.work = normalizeWork(readJson(CURRENT_KEY, null));
-        fillToolSelect();
         bindEvents();
-        renderSettings();
     }
     renderAll();
 }

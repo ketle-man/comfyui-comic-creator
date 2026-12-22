@@ -728,12 +728,14 @@ async function insertBalloonsAndImages(scriptPage) {
     return { overflow };
 }
 
-async function transferAllPages() {
+// 脚本の全ページを作ってレイアウトタブで開く。ask=false なら確認を出さない（AIチャットは自前の確認カードを使う）。
+// 戻り値: { ok, message, pages }
+export async function transferAllPages({ ask = true } = {}) {
     const w = work();
     const pages = scriptPages();
-    if (!pages.length) { setStatus('alo-transfer-status', 'error', t('alo.msgNoScript')); return; }
-    if (!confirm(t('alo.confirmTransfer', pages.length))) return;
-    if (alo.busy) return;
+    if (!pages.length) { setStatus('alo-transfer-status', 'error', t('alo.msgNoScript')); return { ok: false, message: t('alo.msgNoScript') }; }
+    if (alo.busy) return { ok: false, message: t('alo.msgTransferring') };
+    if (ask && !confirm(t('alo.confirmTransfer', pages.length))) return { ok: false, message: '' };
     alo.busy = true;
     $('alo-transfer-btn').disabled = true;
     setStatus('alo-transfer-status', 'busy', t('alo.msgTransferring'));
@@ -806,9 +808,12 @@ async function transferAllPages() {
         updateLayoutPageNav();
         await switchTab('layout');
         setStatus('alo-transfer-status', 'ok', t('alo.msgTransferDone', pages.length) + (overflowTotal ? ' ' + t('balloonFit.overflowWarn', overflowTotal) : ''));
+        return { ok: true, message: '', pages: pages.length };
     } catch (e) {
         console.error('[AutoLayout] transfer error:', e);
-        setStatus('alo-transfer-status', 'error', t('alo.msgTransferFailed', e.message || String(e)));
+        const message = t('alo.msgTransferFailed', e.message || String(e));
+        setStatus('alo-transfer-status', 'error', message);
+        return { ok: false, message };
     } finally {
         alo.busy = false;
         $('alo-transfer-btn').disabled = false;
@@ -872,7 +877,7 @@ function bindEvents() {
     $('alo-prop-image-clear-btn').addEventListener('click', onImageClear);
     $('alo-prop-image-gallery').addEventListener('click', onImageGalleryClick);
 
-    $('alo-transfer-btn').addEventListener('click', transferAllPages);
+    $('alo-transfer-btn').addEventListener('click', () => transferAllPages());
 }
 
 export function initAutoLayoutSubtab() {

@@ -464,13 +464,16 @@ const SCRIPT_JSON_SCHEMA = '{"pages":[{"page":1,"panels":[{"importance":"High","
 // lang（'ja'|'en'|'zh'）はUI設定言語。相談・質問への回答言語を指示するのに使う
 // （storySystemPrompt/scriptSystemPromptと同様、指示文自体は日本語のままでも、
 // 応答言語だけはUI設定に合わせる）。
-export function buildChatSystemMessage({ theme, pageCount, story, script, includeContext, lang }) {
+export function buildChatSystemMessage({ theme, pageCount, story, script, includeContext, lang, useTools = false }) {
+    // useTools: ツール（set_story など）で直接直すときは、全文やJSONを本文に書かせない
     const lines = [
         'あなたはマンガ制作を手伝うアシスタントです。ユーザーと相談しながら、ストーリーや脚本（ネーム）を作り、直します。',
+    ];
+    if (!useTools) lines.push(
         '- ストーリーを直すときは、修正後のストーリー【全文】だけを返してください（【タイトル】【登場人物】【あらすじ】【ページ配分】の形式）。',
         `- 脚本を直すときは、修正後の脚本【全体】を次のJSON形式のコードブロック（\`\`\`json）で返してください。${SCRIPT_JSON_SCHEMA}`,
         `- 相談や質問には、簡潔な${langLabel(lang)}で答えてください。`,
-    ];
+    );
     if (includeContext) {
         lines.push('', '【現在の内容】');
         if (theme) lines.push(`お題: ${theme}`);

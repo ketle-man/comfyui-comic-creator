@@ -684,3 +684,130 @@ input[type="number"].auto-size-input {
 .auto-preview-v-page-start {
   margin-right: 14px;
 }
+
+/* AIチャットパネル（右側。31-ai-panel.js） */
+.ai-panel {
+  order: 1;   /* レイヤー欄より右（いちばん右）に置く */
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  padding: 8px 10px 10px 12px;
+  background: var(--secondary-color);
+  border-left: 1px solid var(--border-color);
+  min-height: 0;
+}
+
+/* Auto タブの「ストーリー・脚本」: 右ペインの Chat の位置に固定 */
+.ai-panel.docked {
+  flex: 1;
+  width: auto;
+  padding: 0;
+  background: none;
+  border-left: none;
+}
+
+.ai-panel.docked #ai-panel-close-btn,
+.ai-panel.docked .ai-panel-resize {
+  display: none;
+}
+
+.ai-panel-resize {
+  position: absolute;
+  left: -3px;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  cursor: ew-resize;
+  touch-action: none;
+  z-index: 1;
+}
+
+.ai-panel-resize:hover {
+  background: var(--primary-color);
+  opacity: 0.5;
+}
+
+.ai-panel-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ai-panel-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#ai-panel-settings-btn.active {
+  color: #fff;
+  border-color: var(--primary-color);
+}
+
+.ai-step-image {
+  display: block;
+  max-width: 100%;
+  max-height: 260px;
+  margin: 4px 0;
+  border-radius: 4px;
+}
+
+.ai-confirm {
+  border: 1px solid var(--primary-color);
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 13px;
+  line-height: 1.55;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ai-panel-title {
+  flex: 1;
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.ai-panel-quick,
+.ai-panel-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+.ai-panel-options {
+  gap: 4px 14px;
+}
+
+.ai-step.failed summary {
+  color: #e57373;
+}
+
+#ai-panel-toggle.active {
+  color: #fff;
+  border-color: var(--primary-color);
+}
+
+#ai-panel-toggle:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* 幅が足りないときは、作業領域を狭めずに重ねる */
+@media (max-width: 1500px) {
+  .ai-panel:not(.docked) {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    max-width: 90%;
+    z-index: 900;
+    box-shadow: -4px 0 16px rgba(0, 0, 0, 0.5);
+  }
+}
