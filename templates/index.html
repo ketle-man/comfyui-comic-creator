@@ -38,6 +38,7 @@
           <button class="tab-btn" data-tab="help" data-i18n="nav.help">ヘルプ</button>
           <button type="button" id="ws-nav-reload-btn" class="ws-nav-btn" data-i18n="nav.wsReloadBtn" data-i18n-title="nav.wsReloadTitle" title="Workflow Studio の埋め込み表示を再読み込み">ws再読込</button>
           <a id="ws-nav-open-tab-btn" class="ws-nav-btn" href="/wfm" target="_blank" rel="noopener" data-i18n="nav.wsOpenTabBtn" data-i18n-title="nav.wsOpenTabTitle" title="Workflow Studio を新しいタブで開く">ws新しいタブで開く</a>
+          <button type="button" id="ai-panel-toggle" class="ws-nav-btn" data-i18n="aiPanel.toggle" data-i18n-title="aiPanel.toggleTitle" title="AIチャットを開く・閉じる">💬 AIチャット</button>
         </nav>
       </header>
 
@@ -1687,22 +1688,8 @@
                       <button class="comfyui-subtab-btn" data-auto-right="image" data-i18n="auto.imgTitle">画像生成</button>
                       <button class="comfyui-subtab-btn" data-auto-right="settings" data-i18n="auto.tabSettings">設定</button>
                     </div>
-                    <div id="auto-right-chat" class="auto-right-content">
-                      <div class="auto-row">
-                        <label class="auto-label auto-label-fixed" for="auto-chat-tool" data-i18n="auto.chatToolLabel">ツール</label>
-                        <select id="auto-chat-tool" class="comfyui-select auto-grow"></select>
-                        <button id="auto-chat-tool-run-btn" class="btn small secondary" data-i18n="auto.chatToolRun">実行</button>
-                      </div>
-                      <div id="auto-chat-messages" class="auto-chat-messages"></div>
-                      <label class="auto-check"><input id="auto-chat-context" type="checkbox" checked /> <span data-i18n="auto.chatContext">現在のストーリー・脚本を文脈に含める</span></label>
-                      <textarea id="auto-chat-input" class="comfyui-textarea auto-chat-input" rows="3" data-i18n-placeholder="auto.chatInputPlaceholder"></textarea>
-                      <div class="auto-row auto-row-buttons">
-                        <button id="auto-chat-send-btn" class="btn primary auto-grow" data-i18n="auto.chatSend">送信</button>
-                        <button id="auto-chat-undo-btn" class="btn small secondary" data-i18n="auto.chatUndo" disabled>反映を元に戻す</button>
-                        <button id="auto-chat-clear-btn" class="btn small secondary" data-i18n="auto.chatClear">履歴を消去</button>
-                      </div>
-                      <div id="auto-chat-status" class="auto-status" role="status"></div>
-                    </div>
+                    <!-- Chat: AIチャットパネル（#ai-panel）が、このサブタブを開いている間ここへ移る（31-ai-panel.js） -->
+                    <div id="auto-right-chat" class="auto-right-content"></div>
                     <div id="auto-right-image" class="auto-right-content auto-settings" style="display:none">
                       <div class="auto-radio-row auto-radio-wrap">
                         <label><input type="radio" name="auto-imggen-engine" value="local" /> <span data-i18n="auto.imgEngineLocal">ローカル（Workflow Studio）</span></label>
@@ -3040,6 +3027,29 @@
           </section>
         </main>
 
+        <!-- AIチャットパネル: 右側（31-ai-panel.js）。Auto タブでは #auto-right-chat の中へ移る -->
+        <aside id="ai-panel" class="ai-panel" style="display:none;">
+          <div id="ai-panel-resize" class="ai-panel-resize"></div>
+          <div class="ai-panel-header">
+            <span class="ai-panel-title" data-i18n="aiPanel.title">AIチャット</span>
+            <button type="button" id="ai-panel-settings-btn" class="auto-mini-btn" data-i18n-title="aiPanel.settingsTitle" title="AIエンジンの設定を開く">⚙</button>
+            <button type="button" id="ai-panel-close-btn" class="auto-mini-btn" data-i18n-title="aiPanel.closeTitle" title="閉じる">✕</button>
+          </div>
+          <div id="ai-panel-quick" class="ai-panel-quick"></div>
+          <div id="ai-panel-messages" class="auto-chat-messages"></div>
+          <div class="ai-panel-options">
+            <label id="ai-panel-context-row" class="auto-check"><input id="ai-panel-context" type="checkbox" checked /> <span data-i18n="auto.chatContext">現在のストーリー・脚本を文脈に含める</span></label>
+            <label id="ai-panel-tools-row" class="auto-check"><input id="ai-panel-tools" type="checkbox" /> <span data-i18n="aiPanel.tools">CCツールを使う</span></label>
+          </div>
+          <textarea id="ai-panel-input" class="comfyui-textarea auto-chat-input" rows="3" data-i18n-placeholder="auto.chatInputPlaceholder"></textarea>
+          <div class="auto-row auto-row-buttons">
+            <button id="ai-panel-send-btn" class="btn primary auto-grow" data-i18n="auto.chatSend">送信</button>
+            <button id="ai-panel-undo-btn" class="btn small secondary" data-i18n="auto.chatUndo" disabled>反映を元に戻す</button>
+            <button id="ai-panel-clear-btn" class="btn small secondary" data-i18n="auto.chatClear">履歴を消去</button>
+          </div>
+          <div id="ai-panel-status" class="auto-status" role="status"></div>
+        </aside>
+
         <!-- サイドパネル: レイヤー管理 -->
         <aside id="template-side-panel" class="template-side-panel hidden">
           <!-- レイヤー／プロパティの切替タブ（30-properties-panel.js） -->
@@ -3277,5 +3287,6 @@
     <script type="module" src="/ccc_static/js/main/27-video-bridge.js"></script>
     <script type="module" src="/ccc_static/js/main/28-auto-tab.js"></script>
     <script type="module" src="/ccc_static/js/main/30-properties-panel.js"></script>
+    <script type="module" src="/ccc_static/js/main/31-ai-panel.js"></script>
   </body>
 </html>

@@ -140,15 +140,20 @@ function finishText(text, settings) {
 
 async function httpJson(url, init) {
     const res = await fetch(url, init);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+        const err = new Error(`HTTP ${res.status}`);
+        err.detail = (await res.text().catch(() => '')).slice(0, 500);   // 例: Ollama の "... does not support tools"
+        throw err;
+    }
     return res.json();
 }
 
-function postJson(url, body) {
+function postJson(url, body, signal) {
     return httpJson(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
+        signal,
     });
 }
 
@@ -162,11 +167,12 @@ function unslothContent(message) {
 
 // Unslothはローカルでも常にAPIキーが必要なため、サーバー(/api/ccc/auto/unsloth-proxy)が
 // キー(.envのUNSLOTH_API_KEY)を付けて中継する
-async function unslothProxy(baseUrl, path, method, payload) {
+async function unslothProxy(baseUrl, path, method, payload, signal) {
     const res = await fetch('/api/ccc/auto/unsloth-proxy', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ baseUrl, path, method, payload }),
+        signal,
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
@@ -213,20 +219,20 @@ export async function unloadModel(url, backend, model) {
 
 // messages: [{role:'system'|'user'|'assistant', content}]
 // 戻り値: { content, toolCalls }（toolCalls は tools を渡したときのみ入り得る）
-export async function callChat(url, backend, model, messages, tools, settings = {}) {
+export async function callChat(url, backend, model, messages, tools, settings = {}, signal = undefined) {
     const body = applyGenOptions({ model, messages, stream: false }, backend, settings);
     if (backend === 'ollama') {
         if (tools) body.tools = tools;
-        const message = (await postJson(`${url}/api/chat`, body)).message || {};
+        const message = (await postJson(`${url}/api/chat`, body, signal)).message || {};
         return { content: finishText(message.content || '', settings), toolCalls: message.tool_calls || null };
     }
     if (tools) { body.tools = tools; body.tool_choice = 'auto'; }
     if (backend === 'unsloth') {
-        const data = await unslothProxy(url, '/v1/chat/completions', 'POST', body);
+        const data = await unslothProxy(url, '/v1/chat/completions', 'POST', body, signal);
         const message = data.choices?.[0]?.message || {};
         return { content: finishText(unslothContent(message), settings), toolCalls: message.tool_calls || null };
     }
-    const data = await postJson(`${url}/v1/chat/completions`, body);
+    const data = await postJson(`${url}/v1/chat/completions`, body, signal);
     const message = data.choices?.[0]?.message || {};
     return { content: finishText(message.content || '', settings), toolCalls: message.tool_calls || null };
 }
@@ -297,6 +303,7 @@ export async function geminiChat(model, messages, opts = {}) {
             max_tokens: opts.maxTokens,
             thinking_level: opts.thinkingLevel || '',
         }),
+        signal: opts.signal,
     });
     return data.text || '';
 }
@@ -316,13 +323,13 @@ export function validateAiSettings(settings) {
     return null;
 }
 
-// messages: [{role, content}]。opts: { json?: boolean, tools?: array（ローカルのみ） }
+// messages: [{role, content}]。opts: { json?: boolean, tools?: array（ローカルのみ）, signal?: AbortSignal }
 // 戻り値: { content, toolCalls }
 export async function aiChat(settings, messages, opts = {}) {
     if (settings.engine === 'gemini') {
-        const content = await geminiChat(settings.geminiModel, messages, { json: opts.json, thinkingLevel: settings.geminiThinkingLevel });
+        const content = await geminiChat(settings.geminiModel, messages, { json: opts.json, thinkingLevel: settings.geminiThinkingLevel, signal: opts.signal });
         return { content, toolCalls: null };
     }
     const url = (settings.backendUrl || getBackendDefaultUrl(settings.backend)).replace(/\/+$/, '');
-    return callChat(url, settings.backend, settings.model, messages, opts.tools, settings);
+    return callChat(url, settings.backend, settings.model, messages, opts.tools, settings, opts.signal);
 }

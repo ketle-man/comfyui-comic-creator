@@ -38,6 +38,7 @@ import { initPose3DTab, hidePose3DCanvas } from './23-pose3d-bridge.js';
 import { initText3DTab, hideText3DCanvas } from './25-text3d-bridge.js';
 import { initVideoTab, hideVideoOverlay } from './27-video-bridge.js';
 import { initAutoTab } from './28-auto-tab.js';
+import { initAiPanel, refreshAiPanel } from './31-ai-panel.js';
 import { initVramSettings } from '../vram-prepare.js';
 import { initPromptTranslateSettings } from '../prompt-translate.js';
 import { initMcpSettings } from '../mcp-settings.js';
@@ -179,6 +180,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         initSplitPanelTool();
         initDeformPanelTool();
         initNanobananaTab();
+        initAiPanel();
         _initEditTabTrigger();
         console.log('Plugin Initialized');
     } catch (e) {
@@ -434,6 +436,7 @@ async function switchTab(tabId) {
         document.querySelector(`.asset-panel-tab-btn[data-panel-tab="${tabId === 'project' ? 'script' : 'assets'}"]`)?.click();
     }
     applyMossAssetPanel(tabId);
+    refreshAiPanel(tabId);
     // アセット挿入ボタンの文言をタブに応じて切替（レイアウト=コマへ挿入／Image=レイヤーとして挿入）
     const assetInsertBtn = document.getElementById('asset-insert-btn');
     if (assetInsertBtn) assetInsertBtn.textContent = tabId === 'image' ? t('asset.insertAsLayer') : t('asset.insertToPanel');

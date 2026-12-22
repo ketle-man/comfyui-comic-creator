@@ -5,6 +5,10 @@ GET|DELETE /ccc/mcp        405 (no server-initiated SSE stream, no sessions)
 GET  /api/ccc/mcp/status   enabled / allow_write / token hint for the Settings tab
 POST /api/ccc/mcp/config   {enabled?, allow_write?}
 POST /api/ccc/mcp/token    {action: "show" | "regenerate"} -> {token}
+
+AI chat panel (works with the MCP server switched off, see mcp_server/chat_tools.py):
+GET  /api/ccc/chat-tools        {tools: [{name, title, description, inputSchema}]}
+POST /api/ccc/chat-tools/call   {name, arguments} -> {ok, text, count}
 """
 
 import asyncio
@@ -15,7 +19,7 @@ import logging
 from aiohttp import web
 
 from .config import PLUGIN_DIR
-from .mcp_server import protocol, security
+from .mcp_server import chat_tools, protocol, security
 from .mcp_server.tools import Api
 
 logger = logging.getLogger(__name__)
@@ -31,7 +35,10 @@ def setup_routes(app):
     app.router.add_get("/api/ccc/mcp/status", handle_status)
     app.router.add_post("/api/ccc/mcp/config", handle_config)
     app.router.add_post("/api/ccc/mcp/token", handle_token)
-    return {"mcp/status": handle_status}, {"mcp/config": handle_config, "mcp/token": handle_token}
+    app.router.add_get("/api/ccc/chat-tools", handle_chat_tools)
+    app.router.add_post("/api/ccc/chat-tools/call", handle_chat_tool_call)
+    return ({"mcp/status": handle_status, "chat-tools": handle_chat_tools},
+            {"mcp/config": handle_config, "mcp/token": handle_token, "chat-tools/call": handle_chat_tool_call})
 
 
 def _rpc_error(status, code, message, headers=None):
@@ -164,3 +171,23 @@ async def handle_token(request):
     else:
         return web.json_response({"error": "action must be 'show' or 'regenerate'"}, status=400)
     return web.json_response({"token": tok, "token_hint": _token_hint(tok)})
+
+
+# ── AI chat panel ─────────────────────────────────────────────────────────
+
+async def handle_chat_tools(request):
+    return _management_denied(request) or web.json_response({"tools": chat_tools.descriptors()})
+
+
+async def handle_chat_tool_call(request):
+    denied = _management_denied(request)
+    if denied:
+        return denied
+    body, err = await _read_json_object(request)
+    if err:
+        return err
+    if body.get("name") not in chat_tools.CHAT_TOOLS:
+        return web.json_response({"error": f"Unknown tool: {body.get('name')}"}, status=404)
+    args = body.get("arguments")
+    return web.json_response(await chat_tools.call(body["name"], {} if args is None else args,
+                                                   Api(_loopback_base(request))))
