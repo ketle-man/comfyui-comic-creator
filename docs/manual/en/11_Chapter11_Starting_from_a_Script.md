@@ -264,6 +264,25 @@ In the Layout tab, open a page first.
 
 You can also send common requests with the buttons at the top of the panel.
 
+### Showing pictures
+
+You can show the AI your current picture and ask what it thinks or what to fix. You need a model that can read pictures (such as `gemma4:e4b`).
+
+- Choose one in "👁 Show a picture..." to attach it to your next message: the whole page or a panel in the Layout tab, the whole canvas or the selected layer in the Image tab.
+- Attach image files with "📎", by pasting into the input box, or by dropping them onto the panel (up to 4 at a time).
+- With "Use CC tools" on, just ask "How does panel 3 look?" and the AI looks by itself.
+
+After you reload the page, the AI can no longer see earlier pictures. Attach them again if needed.
+
+### Asking for an SVG drawing
+
+Ask, for example, "Draw a simple cat face in SVG", and the picture appears in the reply. This suits simple drawings such as icons and symbols.
+
+- **Save SVG**: saves it to a file.
+- **Put in panel**: in the Layout tab, adds it to the selected panel. Select a panel first. Pictures that use gradients or similar effects are added as images.
+
+An animated SVG becomes a still picture when you save it or put it in a panel.
+
 ### Confirmation and undo
 
 A confirmation appears in the conversation for the following work. Nothing happens until you press "Run".
@@ -280,8 +299,8 @@ Undo changes in the Layout tab with "Undo" on the panel, and changes to the Auto
 > Tools need a model that supports tool calling. With Ollama, `gemma4:e4b` (fast) and `ornith-1.5:9b` (slower but more accurate) have been checked. If the AI only replies and does no work, be specific, such as "in panel 2", or choose a larger model.
 
 > **Note**
-> The AI's reply can differ from what was really done. The 🔧 lines above the reply show the operations that were carried out. The AI cannot see pictures either, so check the result yourself.
-> With Gemini, each tool step calls the API, so one message can cost more.
+> The AI's reply can differ from what was really done. The 🔧 lines above the reply show the operations that were carried out. The AI can also misread pictures, and it does not check the pictures it made by itself, so check the result yourself.
+> With Gemini, each tool step calls the API, so one message can cost more. The pictures you show and the pictures the AI looks at are sent to Google.
 
 > **Chapter summary**
 > - Write it yourself in the Script tab, or let AI create it with Auto
