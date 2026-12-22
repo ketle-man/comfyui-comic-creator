@@ -16,8 +16,9 @@ import {
     loadServerTools, callServerTool, toFunctionTool, detectLanguage, buildToolRules, stepsToMessages, trimStep, runToolLoop,
 } from '../chat-tools.js';
 import { isSvgCode, svgToDataUrls } from '../chat-svg.js';
+import { insertSvgToPanel } from '../nanobanana.js';
 import { autoChat, initAiSettings, onAiSettingsShown, settingsProblemMessage, withHostHint } from './28-auto-tab.js';
-import { initPictures, renderPictureTray, takePictures, hasPictures, messagePictures } from './31b-ai-panel-pictures.js';
+import { pagePanels, initPictures, renderPictureTray, takePictures, hasPictures, messagePictures } from './31b-ai-panel-pictures.js';
 import { CLIENT_TOOLS, TAB_TOOLS, VISION_TOOLS, tabRules, pageContext } from './31a-ai-panel-tools.js';
 import { state } from './01-state.js';
 import { undo } from './07-pages.js';
@@ -96,7 +97,28 @@ function svgHtml(code) {
     const urls = svgToDataUrls(code);
     if (!urls) return `<div class="ai-svg-broken">${esc(t('aiPanel.svgBroken'))}</div>`;
     return `<img class="ai-svg-image" src="${esc(urls.view)}" alt="SVG" />`
-        + `<a class="auto-mini-btn ai-svg-save" href="${esc(urls.file)}" download="ai-chat.svg">${esc(t('aiPanel.svgSave'))}</a>`;
+        + `<div class="auto-chat-actions"><a class="auto-mini-btn ai-svg-save" href="${esc(urls.file)}" download="ai-chat.svg">${esc(t('aiPanel.svgSave'))}</a>`
+        + (panel.tab === 'layout' ? `<button class="auto-mini-btn" data-svg-insert title="${esc(t('aiPanel.svgInsertTitle'))}">${esc(t('aiPanel.svgInsert'))}</button>` : '')
+        + '</div>';
+}
+
+// 選択中のコマへ入れる。ページを開いた直後はオーバーレイが選ばれているので、コマを選ぶよう案内する。
+// 入れるのは保存用と同じ、無害化済みのSVG
+async function insertChatSvg(btn) {
+    if (panel.busy) return;
+    const target = pagePanels().find((p) => p.panel.id === state.selectedPanelId);
+    if (!target || state.selectedOverlay || state.selectedDraft) { setStatus('error', t('nb.selectTargetPanel')); return; }
+    const href = btn.parentElement.querySelector('.ai-svg-save').getAttribute('href');
+    btn.disabled = true;
+    try {
+        const kind = await insertSvgToPanel(decodeURIComponent(href.slice(href.indexOf(',') + 1)), 'AI Chat SVG');
+        setStatus('ok', t(kind === 'image' ? 'aiPanel.svgInsertedImage' : 'aiPanel.svgInserted', target.number));
+    } catch (e) {
+        console.error('[AI panel] SVG insert', e);
+        setStatus('error', t('auto.statusError', e?.message || String(e)));
+    } finally {
+        btn.disabled = false;
+    }
 }
 
 // ``` で囲まれたコードブロック（脚本JSON等）は長くなりがちなので折りたたむ。囲まずに書かれたSVGも同じ扱いにする
@@ -392,6 +414,8 @@ async function send(text, { forceContext = false, noTools = false } = {}) {
 function onMessagesClick(e) {
     const answer = e.target.closest('[data-confirm]')?.dataset.confirm;
     if (answer) { answerConfirm(answer === 'yes'); return; }
+    const svgBtn = e.target.closest('[data-svg-insert]');
+    if (svgBtn) { insertChatSvg(svgBtn); return; }
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (!act) return;
     const msg = currentChat().messages()[Number(e.target.closest('.auto-chat-msg')?.dataset.i)];
