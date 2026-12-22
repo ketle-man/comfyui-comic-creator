@@ -2,7 +2,7 @@
 
 Author: ketle-man
 
-Target version: v1.85.0 (`pyproject.toml`)
+Target version: v1.86.0 (`pyproject.toml`)
 
 ## Editions
 
@@ -108,6 +108,7 @@ One source manuscript is maintained; at build time `[Image: ...]` lines are remo
 - 11-4 Preparing Auto
 - 11-5 Creating a Story and Script with Auto
 - 11-6 Turning It into Pages with Auto Layout
+- 11-7 Asking the AI Chat to Do Work
 
 ### Chapter 12 Advanced Features Overview (12)
 - 12-1 3D Pose and 3D Text

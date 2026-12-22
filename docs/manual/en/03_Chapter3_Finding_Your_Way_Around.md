@@ -42,6 +42,9 @@ Tabs that help your work.
 | Help | The in-app manual. You can search it by keyword | 3-4 in this chapter |
 
 > **Tip**
+> "💬 AI Chat" at the right end of the tab bar opens a panel where you can ask the AI to do work (Chapter 11, 11-7).
+
+> **Tip**
 > "ws reload" and "Open ws in new tab" at the right end of the tab bar are buttons for Workflow Studio. If you do not use Workflow Studio, you can ignore them.
 
 ## 3-2 The Layout Tab Screen
@@ -154,7 +157,7 @@ The "Help" tab is a manual built into Comic Creator. It covers features in even 
 Help is available in Japanese, English, and Chinese, and follows the language chosen in the "Settings" tab.
 
 > **Tip**
-> This book is based on v1.85.0. If button names or positions differ from this book, search the Help tab to find the explanation for your current version.
+> This book is based on v1.86.0. If button names or positions differ from this book, search the Help tab to find the explanation for your current version.
 
 > **Chapter summary**
 > - The twelve tabs fall into three groups: "Create", "Create with AI", and "Support". The ones you use most are "Page" and "Layout"

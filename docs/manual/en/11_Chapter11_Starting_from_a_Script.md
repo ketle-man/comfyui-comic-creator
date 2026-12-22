@@ -116,9 +116,9 @@ In the "Auto" tab, AI creates a story and script from a theme, and even the pane
 
 ### Setting the AI engine
 
-1. Open the "Auto" tab and choose the "Settings" tab in the right pane.
+1. Open the "Auto" tab and press "⚙" above the "Chat" in the right pane.
 2. Under "AI ENGINE", choose "Local LLM" or "Gemini".
-3. Set the required items and press "Save Settings".
+3. Set the required items and press "Save Settings". Press "⚙" again to return to the Chat.
 
 | AI engine | What to set |
 | --- | --- |
@@ -176,12 +176,12 @@ Pages, panels, and dialogue can also be added or deleted.
 
 ### Consulting the Chat
 
-In the "Chat" tab of the right pane, you can ask the AI about the story and script.
+In the "Chat" tab of the right pane, you can ask the AI about the story and script. When "Use CC tools" is on, just ask, for example "Rewrite the ending so that the dog returns to Earth", and the AI changes the story or script directly (11-7).
 
 | Feature | Description |
 | --- | --- |
 | Include the current story and script as context | When on, the AI answers based on what you are editing |
-| Tool | Script from story / polish dialogue / tidy up the story / create character profiles |
+| Buttons at the top | Script from story / polish dialogue / tidy up the story / create character profiles |
 | Buttons below a reply | "Apply to story", "Apply to script", "To image prompt", "Copy" |
 | Undo apply | Return to the state before applying (up to 10 times) |
 
@@ -221,8 +221,8 @@ Panel sizes are decided by the script's "Importance". Asymmetric and Diagonal se
 | Add an image | Enter a description in the properties on the right and press "Generate & assign". When the image engine is Local (Workflow Studio), a 🌐 appears under the description, so you can write in your own language and have it translated into English (Chapter 10, 10-5) |
 
 > **Point**
-> Choose the image engine used by "Generate & assign" and similar buttons under "Image generation" in the "Settings" tab of the right pane: "Local (Workflow Studio)", "Gemini (Nanobanana)" or "MOSS-Image" (MOSS-Image from v1.76.0).
-> With MOSS-Image, the model, LoRA, steps, CFG, seed and negative prompt come from the settings chosen on the MOSS-Image tab (choose the fast preset there to make Auto faster too). Only the size is set in the Settings tab.
+> Choose the image engine used by "Generate & assign" and similar buttons under "Image generation" in "⚙" of the right pane: "Local (Workflow Studio)", "Gemini (Nanobanana)" or "MOSS-Image" (MOSS-Image from v1.76.0).
+> With MOSS-Image, the model, LoRA, steps, CFG, seed and negative prompt come from the settings chosen on the MOSS-Image tab (choose the fast preset there to make Auto faster too). Only the size is set in "⚙".
 > With character reference installed (Chapter 10, 10-6), the speaker names in the panel are matched against the character reference names: the first match that has pictures is used as the reference, and other matches add only their appearance description. Change the referenced character with "Character reference" in the panel properties (Auto, None or a registered character). Black and white and "Also add this character's appearance description to the prompt" follow the Character reference section of the MOSS-Image tab.
 > Press "Samples" in the character reference manager to add "Pochi" and "Mike", and you can try this right away with the "Sample" script in 11-5.
 
@@ -240,10 +240,52 @@ Press "Detailed edit (transfer to Layout tab)".
 Then finish by adding pictures and adjusting balloons as in Chapters 6 and 7. With "Fetch from Auto" in Chapter 10's "Generate", you can use each panel's scene description and acting directions from the script as image prompts.
 
 > **Tip**
-> If you enable the "decision model" in the "Settings" tab, AI estimates balloon shapes (normal, thought, shout, narration) from dialogue and the importance of panels. The decision model's connection uses Workflow Studio's settings.
+> If you enable the "decision model" in "⚙", AI estimates balloon shapes (normal, thought, shout, narration) from dialogue and the importance of panels. The decision model's connection uses Workflow Studio's settings.
+
+## 11-7 Asking the AI Chat to Do Work
+
+Press "💬 AI Chat" at the top right of the screen to open a conversation panel on the right side. You can use it in every tab. In "Story & Script" of the Auto tab, the "Chat" in the right pane is the same panel.
+
+The AI does not only answer questions. It carries out what you ask with Comic Creator's features (tools).
+
+### How to use it
+
+1. Set the AI engine and model with "⚙" (the same settings as in 11-4).
+2. Check that "Use CC tools" is on.
+3. Type your request and press Enter (Shift + Enter for a new line).
+
+In the Layout tab, open a page first.
+
+| Where | What you can ask for | Example |
+| --- | --- | --- |
+| Any tab | Find assets, check the queue and status, open a tab, make one image | "Do I have any dog assets?" |
+| Layout | Read the panels and dialogue, put an image or asset into a panel, add a balloon, change the text of a balloon | "Draw a dog standing on the moon and put it in panel 3" |
+| Auto | Rewrite the story, create the script, change one line of dialogue, create pages from the script | "Change the story so that Mike comes to the moon too" |
+
+You can also send common requests with the buttons at the top of the panel.
+
+### Confirmation and undo
+
+A confirmation appears in the conversation for the following work. Nothing happens until you press "Run".
+
+- Image generation that costs money (such as Nanobanana), and image generation that may cost money
+- Creating pages from the Auto script
+
+Undo changes in the Layout tab with "Undo" on the panel, and changes to the Auto story and script with "Undo apply". Press "Stop" to stop the AI (an image generation that has already started runs to the end).
+
+> **Tip**
+> Images are made with the engine chosen under "Image generation" in "⚙". It changes only when you write a name, such as "Draw it with Nanobanana", and only for that request.
+
+> **Tip**
+> Tools need a model that supports tool calling. With Ollama, `gemma4:e4b` (fast) and `ornith-1.5:9b` (slower but more accurate) have been checked. If the AI only replies and does no work, be specific, such as "in panel 2", or choose a larger model.
+
+> **Note**
+> The AI's reply can differ from what was really done. The 🔧 lines above the reply show the operations that were carried out. The AI cannot see pictures either, so check the result yourself.
+> With Gemini, each tool step calls the API, so one message can cost more.
 
 > **Chapter summary**
 > - Write it yourself in the Script tab, or let AI create it with Auto
 > - In the Script tab: "Get from Layout" → "Map this page to the layout" → "Auto-generate balloons"
-> - Choose the AI in Auto's "Settings". Even without AI, try the flow with "Sample"
+> - Choose the AI with "⚙" in Auto's Chat. Even without AI, try the flow with "Sample"
 > - Auto goes story → script → Auto Layout → "Detailed edit (transfer to Layout tab)". Transferring creates a new work
+> - In any tab, ask the AI to do work with "💬 AI Chat". Check the 🔧 lines to see what was really done
