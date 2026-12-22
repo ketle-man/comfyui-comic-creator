@@ -251,6 +251,14 @@ async function loadPicture(url) {
     return { dataUrl, width: img.naturalWidth || 1000, height: img.naturalHeight || 1000 };
 }
 
+// /ccc_assets/ の中を指すパスだけを返す（それ以外は ''）。%2e%2e などで外へ出られないよう、
+// 正規化してから検査し、正規化後のパスを使う
+function safeAssetPath(value) {
+    let u;
+    try { u = new URL(value, location.origin); } catch { return ''; }
+    return u.origin === location.origin && u.pathname.startsWith('/ccc_assets/') && !/%2f|%5c/i.test(u.pathname) ? u.pathname : '';
+}
+
 // ファイル名だけで指定された素材の URL。同じ名前が1つに決まらなければ ''
 async function assetUrl(name) {
     const res = await callServerTool('list_assets', { search: name });
@@ -272,7 +280,8 @@ async function insertPicture({ panel, image_id: imageId, asset }) {
     } else if (asset) {
         url = String(asset);
         if (!url.includes('/')) url = await assetUrl(url) || url;
-        if (!url.startsWith('/ccc_assets/') || url.includes('..')) return fail('asset must be a url returned by list_assets (/ccc_assets/...).');
+        url = safeAssetPath(url);
+        if (!url) return fail('asset must be a url returned by list_assets (/ccc_assets/...).');
     } else return fail('Pass image_id or asset.');
 
     const pic = await loadPicture(url);
