@@ -15,6 +15,7 @@ import { loadAiSettings, validateAiSettings, aiChat, supportsVision, getBackendD
 import {
     loadServerTools, callServerTool, toFunctionTool, detectLanguage, buildToolRules, stepsToMessages, trimStep, runToolLoop,
 } from '../chat-tools.js';
+import { isSvgCode, svgToDataUrl } from '../chat-svg.js';
 import { autoChat, initAiSettings, onAiSettingsShown, settingsProblemMessage, withHostHint } from './28-auto-tab.js';
 import { initPictures, renderPictureTray, takePictures, hasPictures, messagePictures } from './31b-ai-panel-pictures.js';
 import { CLIENT_TOOLS, TAB_TOOLS, VISION_TOOLS, tabRules, pageContext } from './31a-ai-panel-tools.js';
@@ -90,15 +91,25 @@ function setStatus(kind, text) {
     el.textContent = text || '';
 }
 
-// ``` で囲まれたコードブロック（脚本JSON等）は長くなりがちなので折りたたむ
+// SVGのコードは絵にして見せる。壊れていて描けないときは、その旨だけを出す（コードは下に残る）
+function svgHtml(code) {
+    const url = svgToDataUrl(code);
+    if (!url) return `<div class="ai-svg-broken">${esc(t('aiPanel.svgBroken'))}</div>`;
+    return `<img class="ai-svg-image" src="${esc(url)}" alt="SVG" />`
+        + `<a class="auto-mini-btn ai-svg-save" href="${esc(url)}" download="ai-chat.svg">${esc(t('aiPanel.svgSave'))}</a>`;
+}
+
+// ``` で囲まれたコードブロック（脚本JSON等）は長くなりがちなので折りたたむ。囲まずに書かれたSVGも同じ扱いにする
 function bodyHtml(content) {
-    const fence = /```[A-Za-z]*\s*([\s\S]*?)```/g;
+    const fence = /```[A-Za-z]*\s*([\s\S]*?)```|<svg[\s>][\s\S]*?<\/svg>/gi;
     let html = '';
     let last = 0;
     let m;
     while ((m = fence.exec(content)) !== null) {
         html += inlineHtml(content.slice(last, m.index));
-        html += `<details class="auto-chat-code"><summary>${esc(t('auto.chatCodeBlock'))}</summary><pre>${esc(m[1].trim())}</pre></details>`;
+        const code = (m[1] ?? m[0]).trim();
+        if (isSvgCode(code)) html += svgHtml(code);
+        html += `<details class="auto-chat-code"><summary>${esc(t('auto.chatCodeBlock'))}</summary><pre>${esc(code)}</pre></details>`;
         last = fence.lastIndex;
     }
     return html + inlineHtml(content.slice(last));
@@ -281,6 +292,12 @@ function errorMessage(e, settings, usedTools) {
     return t('auto.statusError', withHostHint(e?.message || String(e), url));
 }
 
+// 小型モデルは「SVGは作れない」と断ることがある。SVGの話のときだけ伝える（ほかの依頼でのツールの選び方を変えないため）
+const SVG_RULE = 'You can draw in SVG: SVG is plain text that you write yourself. When the user asks for an SVG, write the complete code '
+    + '(with xmlns and viewBox) in one ```svg code block right away, without tools and without asking for details. '
+    + 'The chat shows it as a picture with a save button, so do not explain how to save it.';
+const talksAboutSvg = (messages) => messages.slice(-4).some((m) => /svg/i.test(m.content || ''));
+
 async function send(text, { forceContext = false, noTools = false } = {}) {
     const content = (text || '').trim() || (hasPictures() ? t('aiPanel.picDefaultPrompt') : '');
     const auto = isAuto();
@@ -330,6 +347,7 @@ async function send(text, { forceContext = false, noTools = false } = {}) {
                 : (auto ? '' : t('aiPanel.systemNoTools')),
             auto ? autoChat.system(forceContext || $('ai-panel-context').checked, useTools) : '',
             tab === 'layout' ? pageContext() : '',
+            talksAboutSvg(chat.messages()) ? SVG_RULE : '',
         ].filter(Boolean).join('\n\n');
         const base = [{ role: 'system', content: system }, ...stepsToMessages(messagePictures(chat.messages(), canSee), backend, useTools)];
         const reply = await runToolLoop({

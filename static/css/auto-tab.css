@@ -749,6 +749,29 @@ input[type="number"].auto-size-input {
   border-color: var(--primary-color);
 }
 
+/* 返答に書かれたSVG。黒い線の絵が多いので白地に置く。高さを固定して、読み込み後に会話がずれないようにする */
+.ai-svg-image {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 260px;
+  object-fit: contain;
+  margin: 4px 0;
+  padding: 6px;
+  background: #fff;
+  border-radius: 4px;
+}
+
+.ai-svg-save {
+  display: inline-block;
+  text-decoration: none;
+}
+
+.ai-svg-broken {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
 .ai-step-image {
   display: block;
   max-width: 100%;
