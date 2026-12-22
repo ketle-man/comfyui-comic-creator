@@ -15,7 +15,7 @@ import { loadAiSettings, validateAiSettings, aiChat, supportsVision, getBackendD
 import {
     loadServerTools, callServerTool, toFunctionTool, detectLanguage, buildToolRules, stepsToMessages, trimStep, runToolLoop,
 } from '../chat-tools.js';
-import { isSvgCode, svgToDataUrl } from '../chat-svg.js';
+import { isSvgCode, svgToDataUrls } from '../chat-svg.js';
 import { autoChat, initAiSettings, onAiSettingsShown, settingsProblemMessage, withHostHint } from './28-auto-tab.js';
 import { initPictures, renderPictureTray, takePictures, hasPictures, messagePictures } from './31b-ai-panel-pictures.js';
 import { CLIENT_TOOLS, TAB_TOOLS, VISION_TOOLS, tabRules, pageContext } from './31a-ai-panel-tools.js';
@@ -93,10 +93,10 @@ function setStatus(kind, text) {
 
 // SVGのコードは絵にして見せる。壊れていて描けないときは、その旨だけを出す（コードは下に残る）
 function svgHtml(code) {
-    const url = svgToDataUrl(code);
-    if (!url) return `<div class="ai-svg-broken">${esc(t('aiPanel.svgBroken'))}</div>`;
-    return `<img class="ai-svg-image" src="${esc(url)}" alt="SVG" />`
-        + `<a class="auto-mini-btn ai-svg-save" href="${esc(url)}" download="ai-chat.svg">${esc(t('aiPanel.svgSave'))}</a>`;
+    const urls = svgToDataUrls(code);
+    if (!urls) return `<div class="ai-svg-broken">${esc(t('aiPanel.svgBroken'))}</div>`;
+    return `<img class="ai-svg-image" src="${esc(urls.view)}" alt="SVG" />`
+        + `<a class="auto-mini-btn ai-svg-save" href="${esc(urls.file)}" download="ai-chat.svg">${esc(t('aiPanel.svgSave'))}</a>`;
 }
 
 // ``` で囲まれたコードブロック（脚本JSON等）は長くなりがちなので折りたたむ。囲まずに書かれたSVGも同じ扱いにする
