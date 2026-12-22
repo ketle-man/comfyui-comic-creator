@@ -187,12 +187,13 @@ function selectAsset(path, projectPath = null) {
 }
 
 // レイアウトで残すSVG要素。文字列を innerHTML で読み直すため、HTMLとして解釈される要素（iframe・img・p・template 等）は
-// 名前空間がSVGでも残せない（<p> がSVGの外へ抜け、続く <iframe> が本物になる）。そのため許可リストにする
+// 名前空間がSVGでも残せない（<p> がSVGの外へ抜け、続く <iframe> が本物になる）。そのため許可リストにする。
+// アニメーション要素は、リンクの href を javascript: に書き換えられるので入れない（レイアウトは静止画なので不要）
 const LAYOUT_SVG_TAGS = new Set((
     'svg g defs symbol use switch view path rect circle ellipse line polyline polygon text tspan textPath image title desc a style marker '
     + 'linearGradient radialGradient stop clipPath mask pattern filter feBlend feColorMatrix feComponentTransfer feComposite feConvolveMatrix '
     + 'feDiffuseLighting feDisplacementMap feDistantLight feDropShadow feFlood feFuncA feFuncB feFuncG feFuncR feGaussianBlur feImage feMerge '
-    + 'feMergeNode feMorphology feOffset fePointLight feSpecularLighting feSpotLight feTile feTurbulence animate animateMotion animateTransform mpath'
+    + 'feMergeNode feMorphology feOffset fePointLight feSpecularLighting feSpotLight feTile feTurbulence'
 ).split(' '));
 
 // 外部由来（アセット/テンプレート/プロジェクトファイル）のSVGをDOMに挿入する前に、
@@ -205,9 +206,7 @@ function sanitizeSvgTree(rootEl) {
     all.forEach(el => {
         // xmlns の無いSVG（名前空間が null）も読み込めるので、null は許す
         const known = LAYOUT_SVG_TAGS.has(el.localName) && (!el.namespaceURI || el.namespaceURI === SVG_NS);
-        // アニメーションで href を javascript: に書き換えるもの
-        const hrefAnim = /^animate/.test(el.localName) && /href/i.test(el.getAttribute('attributeName') || '');
-        if (el !== rootEl && (!known || hrefAnim)) {
+        if (el !== rootEl && !known) {
             el.remove();
             return;
         }
