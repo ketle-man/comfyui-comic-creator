@@ -59,7 +59,7 @@ function parseRoot(text) {
 }
 
 /** <style> の中身を属性に展開して外す（クラスで色を付ける Illustrator 等の SVG 用。詳細度は見ず、後に書かれた方を優先） */
-function inlineStyles(root) {
+export function inlineStyles(root) {
     for (const st of [...root.querySelectorAll("style")]) {
         try {
             const sheet = new CSSStyleSheet();

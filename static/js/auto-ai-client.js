@@ -139,11 +139,24 @@ function finishText(text, settings) {
     return settings?.thinkingMode ? text : stripThinkingTags(text);
 }
 
+// エラー応答の本文から理由を取り出す。Ollama は {error:'...'}、OpenAI互換は {error:{message:'...'}}。JSON以外（HTML等）は出さない
+function errorReason(text) {
+    try {
+        const data = JSON.parse(text);
+        const reason = data?.error?.message || data?.error || data?.message;
+        return typeof reason === 'string' ? reason.slice(0, 300) : '';
+    } catch {
+        return '';
+    }
+}
+
 async function httpJson(url, init) {
     const res = await fetch(url, init);
     if (!res.ok) {
-        const err = new Error(`HTTP ${res.status}`);
-        err.detail = (await res.text().catch(() => '')).slice(0, 500);   // 例: Ollama の "... does not support tools"
+        const text = await res.text().catch(() => '');
+        const reason = errorReason(text);
+        const err = new Error(`HTTP ${res.status}${reason ? `: ${reason}` : ''}`);
+        err.detail = text.slice(0, 500);   // 例: Ollama の "... does not support tools"
         throw err;
     }
     return res.json();
@@ -218,13 +231,56 @@ export async function unloadModel(url, backend, model) {
     }
 }
 
-// messages: [{role:'system'|'user'|'assistant', content}]
+// 画像つきの発言（images: data URL の配列）を、バックエンドの形式に直す
+function withImages(messages, backend) {
+    return messages.map(({ images, ...m }) => {
+        if (!images?.length) return m;
+        if (backend === 'ollama') return { ...m, images: images.map((u) => u.slice(u.indexOf(',') + 1)) };
+        return { ...m, content: [{ type: 'text', text: m.content }, ...images.map((url) => ({ type: 'image_url', image_url: { url } }))] };
+    });
+}
+
+// 今のモデルが画像を読めるか。true / false / null（調べられない。LM Studio など）
+const visionCache = new Map();
+export async function supportsVision(settings) {
+    if (settings.engine === 'gemini') return true;
+    if (settings.backend !== 'ollama') return null;
+    const url = (settings.backendUrl || getBackendDefaultUrl(settings.backend)).replace(/\/+$/, '');
+    const key = `${url} ${settings.model}`;
+    if (!visionCache.has(key)) {
+        try {
+            const { capabilities } = await postJson(`${url}/api/show`, { model: settings.model }, AbortSignal.timeout(5000));
+            if (!Array.isArray(capabilities)) return null;   // 古い Ollama
+            visionCache.set(key, capabilities.includes('vision'));
+        } catch {
+            return null;
+        }
+    }
+    return visionCache.get(key);
+}
+
+// Ollama は思考に対応しないモデルへ think:true を送ると 400 を返す。そのときは思考なしで送り直し、
+// 次からは最初から思考なしで送る（再読み込みまで覚えておく）
+const noThinkingModels = new Set();
+async function ollamaChat(url, body, signal) {
+    const key = `${url} ${body.model}`;
+    if (body.think && noThinkingModels.has(key)) body.think = false;
+    try {
+        return await postJson(`${url}/api/chat`, body, signal);
+    } catch (e) {
+        if (!body.think || !/does not support thinking/i.test(e?.detail || '')) throw e;
+        noThinkingModels.add(key);
+        return postJson(`${url}/api/chat`, { ...body, think: false }, signal);
+    }
+}
+
+// messages: [{role:'system'|'user'|'assistant', content, images?}]
 // 戻り値: { content, toolCalls }（toolCalls は tools を渡したときのみ入り得る）
 export async function callChat(url, backend, model, messages, tools, settings = {}, signal = undefined) {
-    const body = applyGenOptions({ model, messages, stream: false }, backend, settings);
+    const body = applyGenOptions({ model, messages: withImages(messages, backend), stream: false }, backend, settings);
     if (backend === 'ollama') {
         if (tools) body.tools = tools;
-        const message = (await postJson(`${url}/api/chat`, body, signal)).message || {};
+        const message = (await ollamaChat(url, body, signal)).message || {};
         return { content: finishText(message.content || '', settings), toolCalls: message.tool_calls || null };
     }
     if (tools) { body.tools = tools; body.tool_choice = 'auto'; }

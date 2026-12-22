@@ -2899,6 +2899,12 @@
               <label id="ai-panel-context-row" class="auto-check"><input id="ai-panel-context" type="checkbox" checked /> <span data-i18n="auto.chatContext">現在のストーリー・脚本を文脈に含める</span></label>
               <label id="ai-panel-tools-row" class="auto-check"><input id="ai-panel-tools" type="checkbox" /> <span data-i18n="aiPanel.tools">CCツールを使う</span></label>
             </div>
+            <div class="ai-panel-attach">
+              <select id="ai-panel-look" class="comfyui-select" data-i18n-title="aiPanel.picShowTitle" title="ページやコマの絵をAIに見せます"></select>
+              <button type="button" id="ai-panel-file-btn" class="auto-mini-btn" data-i18n-title="aiPanel.picFileTitle" title="画像ファイルを添付">📎</button>
+              <input id="ai-panel-file" type="file" accept="image/*" multiple style="display:none;" />
+            </div>
+            <div id="ai-panel-tray" class="ai-pic-row" style="display:none;"></div>
             <textarea id="ai-panel-input" class="comfyui-textarea auto-chat-input" rows="3" data-i18n-placeholder="auto.chatInputPlaceholder"></textarea>
             <div class="auto-row auto-row-buttons">
               <button id="ai-panel-send-btn" class="btn primary auto-grow" data-i18n="auto.chatSend">送信</button>
@@ -3293,5 +3299,6 @@
     <script type="module" src="/ccc_static/js/main/30-properties-panel.js"></script>
     <script type="module" src="/ccc_static/js/main/31-ai-panel.js"></script>
     <script type="module" src="/ccc_static/js/main/31a-ai-panel-tools.js"></script>
+    <script type="module" src="/ccc_static/js/main/31b-ai-panel-pictures.js"></script>
   </body>
 </html>

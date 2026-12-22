@@ -1185,12 +1185,29 @@ function _isWhiteFill(v) {
     return /^(#fff|#ffffff|white)$/i.test((v || '').trim());
 }
 
+// 挿入先（選択中のコマ、またはオーバーレイ＝ページ全体）の範囲
+function insertTargetBox() {
+    const panel = !state.selectedOverlay && state.activePage?.panels?.find(p => p.id === state.selectedPanelId);
+    if (panel?.points) return getBoundingBoxFromPoints(panel.points);
+    if (panel?.width) return { x: panel.x, y: panel.y, width: panel.width, height: panel.height };
+    const [x, y, width, height] = (getPanelLayerSvg()?.getAttribute('viewBox') || '0 0 21000 29700').split(/\s+/).map(Number);
+    return { x, y, width, height };
+}
+
+// ルートの <svg> に書かれた塗り・線の指定（fill="none" stroke="black" など）。中身だけを取り出すと失われるため <g> へ移す
+function copyRootPaint(root, g) {
+    for (const a of [...root.attributes]) {
+        if (!/^(xmlns|xml|aria-|data-|on)/.test(a.name) && !/^(viewBox|width|height|x|y|id|class|role|version|transform|preserveAspectRatio)$/.test(a.name)) g.setAttribute(a.name, a.value);
+    }
+}
+
 // NB3 の SVG（task svg_layering）を、insertGroupAsset() に渡せる「アセットSVG」（viewBox＋g[data-group-id]）に整える。
 // - レイアウトの保存は <defs> を持ち回らないため、<use href="#id"> を参照先の中身に置き換えて <defs> を外す
 // - <style> はページ全体に効いてしまうため外す（@import の Google Fonts だけは <link> で読み込む）
 // - 白い下地（最上位の <rect>、白い <rect> だけの layer-background）は外して、コマの絵の上に重ねられるようにする
 // - コマ（またはオーバーレイ）の大きさの9割に収まるよう縮尺をかける（ページ座標は 1単位=0.01mm）
-function buildSvgAssetForPanel(svgText, name) {
+//   keepWhiteParts: 白い <rect> のうち、絵の全面を覆うものだけを外す（部品の白い四角は残す）
+function buildSvgAssetForPanel(svgText, name, { keepWhiteParts = false } = {}) {
     const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
     const root = doc.documentElement;
     if (!root || root.nodeName !== 'svg' || doc.querySelector('parsererror')) throw new Error(t('nb.layersParseFailed'));
@@ -1219,26 +1236,17 @@ function buildSvgAssetForPanel(svgText, name) {
     }
     root.querySelectorAll('defs').forEach(d => d.remove());
     strictSanitizeSvg(root);   // <use> の展開で持ち込まれた中身も含めて、展開後にもう一度かける
+    const box = svgRootSize(root);
+    const size = (el, k) => { const v = el.getAttribute(k) || '0'; return v.endsWith('%') ? parseFloat(v) / 100 * box[k] : parseFloat(v); };
+    const isBackdrop = (el) => size(el, 'width') >= box.width * 0.98 && size(el, 'height') >= box.height * 0.98;
     for (const el of [...root.children]) {
-        if (el.localName === 'rect' && _isWhiteFill(el.getAttribute('fill'))) el.remove();
-        else if (el.localName === 'g' && el.children.length && [...el.children].every(c => c.localName === 'rect' && _isWhiteFill(c.getAttribute('fill')))) el.remove();
+        if (el.localName === 'rect' && _isWhiteFill(el.getAttribute('fill'))) { if (!keepWhiteParts || isBackdrop(el)) el.remove(); }
+        else if (!keepWhiteParts && el.localName === 'g' && el.children.length && [...el.children].every(c => c.localName === 'rect' && _isWhiteFill(c.getAttribute('fill')))) el.remove();
     }
     if (!root.children.length) throw new Error(t('nb.svgNoResult'));
 
-    const box = svgRootSize(root);
-    let tw, th;
-    const curSvg = getPanelLayerSvg();
-    const panel = !state.selectedOverlay && state.activePage?.panels?.find(p => p.id === state.selectedPanelId);
-    if (panel?.points) {
-        const bb = getBoundingBoxFromPoints(panel.points);
-        tw = bb.width; th = bb.height;
-    } else if (panel?.width) {
-        tw = panel.width; th = panel.height;
-    } else {
-        const vb = (curSvg?.getAttribute('viewBox') || '0 0 21000 29700').split(/\s+/).map(Number);
-        tw = vb[2]; th = vb[3];
-    }
-    const sc = Math.min(tw / box.width, th / box.height) * 0.9;
+    const target = insertTargetBox();
+    const sc = Math.min(target.width / box.width, target.height / box.height) * 0.9;
 
     const asset = doc.createElementNS(_SVG_NS, 'svg');
     asset.setAttribute('viewBox', `0 0 ${box.width * sc} ${box.height * sc}`);
@@ -1246,6 +1254,7 @@ function buildSvgAssetForPanel(svgText, name) {
     group.setAttribute('data-group-id', 'nb-svg');
     group.setAttribute('data-group-name', (name || 'SVG').replace(/\.svg$/, ''));
     const inner = doc.createElementNS(_SVG_NS, 'g');
+    copyRootPaint(root, inner);
     inner.setAttribute('transform', `scale(${sc}) translate(${-box.x},${-box.y})`);
     for (const el of [...root.children]) {
         // グループ解除でパーツごとに分けたときの名前（layer-background 等）。id は挿入時に振り直されるため別属性に残す
@@ -1256,6 +1265,34 @@ function buildSvgAssetForPanel(svgText, name) {
     group.appendChild(inner);
     asset.appendChild(group);
     return asset;
+}
+
+// AIチャットのSVG（無害化済み）を、選択中のコマまたはオーバーレイの中央に入れる。
+// レイアウトは <defs> を保存しないので、グラデーション・マスクなどを使う絵はベクターだと色や形が欠ける。その場合はPNGで入れる。
+// @returns {Promise<'vector'|'image'>}
+async function insertSvgToPanel(svgText, name) {
+    const root = new DOMParser().parseFromString(svgText, 'image/svg+xml').documentElement;
+    const needsDefs = !!root.querySelector('svg, symbol, textPath') || [...root.querySelectorAll('*')].some(el => [...el.attributes].some(a => /url\(/i.test(a.value)));
+    if (!needsDefs) {
+        root.querySelectorAll('[class]').forEach(el => el.removeAttribute('class'));   // レイアウトが使うクラス名と混ざらないように
+        await insertGroupAsset(buildSvgAssetForPanel(new XMLSerializer().serializeToString(root), name, { keepWhiteParts: true }));
+        return 'vector';
+    }
+    const vb = (root.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+    const w = vb[2] > 0 ? vb[2] : parseFloat(root.getAttribute('width')) || 1024;
+    const h = vb[3] > 0 ? vb[3] : parseFloat(root.getAttribute('height')) || 1024;
+    const px = 2048 / Math.max(w, h);
+    const [pw, ph] = [Math.max(1, Math.round(w * px)), Math.max(1, Math.round(h * px))];
+    root.setAttribute('width', pw);
+    root.setAttribute('height', ph);
+    const png = await svgStringToPngDataUrl(new XMLSerializer().serializeToString(root), pw, ph);
+    const target = insertTargetBox();
+    const sc = Math.min(target.width / pw, target.height / ph) * 0.9;
+    const [width, height] = [pw * sc, ph * sc];
+    if (!await insertImage(png, pw, ph, {}, { x: target.x + (target.width - width) / 2, y: target.y + (target.height - height) / 2, width, height })) {
+        throw new Error(t('nb.selectTargetPanel'));
+    }
+    return 'image';
 }
 
 async function requestNanobananaGenerate(payload) {
@@ -1423,7 +1460,7 @@ function openNanobananaMaskEdit(dataUrl, mask) {
     return nanobananaManager.openMaskEdit(dataUrl, mask);
 }
 
-export { initNanobananaTab, openNanobananaMaskEdit, requestNanobananaGenerate, saveNanobananaImageAndMaybeEagle, checkNanobananaKeyStatus, getNanobananaEngine, setNanobananaEngine };
+export { initNanobananaTab, insertSvgToPanel, openNanobananaMaskEdit, requestNanobananaGenerate, saveNanobananaImageAndMaybeEagle, checkNanobananaKeyStatus, getNanobananaEngine, setNanobananaEngine };
 
 // まだESM化されていない main/以下の classic <script> から呼べるようにするブリッジ
 // （ESモジュール化移行中の一時措置。全分割ファイルのESM化が完了したら、

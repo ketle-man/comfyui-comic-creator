@@ -11,18 +11,22 @@
 // ============================================================
 
 import { t, getLang } from '../i18n.js';
-import { loadAiSettings, validateAiSettings, aiChat, getBackendDefaultUrl } from '../auto-ai-client.js';
+import { loadAiSettings, validateAiSettings, aiChat, supportsVision, getBackendDefaultUrl } from '../auto-ai-client.js';
 import {
     loadServerTools, callServerTool, toFunctionTool, detectLanguage, buildToolRules, stepsToMessages, trimStep, runToolLoop,
 } from '../chat-tools.js';
+import { isSvgCode, svgToDataUrls } from '../chat-svg.js';
+import { insertSvgToPanel } from '../nanobanana.js';
 import { autoChat, initAiSettings, onAiSettingsShown, settingsProblemMessage, withHostHint } from './28-auto-tab.js';
-import { CLIENT_TOOLS, TAB_TOOLS, tabRules, pageContext } from './31a-ai-panel-tools.js';
+import { pagePanels, initPictures, renderPictureTray, takePictures, hasPictures, messagePictures } from './31b-ai-panel-pictures.js';
+import { CLIENT_TOOLS, TAB_TOOLS, VISION_TOOLS, tabRules, pageContext } from './31a-ai-panel-tools.js';
 import { state } from './01-state.js';
 import { undo } from './07-pages.js';
 
 const PREFS_KEY = 'ccc_ai_panel';        // { open: {tab: bool}, width: {tab: px}, tools: bool }
 const CHAT_KEY = 'ccc_ai_panel_chat';    // Auto以外の会話
 const CHAT_MAX = 60;
+const THUMBS_MAX = 20;                   // 縮小画像を残す発言の数（localStorage の容量のため）
 const WIDTH_MIN = 280;
 const WIDTH_MAX = 720;
 
@@ -59,10 +63,19 @@ function prefs() {
     return { open: p.open || {}, width: p.width || {}, tools: p.tools !== false };
 }
 
+// 古い発言から縮小画像（data URL）だけを外す
+function dropOldThumbs(list) {
+    return list.map((m, i) => (i >= list.length - THUMBS_MAX ? m : {
+        ...m,
+        ...(m.images ? { images: m.images.map((p) => ({ ...p, thumb: '' })) } : {}),
+        ...(m.steps ? { steps: m.steps.map((s) => (s.image?.startsWith('data:') ? { ...s, image: '' } : s)) } : {}),
+    }));
+}
+
 // 会話の置き場所。messages は追加のたびに新しい配列へ差し替える
 const commonChat = {
     messages: () => { const m = readJson(CHAT_KEY, []); return Array.isArray(m) ? m : []; },
-    save: (list) => writeJson(CHAT_KEY, list.slice(-CHAT_MAX)),
+    save: (list) => writeJson(CHAT_KEY, dropOldThumbs(list.slice(-CHAT_MAX))),
     alive: () => true,
 };
 
@@ -79,15 +92,46 @@ function setStatus(kind, text) {
     el.textContent = text || '';
 }
 
-// ``` で囲まれたコードブロック（脚本JSON等）は長くなりがちなので折りたたむ
+// SVGのコードは絵にして見せる。壊れていて描けないときは、その旨だけを出す（コードは下に残る）
+function svgHtml(code) {
+    const urls = svgToDataUrls(code);
+    if (!urls) return `<div class="ai-svg-broken">${esc(t('aiPanel.svgBroken'))}</div>`;
+    return `<img class="ai-svg-image" src="${esc(urls.view)}" alt="SVG" />`
+        + `<div class="auto-chat-actions"><a class="auto-mini-btn ai-svg-save" href="${esc(urls.file)}" download="ai-chat.svg">${esc(t('aiPanel.svgSave'))}</a>`
+        + (panel.tab === 'layout' ? `<button class="auto-mini-btn" data-svg-insert title="${esc(t('aiPanel.svgInsertTitle'))}">${esc(t('aiPanel.svgInsert'))}</button>` : '')
+        + '</div>';
+}
+
+// 選択中のコマへ入れる。ページを開いた直後はオーバーレイが選ばれているので、コマを選ぶよう案内する。
+// 入れるのは保存用と同じ、無害化済みのSVG
+async function insertChatSvg(btn) {
+    if (panel.busy) return;
+    const target = pagePanels().find((p) => p.panel.id === state.selectedPanelId);
+    if (!target || state.selectedOverlay || state.selectedDraft) { setStatus('error', t('nb.selectTargetPanel')); return; }
+    const href = btn.parentElement.querySelector('.ai-svg-save').getAttribute('href');
+    btn.disabled = true;
+    try {
+        const kind = await insertSvgToPanel(decodeURIComponent(href.slice(href.indexOf(',') + 1)), 'AI Chat SVG');
+        setStatus('ok', t(kind === 'image' ? 'aiPanel.svgInsertedImage' : 'aiPanel.svgInserted', target.number));
+    } catch (e) {
+        console.error('[AI panel] SVG insert', e);
+        setStatus('error', t('auto.statusError', e?.message || String(e)));
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+// ``` で囲まれたコードブロック（脚本JSON等）は長くなりがちなので折りたたむ。囲まずに書かれたSVGも同じ扱いにする
 function bodyHtml(content) {
-    const fence = /```[A-Za-z]*\s*([\s\S]*?)```/g;
+    const fence = /```[A-Za-z]*\s*([\s\S]*?)```|<svg[\s>][\s\S]*?<\/svg>/gi;
     let html = '';
     let last = 0;
     let m;
     while ((m = fence.exec(content)) !== null) {
         html += inlineHtml(content.slice(last, m.index));
-        html += `<details class="auto-chat-code"><summary>${esc(t('auto.chatCodeBlock'))}</summary><pre>${esc(m[1].trim())}</pre></details>`;
+        const code = (m[1] ?? m[0]).trim();
+        if (isSvgCode(code)) html += svgHtml(code);
+        html += `<details class="auto-chat-code"><summary>${esc(t('auto.chatCodeBlock'))}</summary><pre>${esc(code)}</pre></details>`;
         last = fence.lastIndex;
     }
     return html + inlineHtml(content.slice(last));
@@ -106,8 +150,14 @@ function stepsHtml(steps) {
     return (steps || []).map((s) => {
         const note = !s.ok ? t('aiPanel.stepFailed') : (s.count != null ? t('aiPanel.stepCount', s.count) : '');
         return `<details class="auto-chat-code ai-step${s.ok ? '' : ' failed'}"><summary>🔧 ${esc(s.name)}${note ? ` — ${esc(note)}` : ''}</summary><pre>${esc(JSON.stringify(s.args))}\n\n${esc(s.text)}</pre></details>`
-            + (s.image ? `<a href="${esc(s.image)}" target="_blank" rel="noopener"><img class="ai-step-image" src="${esc(s.image)}" alt="${esc(t('auto.imgOpen'))}" /></a>` : '');
+            + (s.image?.startsWith('data:') ? `<img class="ai-step-image" src="${esc(s.image)}" alt="" />` : s.image ? `<a href="${esc(s.image)}" target="_blank" rel="noopener"><img class="ai-step-image" src="${esc(s.image)}" alt="${esc(t('auto.imgOpen'))}" /></a>` : '');
     }).join('');
+}
+
+// 利用者が添付した絵
+function picturesHtml(images) {
+    if (!images?.length) return '';
+    return `<div class="ai-pic-row">${images.map((p) => `<span class="ai-pic" title="${esc(p.label)}">${p.thumb ? `<img src="${esc(p.thumb)}" alt="" />` : ''}<span>${esc(p.label)}</span></span>`).join('')}</div>`;
 }
 
 function messageHtml(m, i, actions) {
@@ -116,7 +166,7 @@ function messageHtml(m, i, actions) {
     return `
         <div class="auto-chat-msg ${isAi ? 'assistant' : 'user'}" data-i="${i}">
             <div class="auto-chat-role">${esc(t(isAi ? 'auto.chatRoleAssistant' : 'auto.chatRoleUser'))}</div>
-            ${stepsHtml(m.steps)}${m.content ? `<div class="auto-chat-body">${bodyHtml(m.content)}</div>` : ''}
+            ${picturesHtml(m.images)}${stepsHtml(m.steps)}${m.content ? `<div class="auto-chat-body">${bodyHtml(m.content)}</div>` : ''}
             ${buttons.length ? `<div class="auto-chat-actions">${buttons.map((b) => `<button class="auto-mini-btn" data-act="${b.act}">${esc(b.label)}</button>`).join('')}</div>` : ''}
         </div>`;
 }
@@ -163,6 +213,7 @@ function renderControls() {
     send.classList.toggle('primary', !panel.busy);
     send.disabled = blocked;
     $('ai-panel-clear-btn').disabled = !!panel.busy;
+    renderPictureTray(panel.tab, !!panel.busy);
 }
 
 // 置き場所・幅・開閉を今のタブに合わせる。tabId を省略すると、今のタブのまま更新する
@@ -243,8 +294,8 @@ function setOpen(open) {
 // 送信
 // ============================================================
 
-async function buildTools(tab, ctx) {
-    const names = [...COMMON_TOOLS, ...(TAB_TOOLS[tab] || [])];
+async function buildTools(tab, ctx, canSee) {
+    const names = [...COMMON_TOOLS, ...(TAB_TOOLS[tab] || [])].filter((n) => canSee || !VISION_TOOLS.includes(n));
     const server = (await loadServerTools()).filter((d) => names.includes(d.name));
     const handlers = {};
     server.forEach((d) => { handlers[d.name] = { run: (args, signal) => callServerTool(d.name, args, signal) }; });
@@ -257,13 +308,20 @@ async function buildTools(tab, ctx) {
 }
 
 function errorMessage(e, settings, usedTools) {
+    if (/image|vision|multimodal|mmproj/i.test(e?.detail || '')) return t('aiPanel.picUnsupported');
     if (usedTools && /tool/i.test(e?.detail || '')) return t('aiPanel.toolsUnsupported');
     const url = settings.engine === 'local' ? (settings.backendUrl || getBackendDefaultUrl(settings.backend)) : '';
     return t('auto.statusError', withHostHint(e?.message || String(e), url));
 }
 
+// 小型モデルは「SVGは作れない」と断ることがある。SVGの話のときだけ伝える（ほかの依頼でのツールの選び方を変えないため）
+const SVG_RULE = 'You can draw in SVG: SVG is plain text that you write yourself. When the user asks for an SVG, write the complete code '
+    + '(with xmlns and viewBox) in one ```svg code block right away, without tools and without asking for details. '
+    + 'The chat shows it as a picture with a save button, so do not explain how to save it.';
+const talksAboutSvg = (messages) => messages.slice(-4).some((m) => /svg/i.test(m.content || ''));
+
 async function send(text, { forceContext = false, noTools = false } = {}) {
-    const content = (text || '').trim();
+    const content = (text || '').trim() || (hasPictures() ? t('aiPanel.picDefaultPrompt') : '');
     const auto = isAuto();
     if (!content || panel.busy || (auto && autoChat.busy())) return;
     const settings = loadAiSettings();
@@ -274,10 +332,15 @@ async function send(text, { forceContext = false, noTools = false } = {}) {
         return;
     }
 
+    const canSee = (await supportsVision(settings)) !== false;
+    if (panel.busy) return;       // 調べている間に、もう一度押された
+    if (hasPictures() && !canSee) { setStatus('error', t('aiPanel.picUnsupported')); return; }
+
     const tab = panel.tab;
     const chat = currentChat();   // 応答待ちの間にタブや作品が変わっても、送った会話へ返す
     const add = (m) => chat.save([...chat.messages(), m]);
-    add({ role: 'user', content });
+    const images = takePictures();
+    add({ role: 'user', content, ...(images.length ? { images } : {}) });
     $('ai-panel-input').value = '';
 
     const abort = new AbortController();
@@ -300,14 +363,15 @@ async function send(text, { forceContext = false, noTools = false } = {}) {
             alive: chat.alive,
             confirm: (message) => askConfirm(key, message),
             status: (message) => setStatus('busy', message),
-        }) : { tools: undefined, handlers: {} };
+        }, canSee) : { tools: undefined, handlers: {} };
         const system = [
-            useTools ? buildToolRules(tab, tabRules(tab), detectLanguage(content, getLang()))
+            useTools ? buildToolRules(tab, tabRules(tab, canSee), detectLanguage(content, getLang()))
                 : (auto ? '' : t('aiPanel.systemNoTools')),
             auto ? autoChat.system(forceContext || $('ai-panel-context').checked, useTools) : '',
             tab === 'layout' ? pageContext() : '',
+            talksAboutSvg(chat.messages()) ? SVG_RULE : '',
         ].filter(Boolean).join('\n\n');
-        const base = [{ role: 'system', content: system }, ...stepsToMessages(chat.messages(), backend, useTools)];
+        const base = [{ role: 'system', content: system }, ...stepsToMessages(messagePictures(chat.messages(), canSee), backend, useTools)];
         const reply = await runToolLoop({
             backend,
             handlers,
@@ -350,6 +414,8 @@ async function send(text, { forceContext = false, noTools = false } = {}) {
 function onMessagesClick(e) {
     const answer = e.target.closest('[data-confirm]')?.dataset.confirm;
     if (answer) { answerConfirm(answer === 'yes'); return; }
+    const svgBtn = e.target.closest('[data-svg-insert]');
+    if (svgBtn) { insertChatSvg(svgBtn); return; }
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (!act) return;
     const msg = currentChat().messages()[Number(e.target.closest('.auto-chat-msg')?.dataset.i)];
@@ -417,6 +483,7 @@ function initAiPanel() {
     });
     $('ai-panel-messages').addEventListener('click', onMessagesClick);
     bindResize();
+    initPictures(setStatus, () => !!panel.busy, () => panel.tab);
     initAiSettings();
     refreshAiPanel(document.querySelector('.tab-btn.active')?.dataset.tab || 'output');
 }

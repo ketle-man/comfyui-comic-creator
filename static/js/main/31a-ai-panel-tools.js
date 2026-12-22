@@ -17,13 +17,13 @@ import { planPanelBalloons } from '../balloon-fit-core.js';
 import { state, switchTab } from './01-state.js';
 import { _isObjectLocked } from './03-layers-panel.js';
 import { getPanelLayerSvg } from './04b-layer-panel-render.js';
-import { getBoundingBoxFromPoints } from './08-panels-images.js';
 import { renderLayoutTab, savePanelSvg } from './07-pages.js';
 import { insertImage } from './08-panels-images.js';
 import { createBalloonAtPosition } from './09c-balloon-handles.js';
 import { applyBubbleTextToShape, _bubbleTextWrapLines, _bubbleTextCanHoldText } from './09f-bubble-text.js';
 import { autoTools, getAutoWork } from './28-auto-tab.js';
 import { generateAutoImage } from './28a-auto-image.js';
+import { pagePanels, pagePicture, canvasPicture } from './31b-ai-panel-pictures.js';
 import { initAutoLayoutSubtab, transferAllPages } from './28b-auto-layout-tab.js';
 
 const TABS = ['output', 'layout', 'image', 'fontmgr', 'wfmgallery', 'nanobanana', 'moss', 'ocr', 'auto', 'project', 'settings', 'help'];
@@ -38,6 +38,8 @@ const PT_TO_SVG = 3.528;                    // 09f-bubble-text.js の BUBBLE_TEX
 
 const ok = (data, extra = {}) => ({ ok: true, text: JSON.stringify({ ok: true, ...data }), ...extra });
 const fail = (text) => ({ ok: false, text });
+// 見た絵は、その送信の間だけLLMに見える
+const shown = (pic) => ok({ note: 'The picture follows. It is visible only now; call the tool again to see it later.' }, { image: pic.thumb, picture: pic });
 // 断られたら LLM に続きを書かせない（小型モデルは「作成しました」と答えることがあるため、stop の文で返答を終える）
 const declined = () => ({ ...fail('The user declined.'), stop: t('aiPanel.declined') });
 
@@ -179,15 +181,9 @@ async function generateImage(args, signal, ctx) {
 
 const NO_PAGE = 'No page is open in the Layout tab. Ask the user to open a page first.';
 
-function panelsInOrder() {
-    return [...(state.activePage?.panels || [])]
-        .sort((a, b) => (a.number ?? 0) - (b.number ?? 0))
-        .map((panel, i) => ({ panel, number: i + 1, bbox: panel.points ? getBoundingBoxFromPoints(panel.points) : null }));
-}
-
 function findPanel(number) {
     if (!state.activePage) return { error: NO_PAGE };
-    const all = panelsInOrder();
+    const all = pagePanels();
     const hit = all.find((p) => p.number === Number(number));
     if (!hit) return { error: `There is no panel ${number}. The page has ${all.length} panels.` };
     if (!hit.bbox?.width || !hit.bbox?.height) return { error: `Panel ${number} has no usable size.` };
@@ -201,7 +197,7 @@ function balloons() {
     const svg = getPanelLayerSvg();
     if (!svg || !state.activePage) return [];
     if (balloonIds.page !== state.activePage.id) Object.assign(balloonIds, { page: state.activePage.id, byEl: new Map(), next: 1 });
-    const order = panelsInOrder();
+    const order = pagePanels();
     return [...svg.querySelectorAll('.balloon-shape')]
         .filter((el) => el.id && _bubbleTextCanHoldText(el.dataset.shapeType))
         .map((el) => {
@@ -215,7 +211,7 @@ function pageData() {
     const shape = (b) => (!b?.height ? '?' : b.width / b.height > 1.2 ? 'landscape' : b.width / b.height < 0.83 ? 'portrait' : 'square');
     return {
         page: state.activePage.name,
-        panels: panelsInOrder().map(({ panel, number, bbox }) => ({ number, shape: shape(bbox), has_picture: /<image[\s>]/.test(panel.panelSvgContent || '') })),
+        panels: pagePanels().map(({ panel, number, bbox }) => ({ number, shape: shape(bbox), has_picture: /<image[\s>]/.test(panel.panelSvgContent || '') })),
         balloons: balloons().map(({ id, panel, text }) => ({ id, panel, text })),
     };
 }
@@ -453,6 +449,18 @@ export const CLIENT_TOOLS = Object.fromEntries([
         }, ['panel', 'text', 'shape']), addBalloon),
     def('edit_balloon', 'Change the text of a balloon on the open page.',
         schema({ balloon_id: str('id of the balloon, e.g. b1'), text: str('New text') }, ['balloon_id', 'text']), editBalloon),
+    def('look_at_page', 'See the page open in the Layout tab as a picture: one panel (with its balloons), or the whole page when panel is omitted. Use it when the answer depends on how the drawing looks.',
+        schema({ panel: int('Panel number. Omit it for the whole page') }),
+        async ({ panel }) => {
+            if (panel != null) {
+                const p = findPanel(panel);
+                if (p.error) return fail(p.error);
+            } else if (!state.activePage) return fail(NO_PAGE);
+            return shown(await pagePicture(panel == null ? null : Number(panel)));
+        }, { repeat: true, maxCalls: 4 }),
+    def('look_at_canvas', 'See the picture being edited in the Image tab: the whole canvas, or only the selected layer.',
+        schema({ target: str('canvas (default) or layer', { enum: ['canvas', 'layer'] }) }),
+        ({ target }) => shown(canvasPicture(target === 'layer')), { repeat: true, maxCalls: 4 }),
     def('get_story', 'Read the story and script of the work open in the Auto tab again.',
         schema(), () => ({ ok: true, text: JSON.stringify(autoTools.getStory()) }), { repeat: true }),
     def('set_story', 'Change the story of the open work. Use it for every request to write, rewrite, extend or fix the story: write the complete new text yourself and pass it here. The user can undo it.',
@@ -493,16 +501,21 @@ export const CLIENT_TOOLS = Object.fromEntries([
 
 // タブごとに足すツール（共通のものは 31-ai-panel.js）
 export const TAB_TOOLS = {
-    layout: ['get_page', 'insert_image', 'add_balloon', 'edit_balloon'],
+    layout: ['get_page', 'insert_image', 'add_balloon', 'edit_balloon', 'look_at_page'],
+    image: ['look_at_canvas'],
     auto: ['get_story', 'set_story', 'create_script', 'edit_dialogue', 'create_pages'],
     moss: ['list_moss_models'],
 };
 
+// 絵を読めないモデルには渡さないツール
+export const VISION_TOOLS = ['look_at_page', 'look_at_canvas'];
+
 // タブごとの規則。文面は PLAN_ai_chat_tools.md §8 の実測による
-export function tabRules(tab) {
+export function tabRules(tab, canSee = true) {
     const rules = [
         'When the user asks to open, show or go to a screen or tab, call open_tab at once ("設定" / "settings" is the settings tab).',
-        'Write picture prompts in English. You cannot see pictures, so do not describe how they turned out.',
+        canSee ? 'Write picture prompts in English. Describe only pictures attached to the messages or shown by a look_at tool; a picture you generated is not shown to you.'
+            : 'Write picture prompts in English. You cannot see pictures, so do not describe how they turned out.',
     ];
     if (tab === 'layout') {
         rules.push(
@@ -510,6 +523,8 @@ export function tabRules(tab) {
             'A picture made for a panel is not on the page until insert_image succeeded.',
         );
     }
+    if (canSee && tab === 'layout') rules.push('When the user asks how a panel or the page looks, or what is drawn there, call look_at_page and answer from the picture.');
+    if (canSee && tab === 'image') rules.push('When the user asks about the picture being edited, call look_at_canvas and answer from the picture.');
     if (tab === 'auto') {
         rules.push(
             'The current story and script are given below. When the user wants the story changed in any way, decide the details yourself and call set_story with the complete new text; do not write the story in your reply.',
