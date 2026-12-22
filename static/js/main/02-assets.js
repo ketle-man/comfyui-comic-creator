@@ -10,7 +10,7 @@
 //   renderGroupHandles（06a-polygon-geometry.js）, window._ccImageTab（image-tab.js）
 // ============================================================
 
-import { stripNonElementNodes } from '../svg-sanitize.js';
+import { SVG_NS, stripNonElementNodes } from '../svg-sanitize.js';
 import { t } from '../i18n.js';
 import { getPanelLayerSvg, renderLayerPanel } from './04b-layer-panel-render.js';
 import { state } from './01-state.js';
@@ -186,23 +186,39 @@ function selectAsset(path, projectPath = null) {
     console.log('Selected asset:', path);
 }
 
+// レイアウトで残すSVG要素。文字列を innerHTML で読み直すため、HTMLとして解釈される要素（iframe・img・p・template 等）は
+// 名前空間がSVGでも残せない（<p> がSVGの外へ抜け、続く <iframe> が本物になる）。そのため許可リストにする
+const LAYOUT_SVG_TAGS = new Set((
+    'svg g defs symbol use switch view path rect circle ellipse line polyline polygon text tspan textPath image title desc a style marker '
+    + 'linearGradient radialGradient stop clipPath mask pattern filter feBlend feColorMatrix feComponentTransfer feComposite feConvolveMatrix '
+    + 'feDiffuseLighting feDisplacementMap feDistantLight feDropShadow feFlood feFuncA feFuncB feFuncG feFuncR feGaussianBlur feImage feMerge '
+    + 'feMergeNode feMorphology feOffset fePointLight feSpecularLighting feSpotLight feTile feTurbulence animate animateMotion animateTransform mpath'
+).split(' '));
+
 // 外部由来（アセット/テンプレート/プロジェクトファイル）のSVGをDOMに挿入する前に、
-// <script>・<foreignObject>・on*イベントハンドラ属性・javascript: URL・コメント等を除去する。
+// 許可リスト外の要素・on*イベントハンドラ属性・javascript: URL・コメント等を除去する。
 // テンプレートやグループアセットは他ユーザーと共有され得るため、埋め込みJSの実行を防ぐ。
 function sanitizeSvgTree(rootEl) {
     if (!rootEl) return rootEl;
     stripNonElementNodes(rootEl);
     const all = [rootEl, ...rootEl.querySelectorAll('*')];
     all.forEach(el => {
-        if (/^(script|foreignObject)$/i.test(el.localName)) {
+        // xmlns の無いSVG（名前空間が null）も読み込めるので、null は許す
+        const known = LAYOUT_SVG_TAGS.has(el.localName) && (!el.namespaceURI || el.namespaceURI === SVG_NS);
+        // アニメーションで href を javascript: に書き換えるもの
+        const hrefAnim = /^animate/.test(el.localName) && /href/i.test(el.getAttribute('attributeName') || '');
+        if (el !== rootEl && (!known || hrefAnim)) {
             el.remove();
             return;
         }
+        // title / desc の中はHTMLとして読み直されるので、文字だけにする
+        if (/^(title|desc)$/.test(el.localName) && el.children.length) el.textContent = el.textContent;
         Array.from(el.attributes || []).forEach(attr => {
             const name = attr.name.toLowerCase();
+            const value = attr.value.replace(/[\u0000-\u0020\u007f-\u009f]/g, '');   // 空白・制御文字で隠した javascript: も見つける
             if (name.startsWith('on')) {
                 el.removeAttribute(attr.name);
-            } else if ((name === 'href' || name === 'xlink:href') && /^\s*javascript:/i.test(attr.value)) {
+            } else if ((name === 'href' || name.endsWith(':href')) && /^(javascript|vbscript|data:(?!image\/)):?/i.test(value)) {
                 el.removeAttribute(attr.name);
             }
         });
