@@ -20,7 +20,7 @@ import { loadSkills, skillText, skillFitsTab } from '../chat-skills.js';
 import { insertSvgToPanel } from '../nanobanana.js';
 import { autoChat, initAiSettings, onAiSettingsShown, settingsProblemMessage, withHostHint } from './28-auto-tab.js';
 import { pagePanels, initPictures, renderPictureTray, takePictures, hasPictures, messagePictures } from './31b-ai-panel-pictures.js';
-import { CLIENT_TOOLS, TAB_TOOLS, VISION_TOOLS, CHANGE_TOOLS, tabRules, pageContext, scriptContext, engineContext } from './31a-ai-panel-tools.js';
+import { CLIENT_TOOLS, TAB_TOOLS, VISION_TOOLS, CHANGE_TOOLS, tabRules, pageContext, scriptContext, engineContext, emptyPanelsContext } from './31a-ai-panel-tools.js';
 import { state } from './01-state.js';
 import { undo } from './07-pages.js';
 
@@ -235,6 +235,7 @@ function skillPrompt(skill, useTools) {
     const context = [
         skill.context.includes('script') ? scriptContext() : '',
         skill.context.includes('engine') ? engineContext() : '',
+        skill.context.includes('empty-panels') ? emptyPanelsContext() : '',
         !useTools && skill.tools?.length ? `Your tools are switched off, so you can only talk. If the work needs them, tell the user to turn on "${t('aiPanel.tools')}".` : '',
     ].filter(Boolean);
     return [...context, `The user chose the skill "${skill.texts.name}". Follow its instructions; they come before the rules above.\n\n${skill.prompt}`].join('\n\n');
@@ -428,6 +429,7 @@ async function send(text, { forceContext = false, noTools = false, skill = activ
             tab,
             askFirst,
             userText: content,
+            emptyOnly: !!skill?.context.includes('empty-panels'),
             alive: chat.alive,
             confirm: (message) => askConfirm(key, message),
             status: (message) => setStatus('busy', message),
