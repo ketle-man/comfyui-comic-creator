@@ -7,6 +7,52 @@ const HANDLE_R    = 5;    // ハンドル半径(px)
 const ROTATE_DIST = 32;   // 回転ハンドルまでの距離(px)
 const MIN_SIZE    = 10;   // 最小表示サイズ(px)
 
+// ── 連動するグループの変形（DOM 非依存） ─────────────
+
+const rot = (x, y, deg) => {
+    const r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+    return { x: x * c - y * s, y: x * s + y * c };
+};
+const centerOf = b => ({ x: b.x + b.displayW / 2, y: b.y + b.displayH / 2 });
+const sameAngle = (a, b) => { const d = Math.abs((a ?? 0) - (b ?? 0)) % 180; return Math.min(d, 180 - d) < 0.01; };
+
+/** メンバー全員を囲む枠。全員の向きが同じなら、その向きに傾けた枠にする（uniform: 向きが違い、縦横比を変えられない） */
+export function groupFrame(layers, first = layers[0]) {
+    const uniform  = !layers.every(l => sameAngle(l.rotation, first.rotation));
+    const rotation = uniform ? 0 : first.rotation ?? 0;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const l of layers) {
+        const c = centerOf(l), hw = l.displayW / 2, hh = l.displayH / 2;
+        for (const [px, py] of [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]) {
+            const d = rot(px, py, l.rotation ?? 0), p = rot(c.x + d.x, c.y + d.y, -rotation);
+            x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
+        }
+    }
+    const c = rot((x0 + x1) / 2, (y0 + y1) / 2, rotation);
+    return { x: c.x - (x1 - x0) / 2, y: c.y - (y1 - y0) / 2, displayW: x1 - x0, displayH: y1 - y0, rotation, uniform };
+}
+
+/** 角のドラッグ（dx, dy）で大きさを変えた枠。反対側の角は動かない */
+export function resizeFrame(from, corner, dx, dy) {
+    const d  = rot(dx, dy, -from.rotation);
+    const sx = corner.includes("l") ? -1 : 1, sy = corner.includes("t") ? -1 : 1;
+    let kx = Math.max(MIN_SIZE / from.displayW, 1 + sx * d.x / from.displayW);
+    let ky = Math.max(MIN_SIZE / from.displayH, 1 + sy * d.y / from.displayH);
+    if (from.uniform) kx = ky = Math.max(kx, ky);
+    const w = from.displayW * kx, h = from.displayH * ky, c = centerOf(from);
+    const m = rot(sx * (w - from.displayW) / 2, sy * (h - from.displayH) / 2, from.rotation);
+    return { ...from, x: c.x + m.x - w / 2, y: c.y + m.y - h / 2, displayW: w, displayH: h };
+}
+
+/** 枠が from から to に変わったときの、メンバー1枚の位置・大きさ・向き */
+export function followFrame(l, from, to) {
+    const kx = to.displayW / from.displayW, ky = to.displayH / from.displayH, turn = to.rotation - from.rotation;
+    const c0 = centerOf(from), c1 = centerOf(to), c = centerOf(l);
+    const local = rot(c.x - c0.x, c.y - c0.y, -from.rotation), p = rot(local.x * kx, local.y * ky, to.rotation);
+    const w = Math.max(1, l.displayW * kx), h = Math.max(1, l.displayH * ky);
+    return { x: c1.x + p.x - w / 2, y: c1.y + p.y - h / 2, displayW: w, displayH: h, rotation: (l.rotation ?? 0) + turn };
+}
+
 export class SelectTool {
     constructor() {
         this._overlay  = null;
@@ -19,6 +65,8 @@ export class SelectTool {
         this._onChange  = null;
         this._onBeforeTransform = null; // ドラッグで最初に動く直前に1回だけ呼ぶ（Undo の記録用）
         this._dragMoved = false;
+        this._groupOf   = null; // 選択中のレイヤーと一緒に変形するレイヤーの一覧（選択中のものを含む）を返す関数
+        this._group     = null; // グループをドラッグ中 { from, now, members: [{ l, 元の値 }] }
         this._cursor    = "default";
     }
 
@@ -37,6 +85,23 @@ export class SelectTool {
     onChange(fn) { this._onChange = fn; }
 
     onBeforeTransform(fn) { this._onBeforeTransform = fn; }
+
+    /** 一緒に動かす・拡大縮小する・回すレイヤーを決める関数を渡す。1枚だけなら null を返す */
+    setGroupProvider(fn) { this._groupOf = fn; }
+
+    /** 選択中のレイヤーと連動するレイヤー（いなければ null） */
+    linkedLayers() {
+        const list = this._layer && this._groupOf ? this._groupOf(this._layer) : null;
+        return list && list.length > 1 ? list : null;
+    }
+
+    /** 枠とハンドルを出す範囲。連動するグループなら全員を囲む枠（非表示のものは囲まない） */
+    _frame() {
+        if (this._group) return this._group.now;
+        const list = this.linkedLayers();
+        if (!list) return this._layer;
+        return groupFrame(list.filter(l => l.visible || l === this._layer), this._layer);
+    }
 
     activate() {
         if (this._overlay) this._overlay.style.pointerEvents = "auto";
@@ -109,7 +174,9 @@ export class SelectTool {
             if (this._onBeforeTransform) this._onBeforeTransform();
         }
 
-        if (this._dragMode === "move") {
+        if (this._group) {
+            this._dragGroup(x, y, dx, dy);
+        } else if (this._dragMode === "move") {
             this._layer.x = ot.x + dx;
             this._layer.y = ot.y + dy;
         } else if (this._dragMode === "rotate") {
@@ -131,6 +198,9 @@ export class SelectTool {
             this._dragMode    = null;
             this._dragStart   = null;
             this._origTransform = null;
+            const grouped = !!this._group;
+            this._group = null;
+            if (grouped) this._drawOverlay();
             if (this._onChange) this._onChange("transformEnd");
         }
     }
@@ -164,6 +234,25 @@ export class SelectTool {
             displayW: this._layer.displayW, displayH: this._layer.displayH,
             rotation: this._layer.rotation,
         };
+        const list = this.linkedLayers();
+        if (list) {
+            const from = this._frame();
+            this._group = { from, now: from, members: list.map(l => ({ l, x: l.x, y: l.y, displayW: l.displayW, displayH: l.displayH, rotation: l.rotation ?? 0 })) };
+        }
+    }
+
+    _dragGroup(x, y, dx, dy) {
+        const g = this._group, from = g.from;
+        if (this._dragMode === "move") {
+            g.now = { ...from, x: from.x + dx, y: from.y + dy };
+        } else if (this._dragMode === "rotate") {
+            const c = centerOf(from);
+            const turn = Math.atan2(y - c.y, x - c.x) - Math.atan2(this._dragStart.y - c.y, this._dragStart.x - c.x);
+            g.now = { ...from, rotation: from.rotation + turn * 180 / Math.PI };
+        } else {
+            g.now = resizeFrame(from, this._dragMode.slice("resize-".length), dx, dy);
+        }
+        for (const { l, ...orig } of g.members) Object.assign(l, followFrame(orig, from, g.now));
     }
 
     // 回転を考慮した4頂点を返す（name: "tl"|"tr"|"br"|"bl"）
@@ -204,10 +293,11 @@ export class SelectTool {
 
     _hitHandle(x, y) {
         if (!this._layer) return null;
-        const rh = this._getRotateHandle(this._layer);
+        const frame = this._frame();
+        const rh = this._getRotateHandle(frame);
         if (Math.hypot(x - rh.x, y - rh.y) <= HANDLE_R * 2.5) return "rotate";
 
-        const corners = this._getCorners(this._layer);
+        const corners = this._getCorners(frame);
         for (const c of corners) {
             if (Math.hypot(x - c.x, y - c.y) <= HANDLE_R * 2.5) return `resize-${c.name}`;
         }
@@ -289,13 +379,26 @@ export class SelectTool {
         const layer   = this._layer;
         const locked  = !!layer.locked;
         const color   = locked ? "#e2a04a" : "#4a90e2"; // ロック中はオレンジ
-        const corners = this._getCorners(layer);
-        const rh      = this._getRotateHandle(layer);
+        const frame   = this._frame();
+        const corners = this._getCorners(frame);
+        const rh      = this._getRotateHandle(frame);
         const tl = corners[0], tr = corners[1];
         const topMid = { x: (tl.x + tr.x) / 2, y: (tl.y + tr.y) / 2 };
 
         ctx.save();
         ctx.translate(this._margin, this._margin); // overlayがキャンバスより拡張されている分のオフセットを吸収
+
+        // グループの枠を出しているときは、選択中の1枚を細い線で示す
+        if (frame !== layer) {
+            ctx.strokeStyle = color;
+            ctx.globalAlpha = 0.6;
+            ctx.lineWidth   = 1;
+            ctx.beginPath();
+            this._getCorners(layer).forEach((c, i) => i === 0 ? ctx.moveTo(c.x, c.y) : ctx.lineTo(c.x, c.y));
+            ctx.closePath();
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+        }
 
         // バウンディングボックス
         ctx.setLineDash([5, 3]);

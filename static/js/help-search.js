@@ -12,10 +12,11 @@ const SYNONYMS = [
     [/文字|文章/, 'テキスト'], [/絵|イラスト|写真/, '画像'], [/重い|遅い|メモリ/, 'VRAM'], [/言葉|言語|英語表示|日本語表示/, '言語'],
     [/バックアップ|引っ越|別のpc|移行/i, 'バックアップ 復元'], [/切り抜|背景を消|背景透過/, '背景除去 切り抜き'],
     [/脚本|ネーム/, 'スクリプト 脚本 Auto'], [/导出|保存成/, '输出'], [/しっぽ/, '尻尾'], [/追加|入れる|入れた|入れて/, '配置 挿入 追加'], [/ショートカット|キー操作/, 'ショートカット キー'], [/縦書き|横書き/, 'テキスト フキダシ プロパティ'], [/png|jpe?g|webp|pdf/i, '出力 ファイル名 export 输出'],
-    [/speech bubble|bubble/i, 'balloon'], [/\b(remove|erase)\b/i, 'delete'], [/气泡|对话框/, '对话气泡'],
+    [/speech bubble|bubble/i, 'balloon'], [/\b(picture|photo)s?\b/i, 'image'], [/\b(remove|erase)\b/i, 'delete'], [/气泡|对话框/, '对话气泡'],
     [/大きさ|サイズ|大きく|小さく|大きすぎ|小さすぎ/, 'リサイズ サイズ'], [/大小|放大|缩小|太大|太小|变大|变小/, '调整大小 尺寸'], [/\b(resiz\w*|bigger|smaller|larger|too big|too small)\b/i, 'resize size'],
-    [/順番|重なり/, '重ね順'], [/固定|動かない/, 'ロック'], [/旋转/, '旋转 手柄'],
+    [/順番|重なり/, '重ね順'], [/固定|動かない/, 'ロック'], [/旋转/, '旋转 手柄'], [/新建|新增/, '创建新'], [/油漆桶|油漆/, 'Fill 填充'],
 ];
+const LINE_BONUS = 0.5;
 const STOP = new Set('a an the to of in on at is are be do does did how what where when which who why can could i my me you your it its this that for with and or from there want'.split(' '));
 
 const plain = (html) => String(html || '')
@@ -30,7 +31,7 @@ function words(text) {
     const out = new Map();
     for (const w of s.match(/[a-z0-9][a-z0-9+']*/g) || []) {
         if (STOP.has(w)) continue;
-        out.set(w.length > 4 ? w.replace(/(ing|ed|es|s)$/, '') : w, 1);
+        out.set(w.length > 4 ? w.replace(/(ing|ed|es|s|e)$/, '') : w, 1);   // create / creates / creating をそろえる
     }
     for (const run of s.match(/[\u3040-\u30ff\u3400-\u9fff]+/g) || []) {
         if (run.length === 1) out.set(run, 0.5);
@@ -93,7 +94,8 @@ function pickLines(lines, q, maxChars) {
 function buildIndex(data) {
     const docs = data.flatMap((page) => page.sections.map((s) => {
         const lines = linesOf(s.body);
-        return { id: page.id, page: page.label, tab: page.tab, appendix: page.group === 'appendix', heading: s.heading, lines, head: words(s.heading), label: words(page.label), body: words(lines.join('\n')), size: lines.join('').length };
+        const heads = `${page.label} ${s.heading}`;
+        return { id: page.id, page: page.label, tab: page.tab, appendix: page.group === 'appendix', heading: s.heading, lines, head: words(s.heading), label: words(page.label), body: words(lines.join('\n')), size: lines.join('').length, sets: lines.map((line) => words(`${heads} ${line}`)) };
     }));
     const df = new Map();
     for (const d of docs) for (const w of new Set([...d.head.keys(), ...d.label.keys(), ...d.body.keys()])) df.set(w, (df.get(w) || 0) + 1);
@@ -115,10 +117,13 @@ export function searchHelp(query, data, { limit = 4, maxChars = 900, tab = '' } 
         return all ? hit / all : 0;
     };
     const score = (set) => q.reduce((n, [w, k]) => n + (set.has(w) ? k : 0), 0);
+    // 質問の語が1つの行にまとまって出てくる項目を上げる（項目のあちこちに散らばっているだけのものより答えに近い）
+    const whole = q.reduce((n, [, k]) => n + k, 0) || 1;
+    const together = (d) => Math.max(0, ...d.sets.map(score)) / whole;
     return docs
         .map((d) => ({
             d,
-            points: (score(d.head) * 2 + score(d.label) + score(d.body)) * (1 + covered(d.head)) * (1 + covered(d.label) * 0.5)
+            points: (score(d.head) * 2 + score(d.label) + score(d.body)) * (1 + covered(d.head)) * (1 + covered(d.label) * 0.5) * (1 + together(d) * LINE_BONUS)
                 * (d.appendix && !/svg|inkscape|付録|appendix|附录/i.test(query) ? 0.3 : 1) * (d.tab === tab ? 1.25 : 1) / (0.8 + 0.2 * (d.size / avg)) ** 0.5,
         }))
         .filter((x) => x.points > 0)

@@ -4558,15 +4558,15 @@ class ImageTab {
         const selectOverlayCanvas = document.getElementById("ie-canvas-select-overlay");
         this._selectTool.setCanvas(selectOverlayCanvas, this._selectMargin);
         this._selectTool.onBeforeTransform(() => this._saveUndo());
+        this._selectTool.setGroupProvider(layer => this._vectorLinkedLayers(layer));
         this._selectTool.onChange(eventType => {
-            this._vectorMoveGroup(eventType);
             if (eventType === "transformEnd") {
                 const sel = this._selectTool.getSelectedLayer();
                 if (sel?.type === "text" && sel.textProps) {
                     this._rerenderTextLayer(sel);
-                } else if (sel?.type === "vector"
-                    && (Math.round(sel.displayW) !== sel.canvas.width || Math.round(sel.displayH) !== sel.canvas.height)) {
-                    this._vectorRender(sel); // 大きさが変わったら、その大きさで描き直す
+                }
+                for (const l of this._selectTool.linkedLayers() ?? [sel]) { // 大きさが変わったら、その大きさで描き直す
+                    if (l?.type === "vector" && (Math.round(l.displayW) !== l.canvas.width || Math.round(l.displayH) !== l.canvas.height)) this._vectorRender(l);
                 }
                 this._refreshLayerList();
             }
@@ -5199,6 +5199,7 @@ class ImageTab {
                 } else if (action === "ungroup") {
                     this._layerMgr.ungroup(node.dataset.groupId);
                     this._refreshLayerList();
+                    this._redrawSelectFrame();
                 } else if (action === "vis") {
                     this._layerMgr.toggleVisible(id);
                     this._updateCompositeView();
