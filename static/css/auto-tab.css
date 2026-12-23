@@ -790,6 +790,21 @@ input[type="number"].auto-size-input {
   min-width: 0;
 }
 
+.ai-panel-skill {
+  align-items: center;
+  font-size: 12px;
+}
+
+.ai-prompt pre {
+  margin: 4px 0;
+  padding: 6px 8px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+}
+
 .ai-pic-row {
   display: flex;
   flex-wrap: wrap;

@@ -816,7 +816,9 @@ function undoApply() {
 function onChatAction(act, msg, status) {
     if (act === 'to-image') {
         // 返答（場面の説明など）を画像プロンプト欄へ移す。「プロンプトを作成」で画像向けに書き直せる
-        $('auto-img-prompt').value = msg.content.replace(/```[A-Za-z]*\s*[\s\S]*?```/g, '').trim();
+        // 画像プロンプト職人の返答なら、プロンプトの部分だけを使う
+        const written = msg.content.match(/```prompt\s*([\s\S]*?)```/i);
+        $('auto-img-prompt').value = written ? written[1].trim() : msg.content.replace(/```[A-Za-z]*\s*[\s\S]*?```/g, '').trim();
         showStorySubtab();
         switchRightTab('image');
         $('auto-img-prompt').focus();
@@ -916,7 +918,9 @@ export const autoTools = {
         if (!panels) return `There is no page ${page}. The script has ${pages.length} pages.`;
         if (!panels[panel - 1]) return `There is no panel ${panel} on page ${page}. It has ${panels.length} panels.`;
         const lines = panels[panel - 1].dialogues;
-        if (!lines[line - 1]) return `There is no line ${line} in that panel. It has ${lines.length} lines.`;
+        // セリフが1つだけのコマなら、行番号の間違いは無視する（小型モデルはコマ番号を行番号にしがち）
+        if (lines.length === 1) line = 1;
+        if (!lines[line - 1]) return `There is no line ${line} in that panel. It has ${lines.length} lines, and line numbers start again at 1 in every panel. Call again with the right number.`;
         pushUndo();
         lines[line - 1].text = text;
         saveCurrent();
