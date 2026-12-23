@@ -24,6 +24,12 @@ const CONTEXTS = ['script', 'engine', 'empty-panels'];
 let host = null;       // { commonTools, builtins(), changed(id), create() }
 let edit = null;       // 編集中のスキル { id, keep: { temperature, maxRounds, otherContext }, saved: 開いたときの内容 }
 
+// 同じ仕事をする、レイアウトタブのツールと Autoタブのツール
+const TWINS = [['get_page', 'get_story'], ['edit_balloon', 'edit_dialogue']];
+
+// 選んだタブのどこかで使えるツールか
+const usable = (name, tabs) => tabs.includes('all') || host.commonTools.includes(name) || tabs.some((tab) => TAB_TOOLS[tab]?.includes(name));
+
 const toolNames = () => [...new Set([...host.commonTools, ...Object.values(TAB_TOOLS).flat()])];
 
 function setNote(kind, text) {
@@ -130,6 +136,9 @@ function syncEditor() {
     $('ai-skill-tabs').style.display = $('ai-skill-all-tabs').checked ? 'none' : '';
     const mode = $('ai-skill-tools-mode').value;
     $('ai-skill-tools').style.display = mode === 'pick' ? '' : 'none';
+    const { tabs, tools } = collect();
+    const useless = tabs.length ? (tools || []).filter((n) => !usable(n, tabs)) : [];
+    $('ai-skill-tools-warn').textContent = useless.length ? t('aiSkill.uselessTools', useless.map((n) => t(`aiSkill.tool.${n}`)).join(', ')) : '';
     // 変更する道具が無ければ「先に提案」は意味がない
     $('ai-skill-ask-first').disabled = !(mode === 'all' || (mode === 'pick' && checked('ai-skill-tool').some((n) => CHANGE_TOOLS.includes(n))));
 }
@@ -214,12 +223,23 @@ function repairDraft(skill) {
     }).trim();
     // 仕事に要るのに、使えるツールに入っていない（指示文で使うと書いているもの）
     // レイアウトのスキルは、ページを読めないとフキダシの文字も分からない
-    const needed = (n) => new RegExp(`\\b${n}\\b`).test(skill.prompt) || (n === 'get_page' && skill.tabs.includes('layout'));
+    const both = skill.tabs.includes('all') || (skill.tabs.includes('layout') && skill.tabs.includes('auto'));
+    const needed = (n) => new RegExp(`\\b${n}\\b`).test(skill.prompt) || (n === 'get_page' && skill.tabs.includes('layout'))
+        || (both && TWINS.some((pair) => pair.includes(n) && pair.some((m) => skill.tools.includes(m))));   // 両方のタブで使うなら両方要る
     const missing = skill.tools ? toolNames().filter((n) => !skill.tools.includes(n) && needed(n)) : [];
     if (missing.length) {
         skill.tools = [...skill.tools, ...missing];
         skill.toolsGiven = true;
         fixes.push(t('aiSkill.addedTools', missing.map((n) => t(`aiSkill.tool.${n}`)).join(', ')));
+    }
+    // 選んだタブに無いツール（Auto用なのに edit_balloon など）は、同じ仕事をするそのタブのツールに替える
+    for (const pair of TWINS) {
+        for (const [from, to] of [pair, [...pair].reverse()]) {
+            if (!skill.tools?.includes(from) || usable(from, skill.tabs) || !usable(to, skill.tabs)) continue;
+            skill.tools = [...new Set(skill.tools.map((n) => (n === from ? to : n)))];
+            skill.prompt = skill.prompt.replace(new RegExp(`\\b${from}\\b`, 'g'), to);
+            fixes.push(t('aiSkill.swappedTool', t(`aiSkill.tool.${from}`), t(`aiSkill.tool.${to}`)));
+        }
     }
     // 今ある文章を書き換えるスキルは、先に案を見せる形から始める
     if (!skill.askFirst && skill.tools?.some((n) => ['set_story', 'edit_dialogue', 'edit_balloon'].includes(n))) {

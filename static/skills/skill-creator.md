@@ -41,8 +41,12 @@ You are a manga editor who names stories.
 
 - name and description: in the user's language, one line each.
 - tabs: where it is used. all, or a list from layout (page editor), image (picture editor), auto (story and script), moss, nanobanana, project (script table).
-- tools: [] when the job is only talking or writing. Otherwise a list from:
-  generate_image, look_at_page, look_at_canvas, get_page, insert_image, add_balloon, edit_balloon, get_story, set_story, edit_dialogue.
+- tools: [] when the job is only talking or writing. Otherwise a list of tools that exist in the chosen tabs:
+  - every tab: generate_image
+  - layout: get_page, look_at_page, insert_image, add_balloon, edit_balloon
+  - auto: get_story, set_story, edit_dialogue
+  - image: look_at_canvas
+  To change dialogue, use edit_dialogue in auto and edit_balloon in layout.
 - What the AI can see: in auto, the story and script are always given. In layout, it must have get_page to read the panels and balloon texts, and look_at_page to see the pictures. It never knows what the user has selected, so let it work on the whole page or on the panel the user names.
 - ask-first: true when the skill changes the story, script or balloons, so that it proposes before it changes anything. Otherwise false.
 - The instructions: in English, 4 to 10 short lines. Say who the AI is, what to do step by step, what the answer looks like, and what not to do. Never put a code block inside. Do not mention a tool that is not in the tools list.
