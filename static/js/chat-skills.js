@@ -152,6 +152,25 @@ export function draftSkill(text, fallbackName = '') {
     return skill;
 }
 
+// zip 内の1ファイルを文字列にする。zip に書かれたサイズは偽れるので、実際に展開した量が limit を超えたら止める
+function unzipText(entry, limit) {
+    return new Promise((resolve, reject) => {
+        const chunks = [];
+        let size = 0;
+        const stream = entry.internalStream('uint8array');
+        stream.on('data', (chunk) => {
+            size += chunk.length;
+            if (size <= limit) { chunks.push(chunk); return; }
+            stream.pause();
+            chunks.length = 0;
+            reject(Object.assign(new Error('skill too long'), { code: 'long' }));
+        });
+        stream.on('error', () => reject(Object.assign(new Error('broken zip'), { code: 'zip' })));
+        stream.on('end', () => new Blob(chunks).text().then(resolve, reject));
+        stream.resume();
+    });
+}
+
 // 取り込むファイル（.md、または SKILL.md を含む .zip）を読む。戻り値の extra は、使わない同梱ファイルの数
 export async function readSkillFile(file) {
     const base = file.name.replace(/\.[^.]+$/, '');
@@ -165,9 +184,7 @@ export async function readSkillFile(file) {
     const files = Object.values(zip.files).filter((f) => !f.dir && !/(^|\/)(__MACOSX\/|\.)/.test(f.name));
     const found = files.filter((f) => /^([^/]+\/)?SKILL\.md$/i.test(f.name));
     if (found.length !== 1) throw Object.assign(new Error('no single SKILL.md'), { code: 'zip' });
-    // 展開後の大きさを先に見る（小さな zip から巨大な文字列を作らせない）
-    if (found[0]._data?.uncompressedSize > TEXT_MAX * 4) throw Object.assign(new Error('skill too long'), { code: 'long' });
-    return { skill: draftSkill(await found[0].async('string'), base), extra: files.length - 1 };
+    return { skill: draftSkill(await unzipText(found[0], TEXT_MAX * 4), base), extra: files.length - 1 };
 }
 
 // 返答の中から、スキルの .md が書かれたコードブロックを探す。{ start, end, code } か null。
