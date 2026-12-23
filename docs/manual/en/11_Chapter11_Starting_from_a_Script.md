@@ -295,14 +295,23 @@ A skill is a set of instructions that gives the AI a fixed job. Choose one under
 | Storyboard to Art | Layout | Draws the empty panels in order and puts the pictures in (up to 4 panels per message) | "Continue" for the remaining panels |
 | Dialogue Proofreader | Layout, Auto | Finds lines that are too long or out of character and suggests numbered fixes | "Fix 1 and 3" after reading the suggestions |
 | Story Editor | Auto | Points out weak spots and improves the story with you, one question at a time | "Rewrite it" when you have settled the changes |
+| Four-Panel Writer | Auto | Suggests three ideas and turns the one you pick into a script of four panels | "Write it" after reading the plan |
+| Dialogue Translator | Layout, Auto | Translates and replaces the dialogue of the open page (in Auto, the whole script) | "Translate into Spanish" |
 | Image Prompt Writer | All | Turns a short idea into an English prompt that suits your image engine | "A samurai cat eating ramen on a rooftop" |
 | Art Critique | Layout, Image | Looks at the current picture and gives advice on composition and readability (needs a model that can read pictures) | "Critique panel 2" |
 | SVG Illustrator | All | Draws simple pictures of animals, objects and so on in SVG | "Draw an elephant" |
+| Comic Creator Guide | All | Answers how to use the app, based on the built-in help | "How do I resize a balloon?" |
 | Skill Creator | All | Writes a new skill by asking you questions (see "Making your own skills" below) | "A skill that puts dialogue into a pirate accent" |
 
-"Dialogue Proofreader" and "Story Editor" change nothing until the AI has made a proposal. The confirmation for paid image generation appears with every skill.
+"Dialogue Proofreader", "Story Editor" and "Four-Panel Writer" change nothing until the AI has made a proposal. The confirmation for paid image generation appears with every skill.
 
 For pages made from the work that is open in Auto, "Storyboard to Art" also uses the background and acting directions in the script. For other pages, it goes by the text in the balloons. Add a few words about the scene to get closer to the picture you want.
+
+When you make a page from a "Four-Panel Writer" script, four panels of the same size are stacked from top to bottom. Writing the script replaces the current story and script. Press "Undo apply" to get them back.
+
+"Dialogue Translator" replaces the dialogue as soon as you ask. You can limit the range, for example "Translate only page 2 into English". Vertical balloons become horizontal when they are translated into a language such as English. To go back, press "Undo" in the Layout tab or "Undo apply" in the Auto tab. Always read the translation yourself before you publish it.
+
+"Comic Creator Guide" also opens a tab when you ask, for example "Open the settings tab". Its answers can be wrong, so check the Help tab when the screen looks different.
 
 > **Tip**
 > The result of SVG Illustrator depends heavily on the model. Of the models tried with Ollama, `muse-glimmer-1.5` gave the cleanest shapes (1 to 2 minutes per picture). `ornith-1.5:9b` did better without the skill. For detailed pictures, generate an image and then convert it to SVG in the Image tab.
