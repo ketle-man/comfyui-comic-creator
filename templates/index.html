@@ -2899,10 +2899,11 @@
               <label id="ai-panel-context-row" class="auto-check"><input id="ai-panel-context" type="checkbox" checked /> <span data-i18n="auto.chatContext">現在のストーリー・脚本を文脈に含める</span></label>
               <label id="ai-panel-tools-row" class="auto-check"><input id="ai-panel-tools" type="checkbox" /> <span data-i18n="aiPanel.tools">CCツールを使う</span></label>
             </div>
-            <label id="ai-panel-skill-row" class="ai-panel-attach ai-panel-skill" style="display:none;">
-              <span data-i18n="aiPanel.skill">スキル</span>
+            <div id="ai-panel-skill-row" class="ai-panel-attach ai-panel-skill">
+              <label for="ai-panel-skill" data-i18n="aiPanel.skill">スキル</label>
               <select id="ai-panel-skill" class="comfyui-select"></select>
-            </label>
+              <button type="button" id="ai-panel-skill-btn" class="auto-mini-btn" data-i18n="aiSkill.manage" data-i18n-title="aiSkill.manageTitle" title="スキルの作成・編集・取り込み">管理</button>
+            </div>
             <div class="ai-panel-attach">
               <select id="ai-panel-look" class="comfyui-select" data-i18n-title="aiPanel.picShowTitle" title="ページやコマの絵をAIに見せます"></select>
               <button type="button" id="ai-panel-file-btn" class="auto-mini-btn" data-i18n-title="aiPanel.picFileTitle" title="画像ファイルを添付">📎</button>
@@ -3148,6 +3149,52 @@
       </div>
     </div>
 
+    <!-- AIチャットの自作スキル（31c-ai-panel-skills.js） -->
+    <div id="ai-skill-dialog" class="text-dialog-overlay" style="display:none;">
+      <div class="text-dialog ai-skill-dialog" role="dialog" aria-modal="true" aria-labelledby="ai-skill-title">
+        <div id="ai-skill-title" class="text-dialog-header" data-i18n="aiSkill.title">スキルの管理</div>
+        <div id="ai-skill-list-view" class="ai-skill-view">
+          <p class="auto-hint" data-i18n="aiSkill.hint"></p>
+          <div class="auto-row auto-row-buttons">
+            <button type="button" id="ai-skill-new-btn" class="btn small primary" data-i18n="aiSkill.new">新規作成</button>
+            <button type="button" id="ai-skill-ai-btn" class="btn small secondary" data-i18n="aiSkill.withAi">AIと作る</button>
+            <button type="button" id="ai-skill-import-btn" class="btn small secondary" data-i18n="aiSkill.import">取り込み（.md / .zip）</button>
+            <input id="ai-skill-file" type="file" accept=".md,.markdown,.txt,.zip" style="display:none;" />
+          </div>
+          <div id="ai-skill-list"></div>
+        </div>
+        <div id="ai-skill-edit-view" class="ai-skill-view" style="display:none">
+          <label class="ai-skill-field"><span data-i18n="aiSkill.name">名前</span><input id="ai-skill-name" type="text" class="comfyui-input" maxlength="60" /></label>
+          <label class="ai-skill-field"><span data-i18n="aiSkill.desc">説明</span><input id="ai-skill-desc" type="text" class="comfyui-input" maxlength="1024" /></label>
+          <label class="ai-skill-field"><span data-i18n="aiSkill.prompt">AIへの指示</span><textarea id="ai-skill-prompt" class="comfyui-textarea" rows="10" data-i18n-placeholder="aiSkill.promptPlaceholder"></textarea></label>
+          <label class="ai-skill-field"><span data-i18n="aiSkill.start">「▶」ボタンの文（任意）</span><input id="ai-skill-start" type="text" class="comfyui-input" maxlength="200" data-i18n-placeholder="aiSkill.startPlaceholder" /></label>
+          <div class="ai-skill-field"><span data-i18n="aiSkill.tabs">使えるタブ</span>
+            <label class="auto-check"><input id="ai-skill-all-tabs" type="checkbox" /> <span data-i18n="aiSkill.allTabs">すべてのタブ</span></label>
+            <div id="ai-skill-tabs" class="ai-skill-checks"></div>
+          </div>
+          <div class="ai-skill-field"><label for="ai-skill-tools-mode" data-i18n="aiSkill.tools">AIが使えるCCツール</label>
+            <select id="ai-skill-tools-mode" class="comfyui-select">
+              <option value="none" data-i18n="aiSkill.toolsNone">使わない（会話だけ）</option>
+              <option value="pick" data-i18n="aiSkill.toolsPick">選ぶ</option>
+              <option value="all" data-i18n="aiSkill.toolsAll">そのタブのツールを全部</option>
+            </select>
+            <div id="ai-skill-tools" class="ai-skill-checks"></div>
+            <label class="auto-check"><input id="ai-skill-ask-first" type="checkbox" /> <span data-i18n="aiSkill.askFirst">一度提案するまで、何も変更しない</span></label>
+          </div>
+          <div class="ai-skill-field"><span data-i18n="aiSkill.contexts">AIに渡す情報・条件</span>
+            <div id="ai-skill-contexts"></div>
+            <label class="auto-check"><input id="ai-skill-vision" type="checkbox" /> <span data-i18n="aiSkill.vision">絵を読めるモデルが必要</span></label>
+          </div>
+        </div>
+        <div id="ai-skill-status" class="auto-status" role="status"></div>
+        <div class="text-dialog-buttons">
+          <button type="button" id="ai-skill-back-btn" class="btn secondary" data-i18n="aiSkill.back">一覧へ戻る</button>
+          <button type="button" id="ai-skill-save-btn" class="btn primary" data-i18n="aiSkill.save">保存</button>
+          <button type="button" id="ai-skill-close-btn" class="btn secondary" data-i18n="common.close">閉じる</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Auto Tab: お題・プロンプト入力ダイアログ -->
     <div id="auto-theme-dialog" class="text-dialog-overlay" style="display:none;">
       <div class="text-dialog auto-theme-dialog">
@@ -3304,5 +3351,6 @@
     <script type="module" src="/ccc_static/js/main/31-ai-panel.js"></script>
     <script type="module" src="/ccc_static/js/main/31a-ai-panel-tools.js"></script>
     <script type="module" src="/ccc_static/js/main/31b-ai-panel-pictures.js"></script>
+    <script type="module" src="/ccc_static/js/main/31c-ai-panel-skills.js"></script>
   </body>
 </html>
