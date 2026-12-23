@@ -284,7 +284,7 @@ With the AI model Unlimited-SVG, you can convert an ordinary image to SVG. It ne
 | Save SVG / Copy | Saves / copies the selected layer as SVG |
 | All vectors as one SVG | Saves all visible vector layers together (image layers are not included) |
 
-Handle the resulting group with the buttons on its heading in the layer panel: "🔗" sets whether the Select tool moves the layers together, "⊕" joins them back into one, and "⤓" saves the group as SVG.
+Handle the resulting group with the buttons on its heading in the layer panel: "🔗" sets whether moving, resizing and rotating with the Select tool apply to all the layers together, "⊕" joins them back into one, and "⤓" saves the group as SVG. While 🔗 is on, a frame with handles surrounds the whole group. Flipping and typing an angle affect only the selected layer, even when 🔗 is on.
 
 > **Caution**
 > You cannot use the brush or bucket fill on a vector layer. To paint, add a new layer or convert it with "Rasterize". Using blur, background removal, upscaling, and so on turns it into an image layer automatically ("↩" brings it back).

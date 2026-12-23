@@ -366,20 +366,17 @@ export const vectorOps = {
         return members.length > 0 && members.every(l => l.type === "vector");
     },
 
-    /** Select ツールでの移動に、同じベクターグループの仲間を付いて行かせる（グループの 🔗 で切り替え） */
-    _vectorMoveGroup(eventType) {
-        if (eventType === "transformEnd") { this._vecMove = null; return; }
-        const sel = this._selectTool.getSelectedLayer();
-        if (!sel?.groupId || this._selectTool._dragMode !== "move") return;
-        if (this._vecMove?.sel !== sel) {
-            const group   = this._layerMgr.groups.find(g => g.id === sel.groupId);
-            const members = this._layerMgr.layers.filter(l => l.groupId === sel.groupId);
-            const linked  = group && group.linked !== false && this._isVectorGroup(members);
-            const from    = this._selectTool._origTransform;
-            this._vecMove = { sel, from, others: linked ? members.filter(l => l !== sel).map(l => ({ l, x: l.x, y: l.y })) : [] };
-        }
-        const { from, others } = this._vecMove;
-        for (const o of others) { o.l.x = o.x + sel.x - from.x; o.l.y = o.y + sel.y - from.y; }
+    /** Select ツールで一緒に動かす・拡大縮小する・回すレイヤー（グループの 🔗 で切り替え）。連動しないなら null */
+    _vectorLinkedLayers(sel) {
+        if (!sel?.groupId) return null;
+        const group   = this._layerMgr.groups.find(g => g.id === sel.groupId);
+        const members = this._layerMgr.layers.filter(l => l.groupId === sel.groupId);
+        return group && group.linked !== false && this._isVectorGroup(members) ? members : null;
+    },
+
+    /** 連動の切り替え・グループ解除のあと、Select ツールの枠を今の状態で描き直す */
+    _redrawSelectFrame() {
+        if (this._activeTool === "select" && !this._cropMode) this._selectTool?.setLayer(this._selectTool.getSelectedLayer());
     },
 
     /** ベクターグループの見出しのボタン（レイヤーパネル） */
@@ -390,6 +387,7 @@ export const vectorOps = {
         if (action === "group-link") {
             group.linked = group.linked === false;
             this._refreshLayerList();
+            this._redrawSelectFrame();
         } else if (action === "group-merge") {
             this._vectorMerge(members, group.name);
         } else if (action === "group-svg") {
