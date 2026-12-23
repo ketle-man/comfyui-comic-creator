@@ -452,7 +452,7 @@ async function send(text, { forceContext = false, noTools = false, skill = activ
             maxRounds: skill?.maxRounds,
             expected: askFirst && mayChange && agreed(content) ? CHANGE_TOOLS : [],
             // Gemini は、ツールを使わせない往復でも定義を送る（会話に呼び出しの記録が入っているため）
-            ask: (extra, withTools) => aiChat(settings, [...base, ...extra], {
+            ask: (extra, withTools) => aiChat(skill?.temperature == null ? settings : { ...settings, temperature: skill.temperature }, [...base, ...extra], {
                 tools: withTools || gemini ? tools : undefined,
                 toolChoice: withTools ? undefined : 'none',
                 signal: abort.signal,

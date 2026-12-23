@@ -116,8 +116,12 @@ export function isValidBackendUrl(url) {
 // 出力からの <think> タグ除去（stripThinkingTags）でも担保する。
 function applyGenOptions(body, backend, settings) {
     const maxTokens = parseInt(settings?.maxTokens, 10);
+    // 使う側（AIチャットのスキル）が渡したときだけ付ける。無ければモデルの既定
+    const temperature = typeof settings?.temperature === 'number' ? settings.temperature : null;
+    if (temperature != null && backend !== 'ollama') body.temperature = temperature;
     if (backend === 'ollama') {
         body.think = !!settings?.thinkingMode;
+        if (temperature != null) body.options = { ...(body.options || {}), temperature };
         if (maxTokens > 0) body.options = { ...(body.options || {}), num_predict: maxTokens };
         // 構造化出力（JSONスキーマ）とコンテキスト長は、使う側が settings で渡したときだけ付ける（MOSSのAIレイアウト作成）
         if (settings?.format) body.format = settings.format;
@@ -388,7 +392,7 @@ export function validateAiSettings(settings) {
 // 戻り値: { content, toolCalls }
 export async function aiChat(settings, messages, opts = {}) {
     if (settings.engine === 'gemini') {
-        const geminiOpts = { json: opts.json, thinkingLevel: settings.geminiThinkingLevel, signal: opts.signal };
+        const geminiOpts = { json: opts.json, thinkingLevel: settings.geminiThinkingLevel, temperature: settings.temperature, signal: opts.signal };
         if (opts.tools) return geminiChat(settings.geminiModel, messages, { ...geminiOpts, tools: opts.tools, toolChoice: opts.toolChoice });
         const content = await geminiChat(settings.geminiModel, messages, geminiOpts);
         return { content, toolCalls: null };

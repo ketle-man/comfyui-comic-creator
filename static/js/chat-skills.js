@@ -10,11 +10,12 @@
 //   context    … 指示に足す情報（script = 開いているページの脚本、engine = 画像エンジン）
 //   ask-first  … 先に相談する。そのスキルでAIが一度答えるまで、変更するツールを渡さない
 //   vision     … 画像を読めるモデルが必要
+//   temperature … 返答のばらつき（0〜2。省略するとモデルの既定）
 //   max-rounds … ツールの結果を渡して聞き直す最大回数（既定は chat-tools.js の MAX_TOOL_ROUNDS）
 // 有料の生成とページ作成の確認は、スキルに関係なくツール側で行う。
 // ============================================================
 
-const BUILTIN = ['storyboard-to-art', 'dialogue-proofreader', 'story-editor', 'image-prompt-writer', 'art-critique'];
+const BUILTIN = ['storyboard-to-art', 'dialogue-proofreader', 'story-editor', 'image-prompt-writer', 'art-critique', 'svg-illustrator'];
 const ROUNDS_LIMIT = 16;
 
 function scalar(value) {
@@ -48,6 +49,7 @@ export function parseSkill(id, text) {
         context: list(meta.context),
         askFirst: meta['ask-first'] === true,
         vision: meta.vision === true,
+        temperature: typeof meta.temperature === 'number' ? Math.min(2, Math.max(0, meta.temperature)) : undefined,
         maxRounds: meta['max-rounds'] > 0 ? Math.min(ROUNDS_LIMIT, meta['max-rounds']) : undefined,
     };
 }

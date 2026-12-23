@@ -30,7 +30,13 @@ export function svgToDataUrls(code) {
         if (/xlink:/.test(code) && !/xmlns:xlink\s*=/.test(attrs)) add += ' xmlns:xlink="http://www.w3.org/1999/xlink"';
         return `<svg${add}${attrs}`;
     });
-    const doc = new DOMParser().parseFromString(src, 'image/svg+xml');
+    let doc = new DOMParser().parseFromString(src, 'image/svg+xml');
+    if (doc.querySelector('parsererror')) {
+        // 小型モデルは同じ属性を2回書くなど、XMLとして少しだけ壊れたものを書く。HTMLとして読めば描けるので、整えて読み直す
+        const loose = new DOMParser().parseFromString(src, 'text/html').querySelector('svg');
+        if (!loose) return null;
+        doc = new DOMParser().parseFromString(new XMLSerializer().serializeToString(loose), 'image/svg+xml');
+    }
     const root = doc.documentElement;
     if (doc.querySelector('parsererror') || root.localName !== 'svg' || root.namespaceURI !== SVG_NS) return null;
     // viewBox が無いと、縮めて表示したときに端が切れる
