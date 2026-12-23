@@ -13,6 +13,8 @@ const SYNONYMS = [
     [/バックアップ|引っ越|別のpc|移行/i, 'バックアップ 復元'], [/切り抜|背景を消|背景透過/, '背景除去 切り抜き'],
     [/脚本|ネーム/, 'スクリプト 脚本 Auto'], [/导出|保存成/, '输出'], [/しっぽ/, '尻尾'], [/追加|入れる|入れた|入れて/, '配置 挿入 追加'], [/ショートカット|キー操作/, 'ショートカット キー'], [/縦書き|横書き/, 'テキスト フキダシ プロパティ'], [/png|jpe?g|webp|pdf/i, '出力 ファイル名 export 输出'],
     [/speech bubble|bubble/i, 'balloon'], [/\b(remove|erase)\b/i, 'delete'], [/气泡|对话框/, '对话气泡'],
+    [/大きさ|サイズ|大きく|小さく|大きすぎ|小さすぎ/, 'リサイズ サイズ'], [/大小|放大|缩小|太大|太小|变大|变小/, '调整大小 尺寸'], [/\b(resiz\w*|bigger|smaller|larger|too big|too small)\b/i, 'resize size'],
+    [/順番|重なり/, '重ね順'], [/固定|動かない/, 'ロック'], [/旋转/, '旋转 手柄'],
 ];
 const STOP = new Set('a an the to of in on at is are be do does did how what where when which who why can could i my me you your it its this that for with and or from there want'.split(' '));
 
@@ -39,6 +41,53 @@ function words(text) {
         }
     }
     return out;
+}
+
+// 文字数の目安。英語などは1文字の情報が少ないので半分に数える
+const widthOf = (text) => [...text].reduce((n, c) => n + (c >= '\u3000' ? 1 : 0.5), 0);
+const cut = (text, max) => {
+    let n = 0;
+    let out = '';
+    for (const c of text) { n += c >= '\u3000' ? 1 : 0.5; if (n > max) return `${out}…`; out += c; }
+    return out;
+};
+
+// 長い行は、最初の文（何の説明か）と、質問に合う文だけにする
+function excerpt(line, score, max) {
+    if (widthOf(line) <= max) return line;
+    const parts = line.split(/(?<=[。！？])|(?<=[.!?])\s+/).filter(Boolean);
+    const order = parts.map((text, i) => ({ text, i, points: i ? score(words(text)) / (20 + widthOf(text)) : Infinity })).sort((a, b) => b.points - a.points || a.i - b.i);
+    const keep = new Map();
+    let left = max;
+    for (const p of order) {
+        if (left <= 0 || (p.i && !p.points)) break;
+        const text = cut(p.text, left);
+        keep.set(p.i, text);
+        left -= widthOf(text);
+    }
+    return [...keep.keys()].sort((a, b) => a - b).map((i, k, all) => (k && i !== all[k - 1] + 1 ? '… ' : '') + keep.get(i)).join('');
+}
+
+// 項目の中から、質問に合う行を選ぶ。どの行にもある語（「フキダシ」の項目の「フキダシ」など）は軽く、
+// 長い行はたまたま語が当たりやすいので割り引く
+function pickLines(lines, q, maxChars) {
+    const sets = lines.map((line) => words(line));
+    const weight = new Map(q.map(([w, k]) => [w, k * Math.log(1 + lines.length / (1 + sets.filter((s) => s.has(w)).length))]));
+    const score = (set) => q.reduce((n, [w]) => n + (set.has(w) ? weight.get(w) : 0), 0);
+    const widths = lines.map(widthOf);
+    const avg = widths.reduce((a, b) => a + b, 0) / (lines.length || 1);
+    // 先頭の行には基本の操作や概要が書いてあるので、必ず入れる
+    const ranked = lines.map((line, i) => ({ line, i, points: i ? score(sets[i]) / (0.5 + 0.5 * (widths[i] / avg)) : Infinity }))
+        .sort((a, b) => b.points - a.points || a.i - b.i);
+    const picked = [];
+    let left = maxChars;
+    for (const r of ranked) {
+        if (left <= 0) break;
+        const line = cut(excerpt(r.line, score, maxChars / 3), left);
+        picked.push({ i: r.i, line });
+        left -= widthOf(line);
+    }
+    return picked.sort((a, b) => a.i - b.i).map((x) => x.line).join('\n');
 }
 
 function buildIndex(data) {
@@ -75,18 +124,7 @@ export function searchHelp(query, data, { limit = 4, maxChars = 900, tab = '' } 
         .filter((x) => x.points > 0)
         .sort((a, b) => b.points - a.points)
         .slice(0, limit)
-        .map(({ d }) => {
-            // 先頭の行には基本の操作や概要が書いてあるので、必ず入れる
-            const ranked = d.lines.map((line, i) => ({ line, i, points: i ? score(words(line)) : Infinity })).sort((a, b) => b.points - a.points || a.i - b.i);
-            let left = maxChars;
-            const picked = [];
-            for (const r of ranked) {
-                if (left <= 0) break;
-                picked.push({ i: r.i, line: r.line.length > left ? `${r.line.slice(0, left)}…` : r.line });
-                left -= r.line.length;
-            }
-            return { id: d.id, page: d.page, tab: d.tab, heading: d.heading, text: picked.sort((a, b) => a.i - b.i).map((x) => x.line).join('\n') };
-        });
+        .map(({ d }) => ({ id: d.id, page: d.page, tab: d.tab, heading: d.heading, text: pickLines(d.lines, q, maxChars) }));
 }
 
 // 1つのページの概要: 最初の項目の全文と、残りの項目の見出しと先頭の行
