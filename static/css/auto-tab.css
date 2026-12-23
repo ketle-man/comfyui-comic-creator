@@ -795,6 +795,96 @@ input[type="number"].auto-size-input {
   font-size: 12px;
 }
 
+/* スキルの管理（一覧・編集） */
+.ai-skill-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 640px;
+  max-width: 94vw;
+  max-height: 92vh;
+  box-sizing: border-box;
+}
+
+.ai-skill-view {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 6px;
+}
+
+.ai-skill-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.ai-skill-item-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.ai-skill-item-text span {
+  display: block;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.ai-skill-item-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+.ai-skill-field {
+  display: block;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+
+.ai-skill-field > input[type="text"],
+.ai-skill-field > textarea,
+.ai-skill-field > select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  box-sizing: border-box;
+}
+
+.ai-skill-field > textarea {
+  min-height: 160px;
+  padding: 8px;
+  resize: vertical;
+  color: inherit;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.ai-skill-view .auto-row,
+.ai-skill-view .auto-set-title {
+  margin: 12px 0 4px;
+}
+
+.ai-skill-field .auto-check {
+  display: flex;
+  margin-top: 4px;
+}
+
+.ai-skill-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 2px 10px;
+  margin: 4px 0;
+}
+
 .ai-prompt pre {
   margin: 4px 0;
   padding: 6px 8px;

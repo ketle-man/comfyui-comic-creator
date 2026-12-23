@@ -16,11 +16,12 @@ import {
     loadServerTools, callServerTool, toFunctionTool, detectLanguage, buildToolRules, stepsToMessages, trimStep, runToolLoop,
 } from '../chat-tools.js';
 import { isSvgCode, svgToDataUrls } from '../chat-svg.js';
-import { loadSkills, skillText, skillFitsTab } from '../chat-skills.js';
+import { loadSkills, customSkills, findSkillBlock, skillText, skillFitsTab, CUSTOM_KEY } from '../chat-skills.js';
 import { insertSvgToPanel } from '../nanobanana.js';
 import { autoChat, initAiSettings, onAiSettingsShown, settingsProblemMessage, withHostHint } from './28-auto-tab.js';
 import { pagePanels, initPictures, renderPictureTray, takePictures, hasPictures, messagePictures } from './31b-ai-panel-pictures.js';
 import { CLIENT_TOOLS, TAB_TOOLS, VISION_TOOLS, CHANGE_TOOLS, tabRules, pageContext, scriptContext, engineContext, emptyPanelsContext } from './31a-ai-panel-tools.js';
+import { initSkillDialog, openSkillManager, openSkillDraft } from './31c-ai-panel-skills.js';
 import { state } from './01-state.js';
 import { undo } from './07-pages.js';
 
@@ -44,8 +45,8 @@ const TAB_MODES = {
 };
 const modeOf = (tab) => ({ width: 380, quick: ['vram', 'queue'], ...TAB_MODES[tab] });
 
-const panel = { tab: 'output', docked: false, busy: null, live: null, confirm: null, settings: false, skills: [] };
-// busy: AbortController、live: 応答待ちの表示 { key, steps }、confirm: 確認カード { key, text, resolve }、settings: 設定を表示中か、skills: 読み込んだスキル
+const panel = { tab: 'output', docked: false, busy: null, live: null, confirm: null, settings: false, builtins: [], skills: [] };
+// busy: AbortController、live: 応答待ちの表示 { key, steps }、confirm: 確認カード { key, text, resolve }、settings: 設定を表示中か、builtins: 同梱のスキル、skills: 同梱と自作
 
 // ============================================================
 // 設定と会話の保存
@@ -124,6 +125,16 @@ async function insertChatSvg(btn) {
 
 // ``` で囲まれたコードブロック（脚本JSON等）は長くなりがちなので折りたたむ。囲まずに書かれたSVGも同じ扱いにする
 function bodyHtml(content) {
+    const skill = findSkillBlock(content);
+    return skill ? codeHtml(content.slice(0, skill.start)) + skillHtml(skill.code) + codeHtml(content.slice(skill.end)) : codeHtml(content);
+}
+
+// AIが書いたスキル。保存の前に編集画面で確かめる
+function skillHtml(code) {
+    return `<div class="ai-prompt"><pre>${esc(code)}</pre><button class="auto-mini-btn" data-skill-save>${esc(t('aiSkill.saveFromChat'))}</button></div>`;
+}
+
+function codeHtml(content) {
     const fence = /```([A-Za-z]*)\s*([\s\S]*?)```|<svg[\s>][\s\S]*?<\/svg>/gi;
     let html = '';
     let last = 0;
@@ -203,12 +214,23 @@ function renderSkills() {
     const list = tabSkills();
     const skill = activeSkill();
     const sel = $('ai-panel-skill');
+    const options = (items, label) => {
+        const html = items.map((s) => `<option value="${esc(s.id)}" title="${esc(skillText(s, 'description', getLang()))}">${esc(skillText(s, 'name', getLang()))}</option>`).join('');
+        return items.length && items.length < list.length ? `<optgroup label="${esc(t(label))}">${html}</optgroup>` : html;   // 片方だけなら見出しは要らない
+    };
     sel.innerHTML = `<option value="">${esc(t('aiPanel.skillNone'))}</option>`
-        + list.map((s) => `<option value="${esc(s.id)}" title="${esc(skillText(s, 'description', getLang()))}">${esc(skillText(s, 'name', getLang()))}</option>`).join('');
+        + options(list.filter((s) => s.custom), 'aiSkill.mine') + options(list.filter((s) => !s.custom), 'aiSkill.builtin');
     sel.value = skill?.id || '';
     sel.disabled = !!panel.busy;
     sel.title = skill ? skillText(skill, 'description', getLang()) : t('aiPanel.skillTitle');
-    $('ai-panel-skill-row').style.display = list.length ? '' : 'none';
+}
+
+// 自作のスキルが変わった。id: 保存したスキル（このタブで使えるなら選ぶ）
+function reloadSkills(id = '') {
+    panel.skills = [...customSkills(), ...panel.builtins];
+    const saved = panel.skills.find((s) => s.id === id);
+    if (saved && skillFitsTab(saved, panel.tab) && !panel.busy) selectSkill(id);
+    else renderControls();
 }
 
 function selectSkill(id) {
@@ -495,6 +517,8 @@ function onMessagesClick(e) {
         navigator.clipboard?.writeText(promptBtn.previousElementSibling.textContent).then(() => setStatus('ok', t('auto.chatCopied'))).catch(() => {});
         return;
     }
+    const skillBtn = e.target.closest('[data-skill-save]');
+    if (skillBtn) { openSkillDraft(skillBtn.previousElementSibling.textContent); return; }
     const svgBtn = e.target.closest('[data-svg-insert]');
     if (svgBtn) { insertChatSvg(svgBtn); return; }
     const act = e.target.closest('[data-act]')?.dataset.act;
@@ -569,7 +593,15 @@ function initAiPanel() {
     initPictures(setStatus, () => !!panel.busy, () => panel.tab);
     initAiSettings();
     refreshAiPanel(document.querySelector('.tab-btn.active')?.dataset.tab || 'output');
-    loadSkills().then((list) => { panel.skills = list; renderControls(); });
+    initSkillDialog({
+        commonTools: [...COMMON_TOOLS, ...TAB_TOOLS.moss],
+        builtins: () => panel.builtins,
+        changed: reloadSkills,
+        create: () => { if (panel.busy) setStatus('error', t('aiSkill.busy')); else { selectSkill('skill-creator'); send(skillText(activeSkill(), 'start', getLang()), { fresh: true }); } },
+    });
+    $('ai-panel-skill-btn').addEventListener('click', openSkillManager);
+    window.addEventListener('storage', (e) => { if (e.key === CUSTOM_KEY) reloadSkills(); });   // 別のタブで変えたとき
+    loadSkills().then((list) => { panel.builtins = list; reloadSkills(); });
 }
 
 // ボタン類だけを更新する（ストーリーの入力のたびに呼ばれるため、会話は描き直さない）
