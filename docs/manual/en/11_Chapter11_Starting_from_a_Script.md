@@ -298,6 +298,7 @@ A skill is a set of instructions that gives the AI a fixed job. Choose one under
 | Image Prompt Writer | All | Turns a short idea into an English prompt that suits your image engine | "A samurai cat eating ramen on a rooftop" |
 | Art Critique | Layout, Image | Looks at the current picture and gives advice on composition and readability (needs a model that can read pictures) | "Critique panel 2" |
 | SVG Illustrator | All | Draws simple pictures of animals, objects and so on in SVG | "Draw an elephant" |
+| Skill Creator | All | Writes a new skill by asking you questions (see "Making your own skills" below) | "A skill that puts dialogue into a pirate accent" |
 
 "Dialogue Proofreader" and "Story Editor" change nothing until the AI has made a proposal. The confirmation for paid image generation appears with every skill.
 
@@ -307,6 +308,46 @@ For pages made from the work that is open in Auto, "Storyboard to Art" also uses
 > The result of SVG Illustrator depends heavily on the model. Of the models tried with Ollama, `muse-glimmer-1.5` gave the cleanest shapes (1 to 2 minutes per picture). `ornith-1.5:9b` did better without the skill. For detailed pictures, generate an image and then convert it to SVG in the Image tab.
 
 To stop using a skill, choose "No skill".
+
+### Making your own skills
+
+Press "Manage" next to "Skill" to open the list of skills. You can make your own here.
+
+The easiest way is to have the AI write one.
+
+1. Press "Make with AI".
+2. Answer the AI's questions. It goes faster when you name the job and the tab, for example "A skill that puts dialogue into a pirate accent. I use it in the Auto tab."
+3. When the skill appears in a reply, press "Save as a skill" under it. If the questions go on, send "Write it now".
+4. Check the contents in the editor and press "Save".
+5. Open the tab where you use it, choose it under "Skill" and try it.
+
+| Button | What it does |
+| --- | --- |
+| New | Make a skill by writing the name and instructions yourself |
+| Make with AI | Make a skill by answering the AI's questions |
+| Import | Read a skill in an `.md` file, or a `.zip` that contains one `SKILL.md` |
+| Edit, Delete | Change or remove your own skill |
+| Copy and edit | Make a copy and change it. Use this to adjust the built-in skills too |
+| Export | Save the skill as an `.md` file, for example to move it to another PC or browser |
+
+These are the main fields in the editor. Only "Name" and "Instructions for the AI" are required.
+
+| Field | What to enter |
+| --- | --- |
+| Instructions for the AI | The AI's role, the steps, how to answer, and what not to do |
+| Text of the "▶" button | The message sent by "▶" at the top of the panel. If it is empty, there is no button |
+| Tabs where it can be used | The skill is listed only in these tabs |
+| CC tools the AI may use | "None (conversation only)" for advice and writing. Use "Choose" for work such as reading the page or changing dialogue |
+| Change nothing until it has made a proposal | Turn this on to be safe when the skill changes the story or dialogue |
+
+The editor also opens when you import a skill, so check the contents before you save. Skills from Workflow Studio can be imported. Tools that Comic Creator does not have are removed. Scripts and other files in the zip are not used; only `SKILL.md` is.
+
+> **Tip**
+> If a skill does not work as you want, correct the instructions with "Edit". A skill that uses the text of balloons in the Layout tab needs the "Read the page" tool. Small models follow short, specific instructions better.
+
+> **Note**
+> Your skills are saved in the browser, like your works. Clearing the site data deletes them too. They are included in the zip of "Backup & Restore" (13-2), so make a backup from time to time.
+> Read the "Instructions for the AI" before you save a skill made by someone you do not know.
 
 ### Confirmation and undo
 

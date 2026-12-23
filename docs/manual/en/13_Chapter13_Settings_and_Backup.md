@@ -126,6 +126,7 @@ As explained in Chapter 1, Comic Creator stores your works inside the browser. I
 | Integration settings (Eagle, workflows, PixiJS FX, VRAM Management, prompt translation, decision model, etc.) | ComfyUI's own settings |
 | Nanobanana+, MOSS-Image, and OCR tab settings (including layouts saved in MOSS-Image, and character reference characters with their pictures) | |
 | The Image tab Draw palette | |
+| Your own AI Chat skills | |
 | Display language, export settings, etc. | |
 
 > **Caution**
