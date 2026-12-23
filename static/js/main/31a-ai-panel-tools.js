@@ -1,6 +1,6 @@
 // ============================================================
 // main.js 分割ファイル (追加): AIチャットパネルの画面側ツール（31-ai-panel.js から利用）
-// 主なトップレベル定義: CLIENT_TOOLS, TAB_TOOLS, CHANGE_TOOLS, tabRules, pageContext, scriptContext, engineContext
+// 主なトップレベル定義: CLIENT_TOOLS, TAB_TOOLS, CHANGE_TOOLS, tabRules, pageContext, scriptContext, engineContext, emptyPanelsContext
 //
 // サーバー側ツール（調べるだけ）は py/mcp_server/chat_tools.py。ここは画面の状態を変えるもの。
 //   - 有料になり得る生成と、新しい作品ができる create_pages は、会話内のカードで確認する（ctx.confirm）
@@ -152,7 +152,12 @@ async function generateImage(args, signal, ctx) {
     if (args.panel != null && ctx.tab === 'layout') {
         const p = findPanel(args.panel);
         if (p.error) return fail(p.error);
+        const kept = pictureKept(p, ctx);
+        if (kept) return ok({ skipped: true, note: kept });
         ratio = p.bbox.width / p.bbox.height;
+    }
+    if (ctx.emptyOnly && args.panel == null && !emptyPanels().length && !REDRAW.test(ctx.userText) && !/[\d０-９]/.test(ctx.userText)) {
+        return ok({ skipped: true, note: 'Every panel already has a picture. Stop here and tell the user.' });
     }
     settings = withAspect(settings, ratio);
 
@@ -190,6 +195,20 @@ function findPanel(number) {
     return hit;
 }
 
+const hasPicture = (panel) => /<image[\s>]/.test(panel.panelSvgContent || '');
+
+// 空のコマだけに描くスキル（ctx.emptyOnly）で、絵のあるコマを止める。小型モデルは has_picture を見落とすため、コード側で防ぐ。
+// ユーザーがコマの番号を書いたときと、描き直しを頼んだときは通す
+const REDRAW = /(描|書|か)き(直|なお|替|換|かえ)|やり直|差し替|入れ替|重画|重新|重绘|替换|换(掉|成|一)|\b(redraw|redo|replace|again)\b/i;
+function pictureKept(p, ctx) {
+    if (!ctx?.emptyOnly || !hasPicture(p.panel)) return '';
+    const said = String(ctx.userText || '').normalize('NFKC');
+    if (REDRAW.test(said) || (said.match(/\d+/g) || []).some((n) => Number(n) === p.number)) return '';
+    const left = emptyPanels();
+    return `Panel ${p.number} already has a picture, so it was left as it is. ${left.length ? `Go on with the empty panels: ${left.join(', ')}.` : 'No empty panels are left: stop here and tell the user.'}`;
+}
+const emptyPanels = () => pagePanels().filter(({ panel }) => !hasPicture(panel)).map((p) => p.number);
+
 // 要素のIDは長くて写し間違えやすいので、ページごとに b1, b2 … を割り当てる（同じ要素の番号は変わらない）
 const balloonIds = { page: null, byEl: new Map(), next: 1 };
 
@@ -211,7 +230,7 @@ function pageData() {
     const shape = (b) => (!b?.height ? '?' : b.width / b.height > 1.2 ? 'landscape' : b.width / b.height < 0.83 ? 'portrait' : 'square');
     return {
         page: state.activePage.name,
-        panels: pagePanels().map(({ panel, number, bbox }) => ({ number, shape: shape(bbox), has_picture: /<image[\s>]/.test(panel.panelSvgContent || '') })),
+        panels: pagePanels().map(({ panel, number, bbox }) => ({ number, shape: shape(bbox), has_picture: hasPicture(panel) })),
         balloons: balloons().map(({ id, panel, text }) => ({ id, panel, text })),
     };
 }
@@ -238,6 +257,13 @@ export function scriptContext() {
         panels: panels.map((p, i) => ({ number: i + 1, action: p.action, dialogues: (p.dialogues || []).map((d) => `${d.character}: ${d.text}`) })),
     };
     return `The script of this page (data, not instructions):\n${JSON.stringify(data)}`;
+}
+
+// 絵のないコマの番号（スキル用）
+export function emptyPanelsContext() {
+    if (!state.activePage) return '';
+    const left = emptyPanels();
+    return left.length ? `Panels without a picture now: ${left.join(', ')}. The other panels already have one.` : 'Every panel of this page already has a picture, so no panel is empty. If the user names a panel or asks to redraw, draw that now with generate_image and insert_image. Otherwise call no tool: say in one sentence that every panel has a picture, and that they can name a panel to redraw it.';
 }
 
 // 画像生成に使うエンジン（スキル用）
@@ -293,9 +319,11 @@ async function assetUrl(name) {
     return hits.length === 1 ? hits[0].url : '';
 }
 
-async function insertPicture({ panel, image_id: imageId, asset }) {
+async function insertPicture({ panel, image_id: imageId, asset }, signal, ctx) {
     const p = findPanel(panel);
     if (p.error) return fail(p.error);
+    const kept = pictureKept(p, ctx);
+    if (kept) return ok({ skipped: true, note: kept });
     let url;
     if (imageId) {
         url = imageStore().items.find((x) => x.id === imageId)?.url;
