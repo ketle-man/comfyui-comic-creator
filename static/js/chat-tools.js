@@ -151,9 +151,10 @@ function stable(v) {
  *                        結果に stop（文）があれば、LLMへ聞き直さず、その文を返答にして終える
  *                        repeat: 同じ引数での呼び直しを許す（間の操作で結果が変わるツール）
  * expected             … 利用者が変更を認めた・頼んだときの、変更するツールの名前。どれも呼ばずに答えたら1回だけ促す
+ * unfinished()         … 仕事が残っているのに終えようとしたときに、続けさせる文を返す（なければ ''）
  * onStart(name) / onStep(step) … 表示用
  */
-export async function runToolLoop({ ask, backend, handlers, signal, language, onStart, onStep, maxRounds = MAX_TOOL_ROUNDS, expected = [] }) {
+export async function runToolLoop({ ask, backend, handlers, signal, language, onStart, onStep, maxRounds = MAX_TOOL_ROUNDS, expected = [], unfinished = () => '' }) {
     const extra = [];
     const seen = new Set();
     const used = {};
@@ -171,9 +172,20 @@ export async function runToolLoop({ ask, backend, handlers, signal, language, on
     };
     // 「set_story を呼びます」と言うだけで終わることがあるため、まだ使っていないツールの名を挙げただけの返答には1回だけ促す
     let nudged = false;
+    // 仕事が残っているのに終えたとき（unfinished が文を返す）は続けさせる。直前の操作が失敗・中止なら促さない。促しても進まなければ、そこで終える
+    let lastOk = false;
+    let pushedAt = 0;
     const askOrNudge = async () => {
         const first = await askWithTools(true);
-        if (nudged || first.toolCalls?.length) return first;
+        if (first.toolCalls?.length) return first;
+        const left = lastOk && extra.length > pushedAt ? unfinished() : '';
+        if (left) {
+            extra.push({ role: 'assistant', content: first.content || '...' }, { role: 'user', content: left });
+            pushedAt = extra.length;
+            const next = await askWithTools(true);
+            return next.toolCalls?.length ? next : first;
+        }
+        if (nudged) return first;
         const named = names.some((n) => n.includes('_') && !used[n] && first.content?.includes(n));
         const waiting = names.some((n) => expected.includes(n)) && !expected.some((n) => used[n]);
         if (!named && !waiting) return first;
@@ -222,6 +234,7 @@ export async function runToolLoop({ ask, backend, handlers, signal, language, on
             if (out.stop) { stop = out.stop; break; }
         }
         if (stop) return { content: stop };
+        lastOk = steps.every((s) => s.ok);
         extra.push(...toolMessages(steps, backend, reply.content || '', `r${round}`, reply));
         // ツールの結果に絵を入れられるかはバックエンドによって違うので、続く利用者の発言として渡す
         if (pictures.length) {

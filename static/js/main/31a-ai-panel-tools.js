@@ -1,6 +1,6 @@
 // ============================================================
 // main.js 分割ファイル (追加): AIチャットパネルの画面側ツール（31-ai-panel.js から利用）
-// 主なトップレベル定義: CLIENT_TOOLS, TAB_TOOLS, CHANGE_TOOLS, tabRules, pageContext, scriptContext, engineContext, emptyPanelsContext
+// 主なトップレベル定義: CLIENT_TOOLS, TAB_TOOLS, CHANGE_TOOLS, tabRules, pageContext, scriptContext, engineContext, emptyPanelsContext, unfinishedPanels
 //
 // サーバー側ツール（調べるだけ）は py/mcp_server/chat_tools.py。ここは画面の状態を変えるもの。
 //   - 有料になり得る生成と、新しい作品ができる create_pages は、会話内のカードで確認する（ctx.confirm）
@@ -170,6 +170,7 @@ async function generateImage(args, signal, ctx) {
     try {
         const image = await generateAutoImage(settings, prompt);
         const id = registerImage(image.url);
+        if (ctx.emptyOnly && args.panel != null) ctx.pending = { id, panel: Number(args.panel) };
         if (ctx.tab === 'auto' && ctx.alive()) autoTools.addImage(image, prompt);
         return ok({
             image_id: id,
@@ -326,7 +327,9 @@ async function insertPicture({ panel, image_id: imageId, asset }, signal, ctx) {
     if (kept) return ok({ skipped: true, note: kept });
     let url;
     if (imageId) {
-        url = imageStore().items.find((x) => x.id === imageId)?.url;
+        // 小型モデルは、番号の後ろに呼び出しの記法などを混ぜることがある
+        const id = String(imageId).match(/img_\d+/)?.[0];
+        url = imageStore().items.find((x) => x.id === id)?.url;
         if (!url) return fail(`Unknown image_id: ${imageId}. Use an image_id returned by generate_image.`);
     } else if (asset) {
         url = String(asset);
@@ -347,7 +350,34 @@ async function insertPicture({ panel, image_id: imageId, asset }, signal, ctx) {
     });
     if (!done) return fail('The picture could not be inserted.');
     if (imageId) await putBehindBalloons(p.panel.id);
-    return ok({ panel: p.number });
+    return ok({ panel: p.number, ...(ctx?.emptyOnly ? whatIsLeft(ctx) : {}) });
+}
+
+// 空のコマだけに描くスキル（ctx.emptyOnly）の残り。小型モデルは最初に渡した番号を見失い、途中で「全部描いた」と終えるため、
+// 残りのコマを毎回の結果に書き、それでも終えようとしたら unfinishedPanels で続きを促す
+const PANELS_PER_MESSAGE = 4;   // storyboard-to-art.md と合わせる
+const FEWER = /\d|[一二三四五六七八九十](コマ|こま|格|个|幅)|だけ|のみ|最初|最後|只|仅|\b(only|just|first|last|one|two|three)\b/i;
+const wantsAll = (ctx) => !FEWER.test(String(ctx.userText || '').normalize('NFKC'));
+function whatIsLeft(ctx) {
+    ctx.inserted = (ctx.inserted || 0) + 1;
+    ctx.pending = null;
+    const left = emptyPanels();
+    let next = 'Go on only with the panels the user asked for.';
+    if (!left.length) next = 'Every panel has a picture now. Stop here and tell the user which panels you drew.';
+    else if (ctx.inserted >= PANELS_PER_MESSAGE) next = `That was the last one for this message. Stop here and tell the user that these panels are still empty: ${left.join(', ')}.`;
+    else if (wantsAll(ctx)) next = `You are not finished: panel ${left[0]} is still empty. Call generate_image for panel ${left[0]} now.`;
+    return { empty_panels_left: left, next };
+}
+
+// 描き終えていないのに返答したときに、続けさせる文。続ける必要がなければ ''
+export function unfinishedPanels(ctx) {
+    if (!ctx.emptyOnly || !ctx.alive() || !state.activePage) return '';
+    const left = emptyPanels();
+    // 描いたのに入れていない絵
+    const made = ctx.pending;
+    if (made && left.includes(made.panel)) return `The picture ${made.id} is not on the page yet. Call insert_image with image_id ${made.id} and panel ${made.panel} now.`;
+    if (!ctx.inserted || ctx.inserted >= PANELS_PER_MESSAGE || !left.length || !wantsAll(ctx)) return '';
+    return `That is not correct: panel ${left[0]} has no picture yet. Call generate_image for panel ${left[0]} now, then insert_image.`;
 }
 
 // insertImage は最前面に足すので、フキダシ・文字が隠れないよう、その下（ほかの絵の上）へ移す

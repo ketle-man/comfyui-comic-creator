@@ -918,9 +918,13 @@ export const autoTools = {
         if (!panels) return `There is no page ${page}. The script has ${pages.length} pages.`;
         if (!panels[panel - 1]) return `There is no panel ${panel} on page ${page}. It has ${panels.length} panels.`;
         const lines = panels[panel - 1].dialogues;
-        // セリフが1つだけのコマなら、行番号の間違いは無視する（小型モデルはコマ番号を行番号にしがち）
-        if (lines.length === 1) line = 1;
-        if (!lines[line - 1]) return `There is no line ${line} in that panel. It has ${lines.length} lines, and line numbers start again at 1 in every panel. Call again with the right number.`;
+        // セリフが1つだけのコマで、行番号がコマ番号と同じなら、1行目のこととみなす（小型モデルはコマ番号を行番号にしがち）。
+        // それ以外のずれは、コマ番号のほうが違う（3コマ目の1行目を「1コマ目の3行目」と数える）ことがあるので、書き換えずに聞き直す
+        if (lines.length === 1 && line === panel) line = 1;
+        if (!lines[line - 1]) {
+            const all = panels.flatMap((p, i) => p.dialogues.map((d, j) => ({ panel: i + 1, line: j + 1, text: d.text })));
+            return `Nothing was changed: panel ${panel} has no line ${line}. Line numbers start again at 1 in every panel. Find the line you mean and call again with its numbers. Lines of page ${page}: ${JSON.stringify(all)}`;
+        }
         pushUndo();
         lines[line - 1].text = text;
         saveCurrent();
