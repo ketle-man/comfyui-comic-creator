@@ -16,14 +16,15 @@ import {
     loadServerTools, callServerTool, toFunctionTool, detectLanguage, buildToolRules, stepsToMessages, trimStep, runToolLoop,
 } from '../chat-tools.js';
 import { isSvgCode, svgToDataUrls } from '../chat-svg.js';
+import { loadSkills, skillText, skillFitsTab } from '../chat-skills.js';
 import { insertSvgToPanel } from '../nanobanana.js';
 import { autoChat, initAiSettings, onAiSettingsShown, settingsProblemMessage, withHostHint } from './28-auto-tab.js';
 import { pagePanels, initPictures, renderPictureTray, takePictures, hasPictures, messagePictures } from './31b-ai-panel-pictures.js';
-import { CLIENT_TOOLS, TAB_TOOLS, VISION_TOOLS, tabRules, pageContext } from './31a-ai-panel-tools.js';
+import { CLIENT_TOOLS, TAB_TOOLS, VISION_TOOLS, CHANGE_TOOLS, tabRules, pageContext, scriptContext, engineContext } from './31a-ai-panel-tools.js';
 import { state } from './01-state.js';
 import { undo } from './07-pages.js';
 
-const PREFS_KEY = 'ccc_ai_panel';        // { open: {tab: bool}, width: {tab: px}, tools: bool }
+const PREFS_KEY = 'ccc_ai_panel';        // { open: {tab: bool}, width: {tab: px}, tools: bool, skill: {tab: id} }
 const CHAT_KEY = 'ccc_ai_panel_chat';    // Auto以外の会話
 const CHAT_MAX = 60;
 const THUMBS_MAX = 20;                   // 縮小画像を残す発言の数（localStorage の容量のため）
@@ -43,8 +44,8 @@ const TAB_MODES = {
 };
 const modeOf = (tab) => ({ width: 380, quick: ['vram', 'queue'], ...TAB_MODES[tab] });
 
-const panel = { tab: 'output', docked: false, busy: null, live: null, confirm: null, settings: false };
-// busy: AbortController、live: 応答待ちの表示 { key, steps }、confirm: 確認カード { key, text, resolve }、settings: 設定を表示中か
+const panel = { tab: 'output', docked: false, busy: null, live: null, confirm: null, settings: false, skills: [] };
+// busy: AbortController、live: 応答待ちの表示 { key, steps }、confirm: 確認カード { key, text, resolve }、settings: 設定を表示中か、skills: 読み込んだスキル
 
 // ============================================================
 // 設定と会話の保存
@@ -60,7 +61,7 @@ function writeJson(key, value) {
 
 function prefs() {
     const p = readJson(PREFS_KEY, {});
-    return { open: p.open || {}, width: p.width || {}, tools: p.tools !== false };
+    return { open: p.open || {}, width: p.width || {}, tools: p.tools !== false, skill: p.skill || {} };
 }
 
 // 古い発言から縮小画像（data URL）だけを外す
@@ -123,15 +124,18 @@ async function insertChatSvg(btn) {
 
 // ``` で囲まれたコードブロック（脚本JSON等）は長くなりがちなので折りたたむ。囲まずに書かれたSVGも同じ扱いにする
 function bodyHtml(content) {
-    const fence = /```[A-Za-z]*\s*([\s\S]*?)```|<svg[\s>][\s\S]*?<\/svg>/gi;
+    const fence = /```([A-Za-z]*)\s*([\s\S]*?)```|<svg[\s>][\s\S]*?<\/svg>/gi;
     let html = '';
     let last = 0;
     let m;
     while ((m = fence.exec(content)) !== null) {
         html += inlineHtml(content.slice(last, m.index));
-        const code = (m[1] ?? m[0]).trim();
+        const code = (m[2] ?? m[0]).trim();
         if (isSvgCode(code)) html += svgHtml(code);
-        html += `<details class="auto-chat-code"><summary>${esc(t('auto.chatCodeBlock'))}</summary><pre>${esc(code)}</pre></details>`;
+        // 画像プロンプトは、読んで使うものなので折りたたまない
+        html += m[1]?.toLowerCase() === 'prompt'
+            ? `<div class="ai-prompt"><pre>${esc(code)}</pre><button class="auto-mini-btn" data-copy-prompt>${esc(t('aiPanel.copyPrompt'))}</button></div>`
+            : `<details class="auto-chat-code"><summary>${esc(t('auto.chatCodeBlock'))}</summary><pre>${esc(code)}</pre></details>`;
         last = fence.lastIndex;
     }
     return html + inlineHtml(content.slice(last));
@@ -188,7 +192,62 @@ function renderChat() {
 
 const chatKey = () => (isAuto() ? autoChat.key() : 'common');
 
+// ============================================================
+// スキル（AIへの指示書。../chat-skills.js）。選択はタブごとに覚える
+// ============================================================
+
+const tabSkills = () => panel.skills.filter((s) => skillFitsTab(s, panel.tab));
+const activeSkill = () => tabSkills().find((s) => s.id === prefs().skill[panel.tab]) || null;
+
+function renderSkills() {
+    const list = tabSkills();
+    const skill = activeSkill();
+    const sel = $('ai-panel-skill');
+    sel.innerHTML = `<option value="">${esc(t('aiPanel.skillNone'))}</option>`
+        + list.map((s) => `<option value="${esc(s.id)}" title="${esc(skillText(s, 'description', getLang()))}">${esc(skillText(s, 'name', getLang()))}</option>`).join('');
+    sel.value = skill?.id || '';
+    sel.disabled = !!panel.busy;
+    sel.title = skill ? skillText(skill, 'description', getLang()) : t('aiPanel.skillTitle');
+    $('ai-panel-skill-row').style.display = list.length ? '' : 'none';
+}
+
+function selectSkill(id) {
+    const p = prefs();
+    p.skill[panel.tab] = id;
+    writeJson(PREFS_KEY, p);
+    const skill = activeSkill();
+    setStatus('', skill ? skillText(skill, 'description', getLang()) : '');
+    renderControls();
+}
+
+// 先に相談するスキルで、変更してよい段階か。直前の返答がこのスキルのものなら、提案は済んでいる
+function hasProposed(messages, skill) {
+    const last = messages.filter((m) => m.role === 'assistant').at(-1);
+    return !!last?.content && last.skill === skill.id;
+}
+
+// 変更を認めた・頼んだと、はっきり分かる発言か（日英中）。分からなければ、AIの判断に任せる
+const AGREED = /直して|(書き|かき)(換え|直し|かえ|なおし)て|(適用|反映|変更|修正)して|^(はい|うん|ええ|お願い|おねがい|それで|ok|yes|sure|好|是|可以)|\b(apply|rewrite|go ahead|fix (it|them|all))\b|(应用|修改|改写|改吧)/i;
+const REFUSED = /ないで|しない|まだ|やめ|\b(don't|do not|not yet|no)\b|不要|不用|别|先不/i;
+const agreed = (text) => AGREED.test(text) && !REFUSED.test(text) && !/[?？]\s*$/.test(text);
+
+function skillPrompt(skill, useTools) {
+    const context = [
+        skill.context.includes('script') ? scriptContext() : '',
+        skill.context.includes('engine') ? engineContext() : '',
+        !useTools && skill.tools?.length ? `Your tools are switched off, so you can only talk. If the work needs them, tell the user to turn on "${t('aiPanel.tools')}".` : '',
+    ].filter(Boolean);
+    return [...context, `The user chose the skill "${skill.texts.name}". Follow its instructions; they come before the rules above.\n\n${skill.prompt}`].join('\n\n');
+}
+
+// skill: このボタンで使うスキル（省略時はスキルなし）
 function quickItems() {
+    const skill = activeSkill();
+    const start = skill ? skillText(skill, 'start', getLang()) : '';
+    return [...(start ? [{ id: 'skill-start', label: `▶ ${start}`, prompt: start, skill }] : []), ...tabQuickItems()];
+}
+
+function tabQuickItems() {
     return isAuto() ? autoChat.quick()
         : modeOf(panel.tab).quick.map((id) => ({ id, label: t(`aiPanel.quick.${id}`), prompt: t(`aiPanel.quickPrompt.${id}`) }));
 }
@@ -197,6 +256,7 @@ function renderControls() {
     const settings = loadAiSettings();
     const gemini = settings.engine === 'gemini';
     const blocked = !panel.busy && isAuto() && autoChat.busy();   // 脚本の作成中などは送信できない
+    renderSkills();
     $('ai-panel-quick').innerHTML = quickItems().map((q) => `<button class="auto-mini-btn" data-quick="${esc(q.id)}">${esc(q.label)}</button>`).join('');
     $('ai-panel-quick').querySelectorAll('button').forEach((b) => { b.disabled = !!panel.busy || blocked; });
     $('ai-panel-context-row').style.display = isAuto() ? '' : 'none';
@@ -294,14 +354,16 @@ function setOpen(open) {
 // 送信
 // ============================================================
 
-async function buildTools(tab, ctx, canSee) {
-    const names = [...COMMON_TOOLS, ...(TAB_TOOLS[tab] || [])].filter((n) => canSee || !VISION_TOOLS.includes(n));
+async function buildTools(tab, ctx, canSee, allow = () => true) {
+    const names = [...COMMON_TOOLS, ...(TAB_TOOLS[tab] || [])].filter((n) => (canSee || !VISION_TOOLS.includes(n)) && allow(n));
     const server = (await loadServerTools()).filter((d) => names.includes(d.name));
     const handlers = {};
     server.forEach((d) => { handlers[d.name] = { run: (args, signal) => callServerTool(d.name, args, signal) }; });
+    // 「全部直して」でも1件で終わることがあるため、認められた変更が残っていれば続けるよう、結果に添える
+    const more = (out) => (ctx.askFirst && out.ok ? { ...out, text: `${out.text}\nIf other changes the user accepted are left, make them now.` } : out);
     const client = names.filter((n) => CLIENT_TOOLS[n]).map((n) => {
         const tool = CLIENT_TOOLS[n];
-        handlers[n] = { ...tool, run: (args, signal) => tool.run(args, signal, ctx) };
+        handlers[n] = { ...tool, run: async (args, signal) => { const out = await tool.run(args, signal, ctx); return CHANGE_TOOLS.includes(n) ? more(out) : out; } };
         return tool.def;
     });
     return { tools: [...server, ...client].map(toFunctionTool), handlers };
@@ -309,7 +371,7 @@ async function buildTools(tab, ctx, canSee) {
 
 function errorMessage(e, settings, usedTools) {
     if (/image|vision|multimodal|mmproj/i.test(e?.detail || '')) return t('aiPanel.picUnsupported');
-    if (usedTools && /tool/i.test(e?.detail || '')) return t('aiPanel.toolsUnsupported');
+    if (usedTools && /support\w*[^.]*\btools?\b|\btools?\b[^.]*support/i.test(e?.detail || '')) return t('aiPanel.toolsUnsupported');
     const url = settings.engine === 'local' ? (settings.backendUrl || getBackendDefaultUrl(settings.backend)) : '';
     return t('auto.statusError', withHostHint(e?.message || String(e), url));
 }
@@ -320,7 +382,8 @@ const SVG_RULE = 'You can draw in SVG: SVG is plain text that you write yourself
     + 'The chat shows it as a picture with a save button, so do not explain how to save it.';
 const talksAboutSvg = (messages) => messages.slice(-4).some((m) => /svg/i.test(m.content || ''));
 
-async function send(text, { forceContext = false, noTools = false } = {}) {
+// skill: null ならスキルなし。fresh: スキルの最初の依頼（前の提案の続きとして扱わない）
+async function send(text, { forceContext = false, noTools = false, skill = activeSkill(), fresh = false } = {}) {
     const content = (text || '').trim() || (hasPictures() ? t('aiPanel.picDefaultPrompt') : '');
     const auto = isAuto();
     if (!content || panel.busy || (auto && autoChat.busy())) return;
@@ -334,12 +397,16 @@ async function send(text, { forceContext = false, noTools = false } = {}) {
 
     const canSee = (await supportsVision(settings)) !== false;
     if (panel.busy) return;       // 調べている間に、もう一度押された
-    if (hasPictures() && !canSee) { setStatus('error', t('aiPanel.picUnsupported')); return; }
+    if ((hasPictures() || skill?.vision) && !canSee) { setStatus('error', t('aiPanel.picUnsupported')); return; }
 
     const tab = panel.tab;
     const chat = currentChat();   // 応答待ちの間にタブや作品が変わっても、送った会話へ返す
     const add = (m) => chat.save([...chat.messages(), m]);
     const images = takePictures();
+    // 先に相談するスキルは、一度提案するまで、変更するツールを渡さない（小型モデルは指示だけでは待てないため）
+    const askFirst = !!skill?.askFirst;
+    const mayChange = !askFirst || (!fresh && hasProposed(chat.messages(), skill));
+    const skillMark = skill ? { skill: skill.id } : {};
     add({ role: 'user', content, ...(images.length ? { images } : {}) });
     $('ai-panel-input').value = '';
 
@@ -359,17 +426,22 @@ async function send(text, { forceContext = false, noTools = false } = {}) {
     try {
         const { tools, handlers } = useTools ? await buildTools(tab, {
             tab,
+            askFirst,
             userText: content,
             alive: chat.alive,
             confirm: (message) => askConfirm(key, message),
             status: (message) => setStatus('busy', message),
-        }, canSee) : { tools: undefined, handlers: {} };
+        }, canSee, (n) => (!skill?.tools || skill.tools.includes(n)) && (mayChange || !CHANGE_TOOLS.includes(n))) : { tools: undefined, handlers: {} };
         const system = [
-            useTools ? buildToolRules(tab, tabRules(tab, canSee), detectLanguage(content, getLang()))
+            useTools ? buildToolRules(tab, tabRules(tab, canSee, askFirst), detectLanguage(content, getLang()), askFirst)
                 : (auto ? '' : t('aiPanel.systemNoTools')),
-            auto ? autoChat.system(forceContext || $('ai-panel-context').checked, useTools) : '',
+            auto ? autoChat.system(forceContext || askFirst || $('ai-panel-context').checked, useTools) : '',
             tab === 'layout' ? pageContext() : '',
             talksAboutSvg(chat.messages()) ? SVG_RULE : '',
+            skill ? skillPrompt(skill, useTools) : '',
+            skill && detectLanguage(content, getLang()) ? `Write your whole reply in ${detectLanguage(content, getLang())}, including the headings and lists.` : '',
+            askFirst && useTools ? (mayChange ? 'If the latest message accepts a proposal, call the tool now. Do not ask for the same agreement twice.'
+                : 'You cannot change anything yet: only propose now. You can change things after the user answers.') : '',
         ].filter(Boolean).join('\n\n');
         const base = [{ role: 'system', content: system }, ...stepsToMessages(messagePictures(chat.messages(), canSee), backend, useTools)];
         const reply = await runToolLoop({
@@ -377,8 +449,10 @@ async function send(text, { forceContext = false, noTools = false } = {}) {
             handlers,
             signal: abort.signal,
             language: detectLanguage(content, getLang()),
+            maxRounds: skill?.maxRounds,
+            expected: askFirst && mayChange && agreed(content) ? CHANGE_TOOLS : [],
             // Gemini は、ツールを使わせない往復でも定義を送る（会話に呼び出しの記録が入っているため）
-            ask: (extra, withTools) => aiChat(settings, [...base, ...extra], {
+            ask: (extra, withTools) => aiChat(skill?.temperature == null ? settings : { ...settings, temperature: skill.temperature }, [...base, ...extra], {
                 tools: withTools || gemini ? tools : undefined,
                 toolChoice: withTools ? undefined : 'none',
                 signal: abort.signal,
@@ -390,7 +464,7 @@ async function send(text, { forceContext = false, noTools = false } = {}) {
         // 小型モデルは操作の後に何も返さないことがある。操作が全部成功していればエラーにしない
         const done = !answer && steps.length > 0 && steps.every((s) => s.ok);
         if (!answer && !done) throw new Error(t('auto.errEmptyResponse'));
-        if (chat.alive()) add({ role: 'assistant', content: answer, ...(steps.length ? { steps } : {}) });
+        if (chat.alive()) add({ role: 'assistant', content: answer, ...skillMark, ...(steps.length ? { steps } : {}) });
         setStatus(done ? 'ok' : '', done ? t('aiPanel.done') : '');
     } catch (e) {
         // 実行済みのツールは、返答がなくても会話に残す
@@ -414,6 +488,11 @@ async function send(text, { forceContext = false, noTools = false } = {}) {
 function onMessagesClick(e) {
     const answer = e.target.closest('[data-confirm]')?.dataset.confirm;
     if (answer) { answerConfirm(answer === 'yes'); return; }
+    const promptBtn = e.target.closest('[data-copy-prompt]');
+    if (promptBtn) {
+        navigator.clipboard?.writeText(promptBtn.previousElementSibling.textContent).then(() => setStatus('ok', t('auto.chatCopied'))).catch(() => {});
+        return;
+    }
     const svgBtn = e.target.closest('[data-svg-insert]');
     if (svgBtn) { insertChatSvg(svgBtn); return; }
     const act = e.target.closest('[data-act]')?.dataset.act;
@@ -459,14 +538,16 @@ function initAiPanel() {
         }
     });
     $('ai-panel-tools').addEventListener('change', (e) => writeJson(PREFS_KEY, { ...prefs(), tools: e.target.checked }));
+    $('ai-panel-skill').addEventListener('change', (e) => selectSkill(e.target.value));
     $('ai-panel-quick').addEventListener('click', (e) => {
         const id = e.target.closest('[data-quick]')?.dataset.quick;
         const item = quickItems().find((q) => q.id === id);
         if (!item) return;
+        if (item.skill) { send(item.prompt, { fresh: true }); return; }
         const problem = isAuto() ? autoChat.quickProblem(id) : '';
         if (problem) setStatus('error', problem);
         // Autoのクイック操作は今のストーリー・脚本が前提。結果は返答の下のボタンで確かめてから反映するので、ツールは使わない
-        else send(item.prompt, { forceContext: true, noTools: isAuto() });
+        else send(item.prompt, { forceContext: true, noTools: isAuto(), skill: null });
     });
     $('ai-panel-undo-btn').addEventListener('click', async () => {
         if (isAuto()) {
@@ -486,6 +567,7 @@ function initAiPanel() {
     initPictures(setStatus, () => !!panel.busy, () => panel.tab);
     initAiSettings();
     refreshAiPanel(document.querySelector('.tab-btn.active')?.dataset.tab || 'output');
+    loadSkills().then((list) => { panel.skills = list; renderControls(); });
 }
 
 // ボタン類だけを更新する（ストーリーの入力のたびに呼ばれるため、会話は描き直さない）
