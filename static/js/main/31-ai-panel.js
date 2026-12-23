@@ -20,7 +20,7 @@ import { loadSkills, customSkills, findSkillBlock, skillText, skillFitsTab, CUST
 import { insertSvgToPanel } from '../nanobanana.js';
 import { autoChat, initAiSettings, onAiSettingsShown, settingsProblemMessage, withHostHint } from './28-auto-tab.js';
 import { pagePanels, initPictures, renderPictureTray, takePictures, hasPictures, messagePictures } from './31b-ai-panel-pictures.js';
-import { CLIENT_TOOLS, TAB_TOOLS, VISION_TOOLS, CHANGE_TOOLS, tabRules, pageContext, scriptContext, engineContext, emptyPanelsContext } from './31a-ai-panel-tools.js';
+import { CLIENT_TOOLS, TAB_TOOLS, VISION_TOOLS, CHANGE_TOOLS, tabRules, pageContext, scriptContext, engineContext, emptyPanelsContext, unfinishedPanels } from './31a-ai-panel-tools.js';
 import { initSkillDialog, openSkillManager, openSkillDraft } from './31c-ai-panel-skills.js';
 import { state } from './01-state.js';
 import { undo } from './07-pages.js';
@@ -447,7 +447,7 @@ async function send(text, { forceContext = false, noTools = false, skill = activ
     renderChat();
 
     try {
-        const { tools, handlers } = useTools ? await buildTools(tab, {
+        const ctx = {
             tab,
             askFirst,
             userText: content,
@@ -455,7 +455,8 @@ async function send(text, { forceContext = false, noTools = false, skill = activ
             alive: chat.alive,
             confirm: (message) => askConfirm(key, message),
             status: (message) => setStatus('busy', message),
-        }, canSee, (n) => (!skill?.tools || skill.tools.includes(n)) && (mayChange || !CHANGE_TOOLS.includes(n))) : { tools: undefined, handlers: {} };
+        };
+        const { tools, handlers } = useTools ? await buildTools(tab, ctx, canSee, (n) => (!skill?.tools || skill.tools.includes(n)) && (mayChange || !CHANGE_TOOLS.includes(n))) : { tools: undefined, handlers: {} };
         const system = [
             useTools ? buildToolRules(tab, tabRules(tab, canSee, askFirst), detectLanguage(content, getLang()), askFirst)
                 : (auto ? '' : t('aiPanel.systemNoTools')),
@@ -475,6 +476,7 @@ async function send(text, { forceContext = false, noTools = false, skill = activ
             language: detectLanguage(content, getLang()),
             maxRounds: skill?.maxRounds,
             expected: askFirst && mayChange && agreed(content) ? CHANGE_TOOLS : [],
+            unfinished: () => (useTools ? unfinishedPanels(ctx) : ''),
             // Gemini は、ツールを使わせない往復でも定義を送る（会話に呼び出しの記録が入っているため）
             ask: (extra, withTools) => aiChat(skill?.temperature == null ? settings : { ...settings, temperature: skill.temperature }, [...base, ...extra], {
                 tools: withTools || gemini ? tools : undefined,
