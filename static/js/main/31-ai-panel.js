@@ -594,7 +594,7 @@ function initAiPanel() {
     initAiSettings();
     refreshAiPanel(document.querySelector('.tab-btn.active')?.dataset.tab || 'output');
     initSkillDialog({
-        commonTools: [...COMMON_TOOLS, ...TAB_TOOLS.moss],
+        commonTools: COMMON_TOOLS,
         builtins: () => panel.builtins,
         changed: reloadSkills,
         create: () => { if (panel.busy) setStatus('error', t('aiSkill.busy')); else { selectSkill('skill-creator'); send(skillText(activeSkill(), 'start', getLang()), { fresh: true }); } },
