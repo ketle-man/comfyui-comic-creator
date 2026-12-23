@@ -20,7 +20,7 @@ import { loadSkills, customSkills, findSkillBlock, skillText, skillFitsTab, CUST
 import { insertSvgToPanel } from '../nanobanana.js';
 import { autoChat, initAiSettings, onAiSettingsShown, settingsProblemMessage, withHostHint } from './28-auto-tab.js';
 import { pagePanels, initPictures, renderPictureTray, takePictures, hasPictures, messagePictures } from './31b-ai-panel-pictures.js';
-import { CLIENT_TOOLS, TAB_TOOLS, VISION_TOOLS, CHANGE_TOOLS, tabRules, pageContext, scriptContext, engineContext, emptyPanelsContext, unfinishedPanels } from './31a-ai-panel-tools.js';
+import { CLIENT_TOOLS, TAB_TOOLS, VISION_TOOLS, CHANGE_TOOLS, tabRules, pageContext, scriptContext, engineContext, emptyPanelsContext, linesContext, helpContext, unfinishedWork, asksTranslation, SKILL_ONLY_TOOLS } from './31a-ai-panel-tools.js';
 import { initSkillDialog, openSkillManager, openSkillDraft } from './31c-ai-panel-skills.js';
 import { state } from './01-state.js';
 import { undo } from './07-pages.js';
@@ -36,7 +36,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // タブごとの違い。width: 初期の幅、quick: クイック操作（aiPanel.quick.<id> / aiPanel.quickPrompt.<id>）
-const COMMON_TOOLS = ['get_status', 'get_queue_status', 'list_assets', 'open_tab', 'generate_image'];
+const COMMON_TOOLS = ['get_status', 'get_queue_status', 'list_assets', 'open_tab', 'generate_image', 'search_help'];
 const TAB_MODES = {
     layout: { width: 320, quick: ['pageCheck', 'emptyPanels', 'assets'] },
     image: { quick: ['assets', 'vram'] },
@@ -253,11 +253,14 @@ const AGREED = /直して|(書き|かき)(換え|直し|かえ|なおし)て|(�
 const REFUSED = /ないで|しない|まだ|やめ|\b(don't|do not|not yet|no)\b|不要|不用|别|先不/i;
 const agreed = (text) => AGREED.test(text) && !REFUSED.test(text) && !/[?？]\s*$/.test(text);
 
-function skillPrompt(skill, useTools) {
+// said: { text: 今回の発言, before: その前の発言 }
+function skillPrompt(skill, useTools, ctx, said) {
     const context = [
         skill.context.includes('script') ? scriptContext() : '',
         skill.context.includes('engine') ? engineContext() : '',
         skill.context.includes('empty-panels') ? emptyPanelsContext() : '',
+        skill.context.includes('lines') ? linesContext(ctx) : '',
+        skill.context.includes('help') ? helpContext(ctx.tab, said.text, said.before) : '',
         !useTools && skill.tools?.length ? `Your tools are switched off, so you can only talk. If the work needs them, tell the user to turn on "${t('aiPanel.tools')}".` : '',
     ].filter(Boolean);
     return [...context, `The user chose the skill "${skill.texts.name}". Follow its instructions; they come before the rules above.\n\n${skill.prompt}`].join('\n\n');
@@ -429,6 +432,7 @@ async function send(text, { forceContext = false, noTools = false, skill = activ
     // 先に相談するスキルは、一度提案するまで、変更するツールを渡さない（小型モデルは指示だけでは待てないため）
     const askFirst = !!skill?.askFirst;
     const mayChange = !askFirst || (!fresh && hasProposed(chat.messages(), skill));
+    const before = chat.messages().filter((m) => m.role === 'user').at(-1)?.content || '';
     const skillMark = skill ? { skill: skill.id } : {};
     add({ role: 'user', content, ...(images.length ? { images } : {}) });
     $('ai-panel-input').value = '';
@@ -456,14 +460,14 @@ async function send(text, { forceContext = false, noTools = false, skill = activ
             confirm: (message) => askConfirm(key, message),
             status: (message) => setStatus('busy', message),
         };
-        const { tools, handlers } = useTools ? await buildTools(tab, ctx, canSee, (n) => (!skill?.tools || skill.tools.includes(n)) && (mayChange || !CHANGE_TOOLS.includes(n))) : { tools: undefined, handlers: {} };
+        const { tools, handlers } = useTools ? await buildTools(tab, ctx, canSee, (n) => (skill?.tools ? skill.tools.includes(n) : !SKILL_ONLY_TOOLS.includes(n)) && (mayChange || !CHANGE_TOOLS.includes(n))) : { tools: undefined, handlers: {} };
         const system = [
             useTools ? buildToolRules(tab, tabRules(tab, canSee, askFirst), detectLanguage(content, getLang()), askFirst)
                 : (auto ? '' : t('aiPanel.systemNoTools')),
             auto ? autoChat.system(forceContext || askFirst || $('ai-panel-context').checked, useTools) : '',
             tab === 'layout' ? pageContext() : '',
             talksAboutSvg(chat.messages()) ? SVG_RULE : '',
-            skill ? skillPrompt(skill, useTools) : '',
+            skill ? skillPrompt(skill, useTools, ctx, { text: content, before }) : '',
             skill && detectLanguage(content, getLang()) ? `Write your whole reply in ${detectLanguage(content, getLang())}, including the headings and lists.` : '',
             askFirst && useTools ? (mayChange ? 'If the latest message accepts a proposal, call the tool now. Do not ask for the same agreement twice.'
                 : 'You cannot change anything yet: only propose now. You can change things after the user answers.') : '',
@@ -475,8 +479,8 @@ async function send(text, { forceContext = false, noTools = false, skill = activ
             signal: abort.signal,
             language: detectLanguage(content, getLang()),
             maxRounds: skill?.maxRounds,
-            expected: askFirst && mayChange && agreed(content) ? CHANGE_TOOLS : [],
-            unfinished: () => (useTools ? unfinishedPanels(ctx) : ''),
+            expected: askFirst && mayChange && agreed(content) ? CHANGE_TOOLS : skill?.context.includes('lines') && asksTranslation(content) ? ['replace_lines'] : [],
+            unfinished: () => (useTools ? unfinishedWork(ctx) : ''),
             // Gemini は、ツールを使わせない往復でも定義を送る（会話に呼び出しの記録が入っているため）
             ask: (extra, withTools) => aiChat(skill?.temperature == null ? settings : { ...settings, temperature: skill.temperature }, [...base, ...extra], {
                 tools: withTools || gemini ? tools : undefined,

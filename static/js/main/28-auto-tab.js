@@ -794,7 +794,7 @@ function switchRightTab(name) {
 // ============================================================
 
 function pushUndo() {
-    auto.undo.push({ story: auto.work.story, script: JSON.parse(JSON.stringify(auto.work.script)) });
+    auto.undo.push({ story: auto.work.story, layoutStyle: auto.work.layout.style, script: JSON.parse(JSON.stringify(auto.work.script)) });
     if (auto.undo.length > UNDO_MAX) auto.undo.shift();
     refreshAiPanel();
 }
@@ -804,6 +804,7 @@ function undoApply() {
     if (!snap) return false;
     auto.work.story = snap.story;
     auto.work.script = snap.script;
+    auto.work.layout.style = snap.layoutStyle;
     saveCurrent();
     renderLeftAndStory();
     renderScript();
@@ -931,6 +932,41 @@ export const autoTools = {
         renderScript();
         switchCenterTab('script');
         return '';
+    },
+    // 空でないセリフを、番号（ページ-コマ-行）つきで返す
+    lines() {
+        return auto.work.script.pages.flatMap((p, i) => p.panels.flatMap((q, j) => q.dialogues
+            .map((d, k) => ({ id: `${i + 1}-${j + 1}-${k + 1}`, character: d.character, text: d.text }))).filter((l) => l.text.trim()));
+    },
+    // list: [{ id, text }]。undo: 元に戻す位置を作るか（1回の依頼を何度かに分けて書き換えるときは、最初だけ）
+    replaceLines(list, { undo = true } = {}) {
+        if (undo) pushUndo();
+        for (const { id, text } of list) {
+            const [p, q, d] = id.split('-').map((n) => n - 1);
+            auto.work.script.pages[p].panels[q].dialogues[d].text = text;
+        }
+        saveCurrent();
+        renderScript();
+        switchCenterTab('script');
+    },
+    // 4コマ漫画を1ページにする。append: 今の脚本の後ろに足す（false なら置き換える）
+    writeFourPanels({ title, panels, append }) {
+        pushUndo();
+        const { work } = auto;
+        const heads = t('auto.fourPanelHeads').split('|');
+        const say = (p) => p.dialogues.map((d) => `${d.character ? `${d.character}: ` : ''}${d.text}`).join(' / ');
+        const story = `【${title}】\n${panels.map((p, i) => `${heads[i]}: ${p.action}${say(p) ? ` — ${say(p)}` : ''}`).join('\n')}`;
+        const { pages } = normalizeScript({ pages: [{ panels: panels.map((p) => ({ ...p, importance: 'Medium' })) }] });
+        work.story = append && work.story.trim() ? `${work.story.trim()}\n\n${story}` : story;
+        work.script = { ...work.script, pages: append ? [...work.script.pages, ...pages] : pages };
+        // ページにするとき、同じ大きさの4コマが縦に並ぶようにする。ほかのページがあるときは、そのコマ割りを変えない
+        if (work.script.pages.every((p) => p.panels.length === 4)) work.layout.style = 'vertical-strip';
+        saveCurrent();
+        renderLeftAndStory();
+        renderScript();
+        updateButtons();
+        switchCenterTab('script');
+        return work.script.pages.length;
     },
     addImage(image, prompt) {
         auto.work.images = [...auto.work.images, { url: image.url, filename: image.filename, prompt, engine: image.engine }].slice(-IMAGES_MAX);

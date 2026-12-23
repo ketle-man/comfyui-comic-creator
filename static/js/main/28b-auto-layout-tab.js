@@ -880,6 +880,12 @@ function bindEvents() {
     $('alo-transfer-btn').addEventListener('click', () => transferAllPages());
 }
 
+// 脚本を丸ごと差し替えたとき、前のコマ割りを使い回さないようにする
+export function forgetAutoLayout() {
+    alo.pages = [];
+    alo.selectedPanel = null;
+}
+
 export function initAutoLayoutSubtab() {
     if (!alo.inited) {
         alo.inited = true;

@@ -9,7 +9,8 @@
 //   tabs       … 選べるタブ（all なら全部）
 //   tools      … 使ってよいツール。all か省略でそのタブの全部、[] ならなし
 //   context    … 指示に足す情報（script = 開いているページの脚本、engine = 画像エンジン、empty-panels = 絵のないコマの番号。
-//                絵のあるコマへの生成と挿入も止める。番号の指定か描き直しの依頼があれば通す）
+//                絵のあるコマへの生成と挿入も止める。番号の指定か描き直しの依頼があれば通す。
+//                lines = 番号つきのセリフの一覧。replace_lines で全部書き換えるまで続けさせる、help = 質問に合うアプリ内ヘルプ）
 //   ask-first  … 先に相談する。そのスキルでAIが一度答えるまで、変更するツールを渡さない
 //   vision     … 画像を読めるモデルが必要
 //   temperature … 返答のばらつき（0〜2。省略するとモデルの既定）
@@ -17,7 +18,7 @@
 // 有料の生成とページ作成の確認は、スキルに関係なくツール側で行う。
 // ============================================================
 
-const BUILTIN = ['storyboard-to-art', 'dialogue-proofreader', 'story-editor', 'image-prompt-writer', 'art-critique', 'svg-illustrator', 'skill-creator'];
+const BUILTIN = ['storyboard-to-art', 'dialogue-proofreader', 'story-editor', 'image-prompt-writer', 'art-critique', 'svg-illustrator', 'four-panel-writer', 'dialogue-translator', 'cc-guide', 'skill-creator'];
 export const CUSTOM_KEY = 'ccc_ai_skills';   // [{ id, text }]
 const TEXT_MAX = 60000;                      // 1つのスキルの文字数（localStorage の容量と、モデルの文脈の長さのため）
 const ZIP_MAX = 5 * 1024 * 1024;
