@@ -14,6 +14,7 @@
 //   ふつうは追い出しを使い、追い出すと前の行が上限の半分以下に縮むときはぶら下げを使う
 //   （「チャチャ！！」を「チャ／チャ！！」にしない）。どちらもできないときは禁則を諦めてふつうに改行する。
 //   ぶら下げは1行に1回まで（すでに上限を超えている行には付けない）。
+// ・英語など、日中韓の文字を含まない段落は、空白の位置（単語の区切り）で折り返す。1行に入らない長い単語だけは途中で切る。
 
 // 行頭に置かない文字
 export const NO_LINE_START = new Set(Array.from(
@@ -58,12 +59,39 @@ function pushOutIndex(units) {
     return k > 0 ? k : -1;
 }
 
+// 単語の区切りで折り返す段落か（アルファベットがあり、日中韓の文字や全角の記号が無い）
+const isWordText = (para) => /[A-Za-z\u00c0-\u024f\u0370-\u052f]/.test(para) && !/[\u3000-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]/.test(para);
+const wordsOf = (para) => para.split(' ').filter(Boolean);
+
+// いちばん長い単語の長さ。フキダシの大きさを決めるとき、単語が途中で切れない幅にするために使う
+export function longestWordExtent(text, extentOf) {
+    return String(text ?? '').split('\n').filter(isWordText).flatMap(wordsOf).reduce((m, w) => Math.max(m, extentOf(w)), 0);
+}
+
+function wrapWords(para, extentOf, maxExtent) {
+    if (extentOf(para) <= maxExtent) return [para];
+    const lines = [];
+    let line = '';
+    for (const word of wordsOf(para)) {
+        if (line && extentOf(`${line} ${word}`) <= maxExtent) { line += ` ${word}`; continue; }
+        if (line) lines.push(line);
+        line = '';
+        for (const ch of Array.from(word)) {
+            if (line && extentOf(line + ch) > maxExtent) { lines.push(line); line = ''; }
+            line += ch;
+        }
+    }
+    lines.push(line);
+    return lines;
+}
+
 // text を折り返して行の配列を返す。extentOf(文字列) はその行の長さ（縦書きなら文字数×サイズ、
 // 横書きなら実測幅）、maxExtent は1行の上限。改行（\n）はそのまま段落の区切りにする。
 export function wrapTextKinsoku(text, extentOf, maxExtent) {
     const lines = [];
     String(text ?? '').split('\n').forEach((para) => {
         if (para === '') { lines.push(''); return; }
+        if (isWordText(para)) { lines.push(...wrapWords(para, extentOf, maxExtent)); return; }
         let line = [];
         for (const u of kinsokuUnits(para)) {
             if (!line.length || extentOf(line.join('') + u) <= maxExtent) { line.push(u); continue; }

@@ -520,6 +520,43 @@ def _push_out_index(units):
     return k if k > 0 else -1
 
 
+# Paragraphs with letters and no CJK are wrapped at spaces (kinsoku.js isWordText / wrapWords)
+_LETTERS = re.compile("[A-Za-z\u00c0-\u024f\u0370-\u052f]")
+_CJK = re.compile("[\u3000-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]")
+
+
+def _is_word_text(para):
+    return bool(_LETTERS.search(para)) and not _CJK.search(para)
+
+
+def _words(para):
+    return [w for w in para.split(" ") if w]
+
+
+def longest_word_extent(text, extent_of):
+    return max((extent_of(w) for para in js_str(text).split("\n") if _is_word_text(para) for w in _words(para)), default=0)
+
+
+def _wrap_words(para, extent_of, max_extent):
+    if extent_of(para) <= max_extent:
+        return [para]
+    lines, line = [], ""
+    for word in _words(para):
+        if line and extent_of(f"{line} {word}") <= max_extent:
+            line += f" {word}"
+            continue
+        if line:
+            lines.append(line)
+        line = ""
+        for ch in word:
+            if line and extent_of(line + ch) > max_extent:
+                lines.append(line)
+                line = ""
+            line += ch
+    lines.append(line)
+    return lines
+
+
 def wrap_text_kinsoku(text, extent_of, max_extent):
     """Wrap one unit at a time with kinsoku. Push the previous line's tail down when it fits on the
     next line; hang the unit instead when pushing would leave the previous line at half the limit or
@@ -528,6 +565,9 @@ def wrap_text_kinsoku(text, extent_of, max_extent):
     for para in js_str(text).split("\n"):
         if para == "":
             lines.append("")
+            continue
+        if _is_word_text(para):
+            lines.extend(_wrap_words(para, extent_of, max_extent))
             continue
         line = []
         for u in kinsoku_units(para):
@@ -580,7 +620,8 @@ def _balloon_for_text(text, pt, chars, shape_type, vertical, measure, lh_mult):
     pad = fs * 0.5
     lh = fs * lh_mult
     k, safety = _text_factors(shape_type)
-    lines, max_line = wrap_lines(text, fs, max(fs, chars * fs), vertical, measure)
+    word = longest_word_extent(text, (lambda s: js_len(s) * fs) if vertical else (lambda s: measure(s, fs)))
+    lines, max_line = wrap_lines(text, fs, max(fs, chars * fs, word), vertical, measure)
     along = max(max_line, fs)
     across = len(lines) * lh
     w = across if vertical else along / _WRAP_BASE

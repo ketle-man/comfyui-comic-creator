@@ -17,7 +17,7 @@
 // こちらも合わせること。
 // ============================================================
 
-import { wrapTextKinsoku } from './kinsoku.js';
+import { wrapTextKinsoku, longestWordExtent } from './kinsoku.js';
 
 export const PT_TO_SVG = 3.528; // 09f-bubble-text.js の BUBBLE_TEXT_PT_TO_SVG と同じ
 
@@ -57,7 +57,8 @@ function balloonForText(text, pt, chars, shapeType, vertical, measure, lineHeigh
     const pad = fs * 0.5;
     const lh = fs * lineHeightMult;
     const { k, safety } = textFactors(shapeType);
-    const { lines, maxLineExtent } = wrapLines(text, fs, Math.max(fs, chars * fs), vertical, measure);
+    const word = longestWordExtent(text, (s) => (vertical ? s.length * fs : measure(s, fs)));
+    const { lines, maxLineExtent } = wrapLines(text, fs, Math.max(fs, chars * fs, word), vertical, measure);
     const along = Math.max(maxLineExtent, fs);   // 1行（1列）の長さ
     const across = lines.length * lh;            // 行（列）を重ねた厚み
     // 行方向は WRAP_BASE 倍まで使えるので、その分だけ小さい半径で足りる
