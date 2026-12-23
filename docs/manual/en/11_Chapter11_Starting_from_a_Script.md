@@ -283,6 +283,31 @@ Ask, for example, "Draw a simple cat face in SVG", and the picture appears in th
 
 An animated SVG becomes a still picture when you save it or put it in a panel.
 
+### Using skills
+
+A skill is a set of instructions that gives the AI a fixed job. Choose one under "Skill" above the input box. The choice is remembered for each tab, and only the skills that work in that tab are listed.
+
+1. Choose the skill you want under "Skill".
+2. If a "▶" button appears at the top of the panel, press it. For a skill without the button, type your request and send it.
+
+| Skill | Tabs | What it does | How to ask |
+| --- | --- | --- | --- |
+| Storyboard to Art | Layout | Draws the empty panels in order and puts the pictures in (up to 4 panels per message) | "Continue" for the remaining panels |
+| Dialogue Proofreader | Layout, Auto | Finds lines that are too long or out of character and suggests numbered fixes | "Fix 1 and 3" after reading the suggestions |
+| Story Editor | Auto | Points out weak spots and improves the story with you, one question at a time | "Rewrite it" when you have settled the changes |
+| Image Prompt Writer | All | Turns a short idea into an English prompt that suits your image engine | "A samurai cat eating ramen on a rooftop" |
+| Art Critique | Layout, Image | Looks at the current picture and gives advice on composition and readability (needs a model that can read pictures) | "Critique panel 2" |
+| SVG Illustrator | All | Draws simple pictures of animals, objects and so on in SVG | "Draw an elephant" |
+
+"Dialogue Proofreader" and "Story Editor" change nothing until the AI has made a proposal. The confirmation for paid image generation appears with every skill.
+
+For pages made from the work that is open in Auto, "Storyboard to Art" also uses the background and acting directions in the script. For other pages, it goes by the text in the balloons. Add a few words about the scene to get closer to the picture you want.
+
+> **Tip**
+> The result of SVG Illustrator depends heavily on the model. Of the models tried with Ollama, `muse-glimmer-1.5` gave the cleanest shapes (1 to 2 minutes per picture). `ornith-1.5:9b` did better without the skill. For detailed pictures, generate an image and then convert it to SVG in the Image tab.
+
+To stop using a skill, choose "No skill".
+
 ### Confirmation and undo
 
 A confirmation appears in the conversation for the following work. Nothing happens until you press "Run".
