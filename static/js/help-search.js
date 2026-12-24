@@ -14,7 +14,8 @@ const SYNONYMS = [
     [/脚本|ネーム/, 'スクリプト 脚本 Auto'], [/导出|保存成/, '输出'], [/しっぽ/, '尻尾'], [/追加|入れる|入れた|入れて/, '配置 挿入 追加'], [/ショートカット|キー操作/, 'ショートカット キー'], [/縦書き|横書き/, 'テキスト フキダシ プロパティ'], [/png|jpe?g|webp|pdf/i, '出力 ファイル名 export 输出'],
     [/speech bubble|bubble/i, 'balloon'], [/\b(picture|photo)s?\b/i, 'image'], [/\b(remove|erase)\b/i, 'delete'], [/气泡|对话框/, '对话气泡'],
     [/大きさ|サイズ|大きく|小さく|大きすぎ|小さすぎ/, 'リサイズ サイズ'], [/大小|放大|缩小|太大|太小|变大|变小/, '调整大小 尺寸'], [/\b(resiz\w*|bigger|smaller|larger|too big|too small)\b/i, 'resize size'],
-    [/順番|重なり/, '重ね順'], [/固定|動かない/, 'ロック'], [/旋转/, '旋转 手柄'], [/新建|新增/, '创建新'], [/油漆桶|油漆/, 'Fill 填充'],
+    [/順番|重なり/, '重ね順'], [/固定|動か(ない|ず|したくな|せな)|ずれな/, 'ロック'], [/後で.*(編集|続)|続きを|続きから|中断|再開|レイヤー(のまま|ごと|を残)/, 'プロジェクト 保存 再編集'],
+    [/\b(moving|move)\b.*\b(accident\w*)|\b(prevent|stop|avoid)\b.*\bmov\w*/i, 'lock'], [/旋转/, '旋转 手柄'], [/新建|新增/, '创建新'], [/油漆桶|油漆/, 'Fill 填充'],
 ];
 const LINE_BONUS = 0.5;
 const STOP = new Set('a an the to of in on at is are be do does did how what where when which who why can could i my me you your it its this that for with and or from there want'.split(' '));
@@ -33,6 +34,8 @@ function words(text) {
         if (STOP.has(w)) continue;
         out.set(w.length > 4 ? w.replace(/(ing|ed|es|s|e)$/, '') : w, 1);   // create / creates / creating をそろえる
     }
+    // カタカナ語はまるごとでも数える（2文字ずつだけだと「ロック」が「ブロック」「クリック」にも当たる）
+    for (const w of s.match(/[\u30a1-\u30fa\u30fc]{3,}/g) || []) out.set(w, 2);
     for (const run of s.match(/[\u3040-\u30ff\u3400-\u9fff]+/g) || []) {
         if (run.length === 1) out.set(run, 0.5);
         for (let i = 0; i + 2 <= run.length; i++) {
