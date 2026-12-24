@@ -2212,13 +2212,33 @@
                         <button id="moss-charref-manage-btn" class="btn small secondary" data-i18n="charRef.manage">管理…</button>
                         <button id="moss-charref-refresh-btn" class="btn small secondary" data-i18n-title="charRef.refreshTitle" title="導入状況を再確認">↻</button>
                       </div>
+                      <div class="comfyui-field" id="moss-charref-adapter-row" style="display:none">
+                        <label class="comfyui-label" data-i18n="charRef.adapter">重み:</label>
+                        <select id="moss-charref-adapter" class="comfyui-select" style="flex:1; min-width:0" data-i18n-title="charRef.adapterTitle"></select>
+                      </div>
+                      <div id="moss-charref-adapter-note" style="font-size:11px; color:#c9a227; margin-bottom:4px;"></div>
                       <div id="moss-charref-thumbs" style="display:flex; gap:4px; flex-wrap:wrap; margin-bottom:6px;"></div>
                       <label class="comfyui-checkbox-label" style="display:inline-flex; align-items:center; gap:4px; font-size:12px; cursor:pointer;" data-i18n-title="charRef.useAppearanceHint"><input type="checkbox" id="moss-charref-use-appearance"> <span data-i18n="charRef.useAppearance">このキャラの外見の説明もプロンプトに加える</span></label>
+                      <div id="moss-charref-multi-row" style="display:none; margin-top:6px;">
+                        <div style="font-size:12px;" data-i18n="charRef.multiLabel" data-i18n-title="charRef.multiHint">同時に参照するキャラ（v4、全部で最大4人）:</div>
+                        <div id="moss-charref-multi" style="margin:2px 0;"></div>
+                        <div id="moss-charref-multi-warn" style="font-size:11px; color:#c9a227;"></div>
+                      </div>
                       <div style="font-size:12px; margin-top:6px;" data-i18n="charRef.extraLabel">説明だけ加えるキャラ（参照なし。2人目以降の人物に）:</div>
                       <div id="moss-charref-extra" style="margin:2px 0 6px;"></div>
+                      <div id="moss-charref-style-row" style="display:none; margin:4px 0 8px;">
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:12px;">
+                          <label class="comfyui-checkbox-label" style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;" data-i18n-title="charRef.styleHint"><input type="checkbox" id="moss-charref-style-on"> <span data-i18n="charRef.style">画風を借りる（v4）</span></label>
+                          <img id="moss-charref-style-img" alt="" style="display:none; height:44px; max-width:60px; object-fit:contain; background:#fff; border:1px solid #444; border-radius:3px;">
+                          <button type="button" id="moss-charref-style-pick" class="btn small secondary" data-i18n="charRef.stylePick">画像…</button>
+                          <button type="button" id="moss-charref-style-clear" class="btn small secondary" data-i18n="charRef.removeImage" style="display:none">外す</button>
+                          <label style="display:inline-flex; align-items:center; gap:4px;" data-i18n-title="charRef.styleStrengthHint"><span data-i18n="charRef.strength">強さ</span> <input type="number" id="moss-charref-style-strength" min="0" max="2" step="0.05" value="1" class="comfyui-input" style="width:60px"></label>
+                          <input type="file" id="moss-charref-style-file" accept="image/*" style="display:none">
+                        </div>
+                      </div>
                       <label class="comfyui-checkbox-label" style="display:inline-flex; align-items:center; gap:4px; font-size:12px; cursor:pointer;" data-i18n-title="charRef.monoHint"><input type="checkbox" id="moss-charref-mono"> <span data-i18n="charRef.mono">白黒で描く（参照を線画＋トーンに変換し、白黒の指定を加える）</span></label>
                       <div id="moss-charref-mono-note" style="font-size:11px; color:#c9a227;"></div>
-                      <div style="font-size:11px; color:#888; margin-top:4px;" data-i18n="charRef.note">参照が効くのは1回の生成で1人だけです。他の人物は「説明だけ加えるキャラ」か文章で指定してください。参照するキャラは外見をプロンプトに書かなくても描かれます。</div>
+                      <div id="moss-charref-note" style="font-size:11px; color:#888; margin-top:4px;" data-i18n="charRef.note">参照が効くのは1回の生成で1人だけです。他の人物は「説明だけ加えるキャラ」か文章で指定してください。参照するキャラは外見をプロンプトに書かなくても描かれます。</div>
                     </div>
                   </details>
                   <!-- AIでレイアウト作成（moss-llm-layout.js） -->

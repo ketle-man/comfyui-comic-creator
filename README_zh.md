@@ -262,13 +262,13 @@ MOSS-Image 标签页顶部的状态显示"可用"即准备完毕。更新 `py/cc
 
 #### 使用角色参考（SnapRef Moss）
 
-MOSS-Image 标签页的“角色参考”可以根据角色的参考图（最多4张）绘制同一角色（无需训练 LoRA）。需要第三方适配器 [SnapRef Moss](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1)（Apache-2.0）。
+MOSS-Image 标签页的“角色参考”可以根据角色的参考图（最多4张）绘制同一角色（无需训练 LoRA）。需要第三方适配器 [SnapRef Moss](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4)（Apache-2.0）。
 
 1. 把仓库中的文件夹 `comfyui/ComfyUI-SnapRef-Moss` 复制到 ComfyUI 的 `custom_nodes/`
-2. 把权重 `snapref_moss_v1_pre1.safetensors` 放到 `models/snapref_moss/`
+2. 把权重 `snapref_moss_v4_fp8.safetensors`（740MB；2.9GB 的 `snapref_moss_v4.safetensors` 画面几乎相同）放到 `models/snapref_moss/`。以前的 PRE1 权重也可使用
 3. 重启 ComfyUI（自动去除背景需要在 ComfyUI 的 Python 中安装 `onnxruntime`）
 
-要用“以黑白绘制”把参考图转换为线稿＋网点，还需要 [comfyui_controlnet_aux](https://github.com/Fannovel16/comfyui_controlnet_aux) 和 comfyui-mangascreen（没有则转为灰度）。一次生成中只有一个角色能按参考绘制。要在一页中出现多个角色，可在分镜单位模式下为每个分镜选择角色。在管理画面中点击“示例”，可以添加带参考图的 Auto 标签页示例登场人物（小八、阿三）。
+要用“以黑白绘制”把参考图转换为线稿＋网点，还需要 [comfyui_controlnet_aux](https://github.com/Fannovel16/comfyui_controlnet_aux) 和 comfyui-mangascreen（没有则转为灰度）。使用 v4 权重时，一次生成最多可同时参考4个角色，也可以只借用另一张图的画风（使用 PRE1 权重时只有一个角色能按参考绘制）。SnapRef v1〜v3 是 Anima 用的，不能用于 MOSS-Image。要在一页中出现多个角色，可在分镜单位模式下为每个分镜选择角色。在管理画面中点击“示例”，可以添加带参考图的 Auto 标签页示例登场人物（小八、阿三）。
 
 ### 使用 OCR 标签页
 
@@ -445,7 +445,7 @@ MIT License — 详见 [LICENSE](LICENSE)。
 - **[Gemma 4](https://ollama.com/library/gemma4)**（Google）— OCR 标签页布局检测（分镜・角色・气泡等）的默认模型（`gemma4:e4b`）。不内置，通过 Ollama 获取
 - **[WeVisOne-VL](https://huggingface.co/tencent/WeVisOne-VL-4B)**（Tencent，Apache 2.0）— OCR 标签页布局检测和 Image 标签页抠图中可选的模型（试用）。通过 [ComfyUI-WeVisOne-VL](https://huggingface.co/paralaif/ComfyUI-WeVisOne-VL)（paralaif，Apache 2.0）在 ComfyUI 上运行，不内置
 - **[MOSS-Image](https://github.com/OpenMOSS/MOSS-Image)**（OpenMOSS，Apache 2.0）— MOSS-Image 标签页使用的图像生成模型。依赖 ComfyUI 本体的原生支持，模型不内置
-- **[SnapRef Moss](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-PRE1)**（Apache 2.0）— MOSS-Image 标签页“角色参考”使用的角色参考适配器（ComfyUI-SnapRef-Moss）。不内置，需用户自行安装。黑白转换使用 [comfyui_controlnet_aux](https://github.com/Fannovel16/comfyui_controlnet_aux) 的线稿提取和 comfyui-mangascreen 的网点化（均不内置）
+- **[SnapRef Moss](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4)**（Apache 2.0）— MOSS-Image 标签页“角色参考”使用的角色参考适配器（ComfyUI-SnapRef-Moss）。不内置，需用户自行安装。黑白转换使用 [comfyui_controlnet_aux](https://github.com/Fannovel16/comfyui_controlnet_aux) 的线稿提取和 comfyui-mangascreen 的网点化（均不内置）
 - **[Ollama](https://ollama.com/)**（MIT）— OCR 标签页、Auto 标签页和 VRAM 调整使用的本地 LLM/VLM 运行环境
 - 内置库（`static/js/vendor/`，各自的许可证见该文件夹内的 README）：[jsPDF](https://github.com/parallax/jsPDF)（MIT，PDF 导出）、[JSZip](https://github.com/Stuk/jszip)（MIT / GPLv3 双许可，zip 保存）、[opentype.js](https://github.com/opentypejs/opentype.js)（MIT，3D 文字的字体加载）
 - [psd-tools](https://github.com/psd-tools/psd-tools)（MIT）— Image 标签页的 PSD 读写（通过 `requirements.txt` 安装）

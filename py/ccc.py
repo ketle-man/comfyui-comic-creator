@@ -1213,28 +1213,68 @@ Reply with the caption only: no title, introduction, explanation or surrounding 
 # どちらかのノードが無ければ、参照画像をサーバー側でグレースケールにする（色は消えるが絵柄はセル塗り寄り）。
 # 実測（2026-12-04、eagle_comic_creator_spa/snapref_test）: int8 Base・SFT+DMD 8step でも効く、時間は約1.1倍
 _CHARREF_NODE = 'SnapRefMossAdvanced'
-_CHARREF_ADAPTER_PREF = 'snapref_moss_v1_pre1.safetensors'
+# 指定が無いときに使う重みの優先順（後の版ほど先）
+_CHARREF_ADAPTER_PREFS = ('snapref_moss_v4.safetensors', 'snapref_moss_v4_fp8.safetensors', 'snapref_moss_v1_pre1.safetensors')
 _CHARREF_MAX_IMAGES = 4
 _CHARREF_MAX_PIXELS = 512 * 1024          # アダプタも 0.5MP 以下へ縮めて読むので、それ以上は送らない
 
+_charref_meta_cache = {}
+
+def _moss_charref_adapter_info(name):
+    """重みファイルのヘッダー（safetensors のメタデータ）だけを読み、使い道を調べる。
+    kind: 'moss'（SnapRef Moss）/ 'anima'（SnapRef v1〜v3。Anima 専用で MOSS-Image には使えない）/ 'unknown'
+    style: 画風の参照を持つ（v4）、multi: 複数キャラの同時参照を持つ（v4）"""
+    info = {'name': name, 'kind': 'unknown', 'style': False, 'multi': False}
+    try:
+        import folder_paths
+        path = folder_paths.get_full_path('snapref_moss', name)
+        st = os.stat(path)
+        key = (path, st.st_mtime_ns, st.st_size)
+        if key not in _charref_meta_cache:
+            with open(path, 'rb') as f:
+                n = int.from_bytes(f.read(8), 'little')
+                if not 0 < n <= 16 * 1024 * 1024:
+                    raise ValueError('bad safetensors header')
+                _charref_meta_cache[key] = json.loads(f.read(n)).get('__metadata__') or {}
+        meta = _charref_meta_cache[key]
+        if 'snapref' in meta:
+            m = json.loads(meta['snapref'])
+            if str(m.get('format', '')).startswith('snapref-moss/'):
+                info.update(kind='moss', style=m.get('arm') == 'v4_style', multi=bool(m.get('multi')))
+        elif 'anima_ref_kv' in meta:
+            info['kind'] = 'anima'
+    except Exception:
+        pass    # 読めないファイルは unknown のまま（選択肢に出さない）
+    return info
+
 def _moss_charref_caps():
-    """キャラ参照で使えるノード・アダプタ（ComfyUI 本体と同じプロセスなので NODE_CLASS_MAPPINGS を直接見る）"""
+    """キャラ参照で使えるノード・アダプタ（ComfyUI 本体と同じプロセスなので NODE_CLASS_MAPPINGS を直接見る）。
+    adapters: 今のノードで使える重みの名前、adapter_info: 見つかった全ファイルの情報（usable 付き）"""
     try:
         import nodes as _nodes
         mapping = getattr(_nodes, 'NODE_CLASS_MAPPINGS', {}) or {}
     except Exception:
         mapping = {}
     available = _CHARREF_NODE in mapping
-    adapters = []
+    infos, node_v4 = [], False
     if available:
         try:
-            import folder_paths
-            adapters = list(folder_paths.get_filename_list('snapref_moss') or [])
+            # v4 用のノード（4.x）は mode を持つ。PRE1 用の古いノードでは v4 の重みを正しく使えない
+            node_v4 = 'mode' in (mapping[_CHARREF_NODE].INPUT_TYPES().get('optional') or {})
         except Exception:
-            adapters = []
-    adapter = _CHARREF_ADAPTER_PREF if _CHARREF_ADAPTER_PREF in adapters else (adapters[0] if adapters else '')
+            node_v4 = False
+        try:
+            import folder_paths
+            infos = [_moss_charref_adapter_info(n) for n in (folder_paths.get_filename_list('snapref_moss') or [])]
+        except Exception:
+            infos = []
+    for i in infos:
+        i['usable'] = i['kind'] == 'moss' and (node_v4 or not (i['style'] or i['multi']))
+    adapters = [i['name'] for i in infos if i['usable']]
+    adapter = next((n for n in _CHARREF_ADAPTER_PREFS if n in adapters), adapters[0] if adapters else '')
     tone = 'Manga2Anime_LineArt_Preprocessor' in mapping and 'MangaFinish' in mapping
-    return {'available': available, 'adapter': adapter, 'adapters': adapters, 'mono': 'tone' if tone else 'gray'}
+    return {'available': available, 'adapter': adapter, 'adapters': adapters, 'adapter_info': infos,
+            'node_v4': node_v4, 'mono': 'tone' if tone else 'gray'}
 
 def _moss_charref_prepare_image(b64, gray=False):
     """参照画像（base64）を検証し、0.5MP 以下・白背景の RGB PNG に整える。戻り値: (png_bytes, width, height)。
@@ -1264,38 +1304,62 @@ def _moss_charref_prepare_image(b64, gray=False):
     return buf.getvalue(), img.size[0], img.size[1]
 
 def _moss_charref_parse(data, caps):
-    """リクエストの char_ref を検証する。使わないときは None"""
+    """リクエストの char_ref を検証する。使わないときは None。
+    images: 参照画像。separate が真なら 1 枚＝1 人の別々のキャラ（v4）、偽なら全部同じキャラ
+    style: {data, strength} 画風だけを借りる画像（v4）。画像は style と合わせて最大 4 枚（ノードの入力数）"""
     cr = data.get('char_ref')
     if not isinstance(cr, dict):
         return None
+    clamp = lambda v, lo, hi, d: min(max(float(v if isinstance(v, (int, float)) else d), lo), hi)
     images = [i for i in (cr.get('images') or []) if isinstance(i, dict) and isinstance(i.get('data'), str) and i['data']]
-    if not images:
+    style = cr.get('style') if isinstance(cr.get('style'), dict) else None
+    if style and not (isinstance(style.get('data'), str) and style['data'] and clamp(style.get('strength'), 0.0, 2.0, 1.0) > 0):
+        style = None
+    if not images and not style:
         return None
     if not caps['available']:
         raise CCCError('moss_failed', 'キャラ参照には SnapRef Moss（ComfyUI-SnapRef-Moss）の導入が必要です', detail='SnapRefMossAdvanced missing')
-    if not caps['adapter']:
-        raise CCCError('moss_failed', 'SnapRef Moss の重みファイルが見つかりません（models/snapref_moss/ に置いてください）', detail='no adapter')
-    clamp = lambda v, lo, hi, d: min(max(float(v if isinstance(v, (int, float)) else d), lo), hi)
-    images = images[:_CHARREF_MAX_IMAGES]
+    name = _moss_str(cr, 'adapter')
+    info = next((i for i in caps['adapter_info'] if i['name'] == (name or caps['adapter'])), None)
+    if info and info['kind'] == 'anima':
+        raise CCCError('moss_failed', f'{name} は Anima 用の SnapRef です。MOSS-Image には SnapRef Moss（PRE1 / v4）の重みを使ってください', detail='anima adapter')
+    if info and info['kind'] == 'moss' and not info['usable']:
+        raise CCCError('moss_failed', 'SnapRef Moss v4 の重みには、v4 対応のノード（ComfyUI-SnapRef-Moss 4.x）が必要です', detail='old SnapRef Moss node')
+    if not info or not info['usable']:
+        raise CCCError('moss_failed', 'SnapRef Moss の重みファイルが見つかりません（models/snapref_moss/ に置いてください）', detail=f'no adapter: {name}')
+    if style and not info['style']:
+        raise CCCError('moss_failed', '画風の参照には SnapRef Moss v4 の重みが必要です', detail='adapter has no style branch')
+    images = images[:_CHARREF_MAX_IMAGES - (1 if style else 0)]
+    separate = bool(cr.get('separate')) and len(images) > 1
+    if separate and not info['multi']:
+        raise CCCError('moss_failed', '複数キャラの同時参照には SnapRef Moss v4 の重みが必要です', detail='adapter has no multi branch')
+    bp = clamp(cr.get('mono_black_point'), 0.0, 0.7, 0.2)
     return {
-        'images': [{'data': i['data'], 'weight': clamp(i.get('weight'), 0.0, 2.0, 1.0)} for i in images],
+        'images': [{'data': i['data'], 'weight': clamp(i.get('weight'), 0.0, 2.0, 1.0),
+                    'black_point': clamp(i.get('mono_black_point'), 0.0, 0.7, bp)} for i in images],
         'strength': clamp(cr.get('strength'), 0.0, 2.0, 1.0),
         'fidelity': clamp(cr.get('fidelity'), 0.0, 1.0, 1.0),
+        'separate': separate,
+        'style': {'data': style['data'], 'strength': clamp(style.get('strength'), 0.0, 2.0, 1.0)} if style else None,
         'mono': bool(cr.get('mono')),
-        'black_point': clamp(cr.get('mono_black_point'), 0.0, 0.7, 0.2),
-        'adapter': caps['adapter'],
+        'adapter': info['name'],
+        'v4': caps['node_v4'],
         'mono_method': caps['mono'],
     }
 
 async def _moss_charref_upload(sess, base, cr):
     """参照画像を ComfyUI の temp へアップロードし、ワークフロー用の情報を返す"""
     gray = cr['mono'] and cr['mono_method'] == 'gray'
+    async def up(data, i, to_gray):
+        png, w, h = _moss_charref_prepare_image(data, gray=to_gray)
+        name = await _native_nb_upload_ref(sess, base, base64.b64encode(png).decode('ascii'), 'image/png', i)
+        return {'name': name, 'w': w, 'h': h}
     refs = []
     for i, im in enumerate(cr['images'], 1):
-        png, w, h = _moss_charref_prepare_image(im['data'], gray=gray)
-        name = await _native_nb_upload_ref(sess, base, base64.b64encode(png).decode('ascii'), 'image/png', i)
-        refs.append({'name': name, 'w': w, 'h': h, 'weight': im['weight']})
-    return {**cr, 'refs': refs, 'tone': cr['mono'] and cr['mono_method'] == 'tone'}
+        refs.append({**await up(im['data'], i, gray), 'weight': im['weight'], 'black_point': im['black_point']})
+    # 画風の画像は線画＋トーンに変換しない（元の描き方が消えるため）。白黒のときは色だけ抜く
+    style_ref = await up(cr['style']['data'], len(refs) + 1, cr['mono']) if cr['style'] else None
+    return {**cr, 'refs': refs, 'style_ref': style_ref, 'tone': cr['mono'] and cr['mono_method'] == 'tone'}
 
 def _moss_charref_tone_nodes(wf, src, w, h, black_point, nid):
     """参照画像を線画＋トーンへ変換するノード群を wf に足し、出力（IMAGE）の参照を返す。
@@ -1314,14 +1378,34 @@ def _moss_charref_nodes(wf, model, vae, cr):
     """SnapRefMossAdvanced（と参照画像の読み込み・白黒変換）を wf に足し、新しい MODEL の参照を返す"""
     node = {'model': model, 'vae': vae, 'adapter': cr['adapter'], 'strength': cr['strength'],
             'fidelity': cr['fidelity'], 'background': 'auto'}
-    for i, ref in enumerate(cr['refs'], 1):
+    refs, style = cr['refs'], cr['style_ref']
+    weights = [r['weight'] for r in refs]
+    if cr['v4']:
+        # mode は必ず指定する。省略時の Auto は、v4 の重みでは「画風だけ」の参照になりキャラが反映されない
+        node['mode'] = 'Mix' if refs and style else ('Style' if style else 'Character')
+        node['multi_character'] = cr['separate']
+        if refs and style:
+            # Mix では全体の strength が画風にも掛かるので 1 にし、役割ごとの強さで分ける
+            node.update(strength=1.0, style_share=-1.0, character_strength=cr['strength'], style_strength=cr['style']['strength'])
+            if not cr['separate'] and max(weights) > 0:
+                weights = [w / max(weights) for w in weights]    # mix_roles を渡すと最大の重みが強さに掛かるので打ち消す
+        elif style:
+            node['strength'] = cr['style']['strength']
+        if refs and (style or cr['separate']):
+            node['mix_roles'] = ','.join(['char'] * len(refs) + (['style'] if style else []))
+    for i, ref in enumerate(refs, 1):
         load_id = f'4{i}'
         wf[load_id] = {'class_type': 'LoadImage', 'inputs': {'image': f"{ref['name']} [temp]"}}
         src = [load_id, 0]
         if cr['tone']:
-            src = _moss_charref_tone_nodes(wf, src, ref['w'], ref['h'], cr['black_point'], f'5{i}')
+            src = _moss_charref_tone_nodes(wf, src, ref['w'], ref['h'], ref['black_point'], f'5{i}')
         node[f'image_{i}'] = src
-        node[f'weight_{i}'] = ref['weight']
+        node[f'weight_{i}'] = weights[i - 1]
+    if style:
+        i = len(refs) + 1
+        wf[f'4{i}'] = {'class_type': 'LoadImage', 'inputs': {'image': f"{style['name']} [temp]"}}
+        node[f'image_{i}'] = [f'4{i}', 0]
+        node[f'weight_{i}'] = 1.0
     wf['30'] = {'class_type': _CHARREF_NODE, 'inputs': node}
     return ['30', 0]
 
@@ -1465,8 +1549,9 @@ async def handle_moss_generate(request):
             raise CCCError('moss_failed', '画像が生成されませんでした', detail='no images')
         return web.json_response({'status': 'ok', 'images': results, 'prompt_ids': prompt_ids, 'seed': base_seed,
                                   'width': width, 'height': height, 'prompt': prompt, 'enhanced': params['enhance'],
-                                  # キャラ参照を使ったとき: 参照枚数と白黒変換の方式（'tone' / 'gray' / null）
-                                  'char_ref': ({'images': len(charref['images']),
+                                  # キャラ参照を使ったとき: 参照枚数・重み・使い方と白黒変換の方式（'tone' / 'gray' / null）
+                                  'char_ref': ({'images': len(charref['images']), 'adapter': charref['adapter'],
+                                                'separate': charref['separate'], 'style': bool(charref['style']),
                                                 'mono': charref['mono_method'] if charref['mono'] else None}
                                                if charref else None)})
     except CCCError as e:

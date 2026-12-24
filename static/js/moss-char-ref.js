@@ -6,13 +6,17 @@
 //
 // ・保存先は IndexedDB の settings ストア（id = 'moss_char:<時刻>'）。設定タブの一括バックアップにそのまま含まれる
 // ・タブ側の選択状態は localStorage 'ccc_moss_charref'（バックアップ対象キー）
-// ・参照が効くのは 1 回の生成で 1 人だけ（SnapRef Moss の仕様。2人分の画像を入れると1人に混ざる）
-// ・検証: eagle_comic_creator_spa/snapref_test（顔＋全身が最良、白黒は線画＋トーン・black_point 0.20）
+// ・PRE1 の重みで参照が効くのは 1 回の生成で 1 人だけ（2人分の画像を入れると1人に混ざる）
+// ・v4 の重みでは、2〜4人の同時参照（1人1枚）と、画風だけを借りる参照が使える。画像は全部で最大 4 枚（ノードの入力数）
+// ・画風の画像は IndexedDB の settings ストア（id = 'moss_style:current'）に 1 枚だけ保存する
+// ・検証: eagle_comic_creator_spa/snapref_test（1人は顔＋全身が最良、白黒は線画＋トーン・black_point 0.20。
+//   同時参照は全身＋外見の説明が最良。顔の画像だけだと小物が、説明が無いと服が、相手に移りやすい）
 
 import { t } from './i18n.js';
 import { dbGetAll, dbPut, dbDelete, dbReady } from './main/00-db.js';
 
 const ID_PREFIX = 'moss_char:';
+const STYLE_ID = 'moss_style:current';
 const PREFS_KEY = 'ccc_moss_charref';
 const MAX_IMAGES = 4;
 const MAX_PIXELS = 512 * 1024;   // アダプタも 0.5MP 以下に縮めて読むので、保存もそこまで
@@ -20,6 +24,13 @@ const ROLES = ['face', 'body', 'other'];
 // 「manga」を入れると、DMD など CFG 1 の設定で意味のない文字やフキダシが描き込まれやすい（2026-12-04 実測）ので使わない
 const MONO_PROMPT = 'Monochrome black and white ink illustration with screentone shading, greyscale.';
 const MONO_NEGATIVE = 'color, colorful, colored, saturated';
+// 白黒で描くとき、外見の説明（英訳後）の色の語を灰色の濃淡に置き換える。色の語が残ると、白黒の指定があってもその部分に色が付く
+const MONO_SHADES = [
+    [/\b(?:navy(?: blue)?|indigo|maroon|burgundy|crimson)\b/gi, 'dark gray'],
+    [/\b(?:blonde?|golden|gold|yellow|cream|beige|pink|cyan)\b/gi, 'light gray'],
+    [/\b(?:red|orange|amber|green|blue|purple|violet|brown|teal|turquoise|magenta|scarlet|lime|olive)\b/gi, 'gray'],
+];
+const toMonoDescription = (text) => MONO_SHADES.reduce((s, [re, w]) => s.replace(re, w), String(text || ''));
 // サンプルキャラ: Auto タブの「サンプル」の話者（ポチ・ミケ）と同じ名前にして、Auto の MOSS-Image 生成でそのまま参照されるようにする。
 // 画像は MOSS-Image（DMD 8step）で生成した全身図と、そこから切り抜いた顔（static/img/charref_samples、2026-12-07）
 const SAMPLE_DIR = '/ccc_static/img/charref_samples/';
@@ -34,6 +45,7 @@ const clamp = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n)
 
 let _caps = null;          // /api/ccc/moss/char-ref/status の結果
 let _chars = [];           // 登録済みキャラ（名前順）
+let _style = null;         // 画風の画像 { id, dataUrl, strength, enabled }
 let _inited = false;
 
 // ─── 設定（タブ側の選択状態） ───
@@ -71,6 +83,8 @@ async function saveChar(c) {
 
 async function reloadChars() {
     _chars = await listChars();
+    const all = await dbGetAll('settings');
+    _style = all.find((r) => r?.id === STYLE_ID && typeof r.dataUrl === 'string') || null;
     renderPanel();
 }
 
@@ -120,6 +134,108 @@ async function fetchCaps() {
     return _caps;
 }
 
+// ─── 重み（PRE1 / v4）と、v4 だけの機能 ───
+/** 使う重みの情報 { name, style, multi, usable }。使えないときは null */
+function currentAdapter() {
+    if (!_caps?.available) return null;
+    const usable = (_caps.adapter_info || []).filter((i) => i.usable);
+    const want = loadPrefs().adapter;
+    return usable.find((i) => i.name === want) || usable.find((i) => i.name === _caps.adapter) || null;
+}
+
+const activeStyle = () => (_style?.enabled && _style.strength > 0 && currentAdapter()?.style ? _style : null);
+const maxCharImages = () => MAX_IMAGES - (activeStyle() ? 1 : 0);
+// 同時参照で使う 1 枚: 全身 → 最初の画像
+const mainImage = (c) => c.images.find((i) => i.role === 'body') || c.images[0];
+
+/**
+ * 参照するキャラ（0〜4人）と画風から char_ref を作る。1人なら全部の画像、2人以上なら1人1枚。
+ * 参照するものが無ければ null。
+ */
+function buildCharRef(refs, mono) {
+    const adapter = currentAdapter();
+    if (!adapter) return null;
+    const chars = refs.filter((c) => c.images.length);
+    const st = activeStyle();
+    if (!chars.length && !st) return null;
+    const out = { images: [], strength: 1, fidelity: 1, mono, adapter: adapter.name };
+    if (chars.length > 1) {
+        // 強さはキャラごとに画像の重みで渡す。Fidelity はノードに1つしかないので、いちばん低い（自由度の高い）値に合わせる
+        out.separate = true;
+        out.images = chars.slice(0, maxCharImages()).map((c) => ({
+            data: b64Of(mainImage(c).dataUrl), mime: 'image/png', weight: c.strength, mono_black_point: c.monoBlackPoint }));
+        out.fidelity = Math.min(...chars.map((c) => c.fidelity));
+    } else if (chars.length) {
+        const c = chars[0];
+        out.images = c.images.slice(0, maxCharImages()).map((i) => ({ data: b64Of(i.dataUrl), mime: 'image/png', weight: i.weight }));
+        Object.assign(out, { strength: c.strength, fidelity: c.fidelity, mono_black_point: c.monoBlackPoint });
+    }
+    if (st) out.style = { data: b64Of(st.dataUrl), strength: st.strength };
+    return out;
+}
+
+/** 参照するキャラの外見の説明。2人以上なら（服や小物が入れ替わるのを防ぐため）設定によらず加える */
+function refAppearances(refs, prefs) {
+    return refs.length > 1 || prefs.useAppearance ? refs.map((c) => c.appearance.trim()).filter(Boolean) : [];
+}
+
+/** タブで選んだ、同時に参照するキャラ（主のキャラを含む。v4 でなければ主のキャラだけ） */
+function tabRefChars() {
+    const cur = selectedChar();
+    if (!cur) return [];
+    if (!cur.images.length || !currentAdapter()?.multi) return [cur];
+    const ids = new Set(Array.isArray(loadPrefs().multiIds) ? loadPrefs().multiIds : []);
+    return [cur, ..._chars.filter((c) => c.id !== cur.id && ids.has(c.id) && c.images.length)].slice(0, maxCharImages());
+}
+
+async function saveStyle(patch) {
+    _style = { id: STYLE_ID, dataUrl: '', strength: 1, enabled: true, ...(_style || {}), ...patch };
+    await dbPut('settings', _style);
+    renderPanel();
+}
+
+function renderV4Rows(available, cur) {
+    const infos = _caps?.adapter_info || [];
+    const adapter = available ? currentAdapter() : null;
+    const sel = $('moss-charref-adapter');
+    sel.innerHTML = infos.filter((i) => i.usable).map((i) => `<option value="${esc(i.name)}">${esc(i.name.replace(/\.safetensors$/, ''))}</option>`).join('');
+    if (adapter) sel.value = adapter.name;
+    $('moss-charref-adapter-row').style.display = adapter ? '' : 'none';
+    // 使えない重み（Anima 用の SnapRef v1〜v3、古いノードでの v4）の説明
+    const notes = [];
+    if (infos.some((i) => i.kind === 'anima')) notes.push(t('charRef.animaAdapter', infos.filter((i) => i.kind === 'anima').map((i) => i.name).join(', ')));
+    if (infos.some((i) => i.kind === 'moss' && !i.usable)) notes.push(t('charRef.oldNode'));
+    if (adapter && !adapter.multi) notes.push(t('charRef.v4Hint'));
+    $('moss-charref-adapter-note').textContent = notes.join(' ');
+
+    // 同時に参照するキャラ（v4）
+    const showMulti = !!adapter?.multi && !!cur?.images.length;
+    $('moss-charref-multi-row').style.display = showMulti ? '' : 'none';
+    if (showMulti) {
+        const refs = tabRefChars();
+        const full = refs.length >= maxCharImages();
+        const others = _chars.filter((c) => c.id !== cur.id && c.images.length);
+        $('moss-charref-multi').innerHTML = others.length
+            ? others.map((c) => {
+                const on = refs.includes(c);
+                return `<label class="comfyui-checkbox-label" style="display:inline-flex; align-items:center; gap:4px; margin-right:10px; font-size:12px; cursor:pointer;"><input type="checkbox" data-multi-id="${esc(c.id)}" ${on ? 'checked' : ''} ${!on && full ? 'disabled' : ''}><img src="${esc(mainImage(c).dataUrl)}" alt="" style="height:28px; max-width:28px; object-fit:contain; background:#fff; border-radius:2px;"> ${esc(c.name || t('charRef.unnamed'))}</label>`;
+            }).join('')
+            : `<span style="font-size:11px; color:#888">${esc(t('charRef.multiNone'))}</span>`;
+        const noDesc = refs.length > 1 ? refs.filter((c) => !c.appearance.trim()).map((c) => c.name || t('charRef.unnamed')) : [];
+        $('moss-charref-multi-warn').textContent = noDesc.length ? t('charRef.multiNoDesc', noDesc.join(t('charRef.nameSep'))) : '';
+    }
+
+    // 画風の参照（v4）
+    $('moss-charref-style-row').style.display = adapter?.style ? '' : 'none';
+    const has = !!_style?.dataUrl;
+    $('moss-charref-style-on').checked = has && !!_style.enabled;
+    $('moss-charref-style-on').disabled = !has;
+    $('moss-charref-style-img').style.display = has ? '' : 'none';
+    if (has) $('moss-charref-style-img').src = _style.dataUrl; else $('moss-charref-style-img').removeAttribute('src');
+    $('moss-charref-style-clear').style.display = has ? '' : 'none';
+    $('moss-charref-style-strength').value = _style?.strength ?? 1;
+}
+
 // ─── タブ側の欄 ───
 function selectedChar() {
     const id = loadPrefs().selectedId;
@@ -143,17 +259,24 @@ function renderPanel() {
     sel.disabled = !available;
 
     const cur = available ? selectedChar() : null;
+    renderV4Rows(available, cur);
+    const refs = cur ? tabRefChars() : [];
+    const multi = refs.length > 1;
+    const note = $('moss-charref-note');
+    note.dataset.i18n = currentAdapter()?.multi ? 'charRef.noteV4' : 'charRef.note';   // 言語の切り替えでも合うようにキーごと変える
+    note.textContent = t(note.dataset.i18n);
     $('moss-charref-thumbs').innerHTML = cur
         ? cur.images.map((i) => `<img src="${esc(i.dataUrl)}" title="${esc(t('charRef.role_' + i.role))}" style="height:56px; max-width:72px; object-fit:contain; background:#fff; border:1px solid #444; border-radius:3px;">`).join('')
           + (cur.images.length ? '' : `<span style="font-size:11px; color:#e57373">${esc(t('charRef.noImages'))}</span>`)
         : '';
     const useApp = $('moss-charref-use-appearance');
-    useApp.disabled = !cur || !cur.appearance.trim();
-    useApp.checked = !!prefs.useAppearance && !useApp.disabled; // 使えないときはチェックを外して見せる（設定は残す）
+    // 同時参照のときは説明を必ず加えるので、オンのまま固定して見せる。使えないときはチェックを外して見せる（設定は残す）
+    useApp.disabled = multi || !cur || !cur.appearance.trim();
+    useApp.checked = multi || (!!prefs.useAppearance && !useApp.disabled);
 
     // 説明だけ加えるキャラ（参照するキャラ以外で、外見の説明があるもの）
     const extraIds = new Set(Array.isArray(prefs.extraIds) ? prefs.extraIds : []);
-    const others = _chars.filter((c) => c.id !== cur?.id && c.appearance.trim());
+    const others = _chars.filter((c) => c.id !== cur?.id && !refs.includes(c) && c.appearance.trim());
     $('moss-charref-extra').innerHTML = others.length
         ? others.map((c) => `<label class="comfyui-checkbox-label" style="display:inline-flex; align-items:center; gap:4px; margin-right:10px; font-size:12px; cursor:pointer;" title="${esc(c.appearance)}"><input type="checkbox" data-extra-id="${esc(c.id)}" ${extraIds.has(c.id) ? 'checked' : ''}> ${esc(c.name || t('charRef.unnamed'))}</label>`).join('')
         : `<span style="font-size:11px; color:#888">${esc(t('charRef.extraNone'))}</span>`;
@@ -165,7 +288,8 @@ function renderPanel() {
 /**
  * 生成リクエストに足すもの。moss.js の onGenerate / generatePanels から呼ぶ。
  * opts.charId（コマ単位モードのコマごとの選択）: 省略か '' ならタブの設定（選んだキャラ＋説明だけ加えるキャラ）。
- *   'none' なら参照も説明も付けない。キャラの id ならそのキャラだけ（参照画像＋外見の説明）。
+ *   'none' ならキャラの参照も説明も付けない。キャラの id ならそのキャラだけ（参照画像＋外見の説明）。
+ *   画風の参照はコマの選択によらず付く。
  * 戻り値: { charRef: char_ref または null, promptAddition: 全体プロンプトに足す外見の説明, mono: 白黒で描くか,
  *          monoPrompt, monoNegative }
  */
@@ -175,25 +299,18 @@ async function getCharRefRequest(opts = {}) {
     const available = !!_caps?.available && !!_caps?.adapter;
     // SnapRef が使えないときはコマごとの選択を無視し、タブの設定（説明だけ加えるキャラ）だけを使う
     const explicit = available && !!opts.charId;
-    let cur = null;
-    if (!explicit) cur = available ? selectedChar() : null;
-    else if (opts.charId !== 'none') cur = _chars.find((c) => c.id === opts.charId) || null;
-    const texts = [];
-    if (cur && prefs.useAppearance && cur.appearance.trim()) texts.push(cur.appearance.trim());
+    let refs = [];
+    if (!explicit) refs = available ? tabRefChars() : [];
+    else if (opts.charId !== 'none') refs = _chars.filter((c) => c.id === opts.charId);
+    const texts = refAppearances(refs, prefs);
     if (!explicit) {
         const extraIds = new Set(Array.isArray(prefs.extraIds) ? prefs.extraIds : []);
         for (const c of _chars) {
-            if (c.id !== cur?.id && extraIds.has(c.id) && c.appearance.trim()) texts.push(c.appearance.trim());
+            if (!refs.includes(c) && extraIds.has(c.id) && c.appearance.trim()) texts.push(c.appearance.trim());
         }
     }
     const mono = !!prefs.mono;
-    let charRef = null;
-    if (cur && cur.images.length) {
-        charRef = {
-            images: cur.images.map((i) => ({ data: b64Of(i.dataUrl), mime: 'image/png', weight: i.weight })),
-            strength: cur.strength, fidelity: cur.fidelity, mono, mono_black_point: cur.monoBlackPoint,
-        };
-    }
+    const charRef = buildCharRef(refs, mono);
     return { charRef, promptAddition: texts.join('\n'), mono, monoPrompt: MONO_PROMPT, monoNegative: MONO_NEGATIVE };
 }
 
@@ -202,7 +319,7 @@ const nameKey = (s) => String(s || '').normalize('NFKC').trim().toLowerCase();
 
 /**
  * Auto タブのコマ用。脚本のセリフの話者名（names）とキャラ参照の名前を照合して決める。
- * charId: '' なら自動（一致したキャラのうち、参照画像のある最初のキャラを参照）、'none' なら参照しない、
+ * charId: '' なら自動（一致したキャラのうち、参照画像のあるキャラを参照。v4 の重みなら最大4人、PRE1 なら最初の1人）、'none' なら参照しない、
  *   キャラの id ならそのキャラを参照。参照しない一致キャラは外見の説明だけを加える。
  * 参照するキャラの外見の説明は、キャラ参照欄の「外見の説明も加える」に従う。白黒もキャラ参照欄の設定。
  * 戻り値は getCharRefRequest と同じ形に { refName, describedNames } を足したもの（画面の表示用）。
@@ -214,34 +331,30 @@ function resolveAutoPanelChars(names, charId) {
         const c = _chars.find((ch) => nameKey(ch.name) && nameKey(ch.name) === nameKey(n));
         if (c && !matched.includes(c)) matched.push(c);
     }
-    let ref = null;
+    let refs = [];
     if (available) {
-        if (charId && charId !== 'none') ref = _chars.find((c) => c.id === charId) || null;
-        else if (!charId) ref = matched.find((c) => c.images.length) || null;
+        if (charId && charId !== 'none') refs = _chars.filter((c) => c.id === charId);
+        else if (!charId) refs = matched.filter((c) => c.images.length).slice(0, currentAdapter()?.multi ? maxCharImages() : 1);
     }
-    return { ref, described: matched.filter((c) => c !== ref && c.appearance.trim()) };
+    return { refs, described: matched.filter((c) => !refs.includes(c) && c.appearance.trim()) };
 }
 
 async function getCharRefRequestForAutoPanel({ names = [], charId = '' } = {}) {
     const prefs = loadPrefs();
-    const { ref, described } = _inited ? resolveAutoPanelChars(names, charId) : { ref: null, described: [] };
-    const texts = [];
-    if (ref && prefs.useAppearance && ref.appearance.trim()) texts.push(ref.appearance.trim());
+    const { refs, described } = _inited ? resolveAutoPanelChars(names, charId) : { refs: [], described: [] };
+    const texts = refAppearances(refs, prefs);
     for (const c of described) texts.push(c.appearance.trim());
     const mono = !!prefs.mono;
-    const charRef = ref && ref.images.length ? {
-        images: ref.images.map((i) => ({ data: b64Of(i.dataUrl), mime: 'image/png', weight: i.weight })),
-        strength: ref.strength, fidelity: ref.fidelity, mono, mono_black_point: ref.monoBlackPoint,
-    } : null;
+    const charRef = _inited ? buildCharRef(refs, mono) : null;
     return { charRef, promptAddition: texts.join('\n'), mono, monoPrompt: MONO_PROMPT, monoNegative: MONO_NEGATIVE,
-        refName: ref ? (ref.name || t('charRef.unnamed')) : '', describedNames: described.map((c) => c.name || t('charRef.unnamed')) };
+        refName: refs.map((c) => c.name || t('charRef.unnamed')).join(t('charRef.nameSep')), describedNames: described.map((c) => c.name || t('charRef.unnamed')) };
 }
 
 /** Auto タブのコマのプロパティに出す「自動で選ばれるキャラ」の表示用（同期） */
 function describeAutoPanelChars(names, charId) {
     if (!_inited) return { refName: '', describedNames: [] };
-    const { ref, described } = resolveAutoPanelChars(names, charId);
-    return { refName: ref ? (ref.name || t('charRef.unnamed')) : '', describedNames: described.map((c) => c.name || t('charRef.unnamed')) };
+    const { refs, described } = resolveAutoPanelChars(names, charId);
+    return { refName: refs.map((c) => c.name || t('charRef.unnamed')).join(t('charRef.nameSep')), describedNames: described.map((c) => c.name || t('charRef.unnamed')) };
 }
 
 /** サンプルキャラ（ポチ・ミケ。名前は表示言語に合わせる）のうち、同じ名前のキャラが無いものを追加する。追加したキャラを返す */
@@ -519,6 +632,30 @@ async function initMossCharRef() {
         if (e.target.checked) set.add(id); else set.delete(id);
         savePrefs({ extraIds: [...set] });
     });
+    $('moss-charref-adapter').addEventListener('change', (e) => { savePrefs({ adapter: e.target.value }); renderPanel(); });
+    $('moss-charref-multi').addEventListener('change', (e) => {
+        const id = e.target.dataset?.multiId;
+        if (!id) return;
+        const set = new Set(Array.isArray(loadPrefs().multiIds) ? loadPrefs().multiIds : []);
+        if (e.target.checked) set.add(id); else set.delete(id);
+        savePrefs({ multiIds: [...set] });
+        renderPanel();
+    });
+    const styleErr = (err) => { $('moss-charref-adapter-note').textContent = err?.message || String(err); };
+    const setStyleFile = async (file) => {
+        if (!file || !/^image\//.test(file.type)) return;
+        try { await saveStyle({ dataUrl: await shrinkToDataUrl(await fileToDataUrl(file)), enabled: true }); } catch (err) { styleErr(err); }
+    };
+    $('moss-charref-style-on').addEventListener('change', (e) => { saveStyle({ enabled: e.target.checked }).catch(styleErr); });
+    $('moss-charref-style-strength').addEventListener('change', (e) => {
+        const strength = clamp(e.target.value, 0, 2, 1);
+        if (_style) saveStyle({ strength }).catch(styleErr); else e.target.value = strength;
+    });
+    $('moss-charref-style-pick').addEventListener('click', () => $('moss-charref-style-file').click());
+    $('moss-charref-style-file').addEventListener('change', async (e) => { const file = e.target.files[0]; await setStyleFile(file); e.target.value = ''; });
+    $('moss-charref-style-clear').addEventListener('click', async () => { await dbDelete('settings', STYLE_ID); _style = null; renderPanel(); });
+    $('moss-charref-style-row').addEventListener('dragover', (e) => e.preventDefault());
+    $('moss-charref-style-row').addEventListener('drop', (e) => { e.preventDefault(); setStyleFile(e.dataTransfer?.files?.[0]); });
     $('moss-charref-manage-btn').addEventListener('click', openManager);
     $('moss-charref-refresh-btn').addEventListener('click', async () => { await fetchCaps(); await reloadChars(); });
     await fetchCaps();
@@ -528,4 +665,4 @@ async function initMossCharRef() {
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { initMossCharRef(); });
 else initMossCharRef();
 
-export { getCharRefRequest, getCharChoices, getCharRefRequestForAutoPanel, describeAutoPanelChars, initMossCharRef };
+export { toMonoDescription, getCharRefRequest, getCharChoices, getCharRefRequestForAutoPanel, describeAutoPanelChars, initMossCharRef };

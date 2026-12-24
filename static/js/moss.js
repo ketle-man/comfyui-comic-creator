@@ -10,7 +10,7 @@ import { insertImage, insertImageFromUrl, getBoundingBoxFromPoints } from './mai
 import { prepareVramForGeneration } from './vram-prepare.js';
 import { createStageZoom } from './stage-zoom.js';
 import { attachTranslateButton, refreshTranslateButtons, autoTranslateTexts, mossTargetLang } from './prompt-translate.js';
-import { getCharRefRequest, getCharChoices } from './moss-char-ref.js';
+import { getCharRefRequest, getCharChoices, toMonoDescription } from './moss-char-ref.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE_KEY = 'ccc_moss_v1';
@@ -1182,16 +1182,15 @@ async function onGenerate() {
             await generatePanels(base, mainPrompt, progress, cr);
         } else {
             if (cr.charRef) base.char_ref = cr.charRef;
-            const promptWithChars = [mainPrompt, cr.promptAddition].filter(Boolean).join('\n');
             progress.textContent = t('moss.generating');
             const body = { ...base, width: S.W, height: S.H, num_images: Number($('moss-batch').value) || 1 };
             if (manual) body.prompt = $('moss-json-preview').value;   // 直接編集したJSONは訳さない（外見の説明・白黒の指定も足さない）
             else {
                 // 自動翻訳がオンなら、全体プロンプトと caption だけを訳す（text＝画像に描く文字は日本語のまま）
                 const layout = layoutPayload();
-                const out = await translateForMoss([promptWithChars, ...layout.items.map(i => i.caption || '')], progress);
-                body.prompt = out[0];
-                layout.items.forEach((it, k) => { it.caption = out[k + 1]; });
+                const out = await translateForMoss([mainPrompt, cr.promptAddition, ...layout.items.map(i => i.caption || '')], progress);
+                body.prompt = [out[0], cr.mono ? toMonoDescription(out[1]) : out[1]].filter(Boolean).join('\n');
+                layout.items.forEach((it, k) => { it.caption = out[k + 2]; });
                 if (cr.mono) {
                     // 白黒: 全体と各枠の説明に白黒の指定を足す（2026-12-04 の検証と同じ文言）
                     body.prompt = [body.prompt, cr.monoPrompt].filter(Boolean).join(' ');
@@ -1231,7 +1230,7 @@ async function generatePanels(base, mainPrompt, progress, cr = {}) {
     // 自動翻訳がオンなら、生成を始める前に全体プロンプト・各コマの説明・外見の説明をまとめて訳す（途中で失敗して一部だけ生成されないように）
     const n = targets.length;
     const out = await translateForMoss([mainPrompt, ...targets.map(p => p.caption.trim()), ...crs.map(c => c.promptAddition)], progress);
-    const mainOut = out[0], captionsOut = out.slice(1, 1 + n), charsOut = out.slice(1 + n);
+    const mainOut = out[0], captionsOut = out.slice(1, 1 + n), charsOut = out.slice(1 + n).map(s => (cr.mono ? toMonoDescription(s) : s));
     for (let i = 0; i < n; i++) {
         const p = targets[i];
         progress.textContent = t('moss.generatingPanel', i + 1, n);
