@@ -176,7 +176,7 @@ class NanobananaManager {
     // サンプラー/スケジューラの選択肢をComfyUIのKSamplerノード定義から取得（取得できなければ「既定」のみ）
     async loadSamplerOptions() {
         try {
-            const info = (await (await fetch('/object_info/KSampler')).json())?.KSampler?.input?.required;
+            const info = (await (await fetch('/api/object_info/KSampler')).json())?.KSampler?.input?.required;
             const fill = (id, list) => {
                 const sel = document.getElementById(id);
                 if (!sel || !Array.isArray(list)) return;
@@ -932,7 +932,7 @@ class NanobananaManager {
             this.lastSvg = null;
             for (const im of outputs) {
                 const q = `filename=${encodeURIComponent(im.filename)}&subfolder=${encodeURIComponent(im.subfolder || '')}&type=${encodeURIComponent(im.type || 'output')}`;
-                const url = `/view?${q}`;
+                const url = `/api/view?${q}`;
                 this.generatedImages.push({ url, b64: await this.urlToBase64(url) });
                 if (_eagleSettings.autoSaveNanobanana) {
                     // Eagleは相対パスをプラグイン内ファイルとして扱うため、ComfyUIの/viewは絶対URLで渡す

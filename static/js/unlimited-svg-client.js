@@ -17,7 +17,7 @@ const base = (b) => (b || location.origin).replace(/\/+$/, '');
 
 async function nodeInfo(b, name) {
     try {
-        const res = await fetch(`${base(b)}/object_info/${encodeURIComponent(name)}`);
+        const res = await fetch(`${base(b)}/api/object_info/${encodeURIComponent(name)}`);
         return res.ok ? (await res.json())[name] ?? null : null;
     } catch (_) {
         return null;
@@ -105,7 +105,7 @@ async function uploadImage(b, blob) {
     form.append('image', new File([blob], `cc_vector_${Date.now()}.png`, { type: 'image/png' }));
     form.append('subfolder', 'cc_vector');
     form.append('overwrite', 'true');
-    const res = await fetch(`${base(b)}/upload/image`, { method: 'POST', body: form });
+    const res = await fetch(`${base(b)}/api/upload/image`, { method: 'POST', body: form });
     if (!res.ok) throw new Error(`upload HTTP ${res.status}`);
     const d = await res.json();
     return d.subfolder ? `${d.subfolder}/${d.name}` : d.name;
@@ -133,9 +133,9 @@ function watchProgress(b, clientId, onTokens) {
 /** 自分が投入した生成だけを止める。待機中ならキューから外し、実行中のときだけ割り込む */
 async function cancelPrompt(b, promptId) {
     const post = (path, body) => fetch(`${base(b)}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    await post('/queue', { delete: [promptId] });
-    const q = await (await fetch(`${base(b)}/queue`)).json();
-    if ((q.queue_running || []).some(item => item[1] === promptId)) await post('/interrupt', { prompt_id: promptId });
+    await post('/api/queue', { delete: [promptId] });
+    const q = await (await fetch(`${base(b)}/api/queue`)).json();
+    if ((q.queue_running || []).some(item => item[1] === promptId)) await post('/api/interrupt', { prompt_id: promptId });
 }
 
 const aborted = () => Object.assign(new Error('aborted'), { name: 'AbortError' });
@@ -156,7 +156,7 @@ export async function imageToSvg({ base: b, pack, model, image, temperature = 0,
     const clientId = `cc-vector-${crypto.randomUUID()}`;
     const closeWs = await watchProgress(b, clientId, v => onProgress?.(v));
     try {
-        const res = await fetch(`${base(b)}/prompt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: g, client_id: clientId }) });
+        const res = await fetch(`${base(b)}/api/prompt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: g, client_id: clientId }) });
         if (!res.ok) {
             const e = await res.json().catch(() => ({}));
             throw new Error(`HTTP ${res.status} ${e?.error?.message || ''} ${Object.values(e?.node_errors || {}).map(n => n.errors?.[0]?.details).join(' ')}`.trim());
@@ -166,7 +166,7 @@ export async function imageToSvg({ base: b, pack, model, image, temperature = 0,
         let h;
         for (;;) {
             if (signal?.aborted) { await cancelPrompt(b, pid).catch(() => {}); throw aborted(); }
-            const r = await fetch(`${base(b)}/history/${pid}`);
+            const r = await fetch(`${base(b)}/api/history/${pid}`);
             h = r.ok ? (await r.json())[pid] : null;
             if (h?.status && (h.status.completed || h.status.status_str === 'error')) break;
             if (Date.now() - t0 > TIMEOUT_MS) { await cancelPrompt(b, pid).catch(() => {}); throw new Error('timeout'); }
@@ -182,7 +182,7 @@ export async function imageToSvg({ base: b, pack, model, image, temperature = 0,
         if (def.text) return Array.isArray(out.text) ? out.text.join('\n') : String(out.text || '');
         const f = (out.images || Object.values(out).find(Array.isArray) || [])[0];
         if (!f?.filename) throw new Error('no SVG in the result');
-        const r = await fetch(`${base(b)}/view?filename=${encodeURIComponent(f.filename)}&subfolder=${encodeURIComponent(f.subfolder || '')}&type=${f.type || 'output'}`);
+        const r = await fetch(`${base(b)}/api/view?filename=${encodeURIComponent(f.filename)}&subfolder=${encodeURIComponent(f.subfolder || '')}&type=${f.type || 'output'}`);
         if (!r.ok) throw new Error(`view HTTP ${r.status}`);
         return await r.text();
     } finally {

@@ -1018,7 +1018,7 @@ def _native_nb_resolve_model(model):
 
 async def _native_nb_fetch_b64(sess, base, im):
     params = {'filename': im['filename'], 'subfolder': im.get('subfolder', ''), 'type': im.get('type', 'output')}
-    async with sess.get(f'{base}/view', params=params) as r:
+    async with sess.get(f'{base}/api/view', params=params) as r:
         if r.status != 200:
             raise CCCError('nanobanana_native_failed', f'生成画像の取得に失敗しました (HTTP {r.status})', detail=f'view HTTP {r.status}')
         return base64.b64encode(await r.read()).decode('ascii')
@@ -1030,7 +1030,7 @@ async def _native_nb_upload_ref(sess, base, b64, mime, index):
     form.add_field('image', raw, filename=f'cc_nb_ref_{uuid.uuid4().hex[:10]}_{index}{ext}', content_type=mime or 'image/png')
     form.add_field('type', 'temp')
     form.add_field('overwrite', 'true')
-    async with sess.post(f'{base}/upload/image', data=form) as r:
+    async with sess.post(f'{base}/api/upload/image', data=form) as r:
         if r.status != 200:
             raise CCCError('nanobanana_native_failed', f'参考画像のアップロードに失敗しました (HTTP {r.status})', detail=f'upload HTTP {r.status}')
         return (await r.json(content_type=None))['name']
@@ -1042,7 +1042,7 @@ async def _native_nb_run(sess, base, key, wf, out_node='2', client_id='ccc-nanob
     if key:
         extra['api_key_comfy_org'] = key
     payload = {'prompt': wf, 'client_id': client_id, 'extra_data': extra}
-    async with sess.post(f'{base}/prompt', json=payload) as r:
+    async with sess.post(f'{base}/api/prompt', json=payload) as r:
         body = await r.json(content_type=None)
         if r.status != 200:
             detail = json.dumps(body, ensure_ascii=False)[:500]
@@ -1051,7 +1051,7 @@ async def _native_nb_run(sess, base, key, wf, out_node='2', client_id='ccc-nanob
     deadline = time.monotonic() + (timeout_s or _NATIVE_NB_TIMEOUT_S)
     while time.monotonic() < deadline:
         await asyncio.sleep(1.5)
-        async with sess.get(f'{base}/history/{pid}') as r:
+        async with sess.get(f'{base}/api/history/{pid}') as r:
             hist = await r.json(content_type=None)
         entry = hist.get(pid)
         if not entry:
@@ -1417,7 +1417,7 @@ async def handle_moss_charref_status(request):
         if caps['available']:
             try:
                 async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as sess:
-                    async with sess.get(f'{_comfy_local_base_url()}/snapref_moss/status') as r:
+                    async with sess.get(f'{_comfy_local_base_url()}/api/snapref_moss/status') as r:
                         if r.status == 200:
                             matting = (await r.json(content_type=None)).get('matting')
             except Exception:

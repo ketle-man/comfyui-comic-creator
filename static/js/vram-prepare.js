@@ -162,14 +162,14 @@ let _chatTe = null;   // 直近の Chat TE 使用 { base, lastPromptId }。画�
 /** ComfyUI の履歴の最新 prompt_id（取得できなければ null）。Chat TE の API 呼び出しは履歴に残らない */
 async function latestPromptId(base) {
     try {
-        const h = await (await fetch(`${base}/history?max_items=1`)).json();
+        const h = await (await fetch(`${base}/api/history?max_items=1`)).json();
         return Object.keys(h || {})[0] ?? '';
     } catch (_) { return null; }
 }
 
 /** ComfyUI に読み込まれているモデルをすべて降ろす（標準の POST /free）。実処理はキューの処理スレッドで非同期に行われるので少し待つ */
 export async function freeComfyModels(base) {
-    const r = await fetch(`${normBase(base)}/free`, {
+    const r = await fetch(`${normBase(base)}/api/free`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ unload_models: true, free_memory: true }),
     });
@@ -189,7 +189,7 @@ async function waitComfyIdle(base, onWait) {
     let notified = false;
     while (Date.now() - t0 < QUEUE_WAIT_MAX_MS) {
         let q;
-        try { q = await (await fetch(`${base}/queue`)).json(); } catch (_) { return; }
+        try { q = await (await fetch(`${base}/api/queue`)).json(); } catch (_) { return; }
         if (!(q.queue_running?.length) && !(q.queue_pending?.length)) return;
         if (!notified) { notified = true; onWait?.(); }
         await new Promise(res => setTimeout(res, 1000));

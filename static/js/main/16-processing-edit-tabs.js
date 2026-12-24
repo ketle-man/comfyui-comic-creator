@@ -258,7 +258,7 @@ async function _procRemoveBackgroundImgly(dataUrl, quality = 'medium') {
 // BiRefNet 背景除去（Mask Editor One の /mask_editor/birefnet/* ルートを利用。Imageタブと同じ経路）
 async function _procRemoveBackgroundBiRefNet(dataUrl) {
     const NODE_ID = 'cc_layout_proc_bgremove';
-    const storeResp = await fetch('/mask_editor/store_image', {
+    const storeResp = await fetch('/api/mask_editor/store_image', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ node_id: NODE_ID, image_b64: dataUrl }),
@@ -267,7 +267,7 @@ async function _procRemoveBackgroundBiRefNet(dataUrl) {
 
     // model は Mask Editor One v0.1.14+ のみ解釈（旧版は無視して既定モデルを使う）
     const model = document.getElementById('proc-bg-birefnet-model')?.value || null;
-    const resp = await fetch('/mask_editor/birefnet/remove_bg', {
+    const resp = await fetch('/api/mask_editor/birefnet/remove_bg', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ node_id: NODE_ID, model }),
@@ -319,7 +319,7 @@ async function _procCheckBiRefNetAvailability(bgModelSelect, birefSelect) {
     if (!opt) return;
     let available = false;
     try {
-        const resp = await fetch('/mask_editor/birefnet/status');
+        const resp = await fetch('/api/mask_editor/birefnet/status');
         if (resp.ok) {
             const json = await resp.json();
             available = json.loaded === true || json.model_found === true;

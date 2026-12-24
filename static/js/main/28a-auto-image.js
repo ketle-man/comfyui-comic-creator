@@ -122,7 +122,7 @@ async function generateMoss(settings, prompt, panel) {
     const d = await res.json().catch(() => ({}));
     if (!res.ok || d.status !== 'ok' || !d.images?.length) throw new Error(d.message || t('auto.errImageGenFailed'));
     const im = d.images[0];
-    const url = `/view?filename=${encodeURIComponent(im.filename)}&subfolder=${encodeURIComponent(im.subfolder || '')}&type=${encodeURIComponent(im.type || 'output')}`;
+    const url = `/api/view?filename=${encodeURIComponent(im.filename)}&subfolder=${encodeURIComponent(im.subfolder || '')}&type=${encodeURIComponent(im.type || 'output')}`;
     return urlToDataUrl(url);
 }
 
