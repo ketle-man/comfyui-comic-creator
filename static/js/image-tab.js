@@ -597,7 +597,7 @@ class ImageTab {
 
     async _checkBiRefNetAvailability() {
         try {
-            const resp = await fetch("/mask_editor/birefnet/status");
+            const resp = await fetch("/api/mask_editor/birefnet/status");
             if (!resp.ok) return;
             const json = await resp.json();
             this._birefnetAvailable = json.loaded === true || json.model_found === true;
@@ -612,7 +612,7 @@ class ImageTab {
 
     async _checkSam3Availability() {
         try {
-            const resp = await fetch("/mask_editor/sam3/status");
+            const resp = await fetch("/api/mask_editor/sam3/status");
             if (!resp.ok) return;
             const json = await resp.json();
             this._sam3Available = json.loaded === true || json.ckpt_found === true;
@@ -636,7 +636,7 @@ class ImageTab {
 
     async _checkAbrAvailability() {
         try {
-            const resp = await fetch("/mask_editor/brushes/list");
+            const resp = await fetch("/api/mask_editor/brushes/list");
             if (!resp.ok) return;
             const json = await resp.json();
             this._abrBrushTree = json.tree || [];
@@ -5512,7 +5512,7 @@ class ImageTab {
         form.append("subfolder", "cc");
         form.append("overwrite", "true");
         try {
-            const r    = await fetch("/upload/image", { method: "POST", body: form });
+            const r    = await fetch("/api/upload/image", { method: "POST", body: form });
             const data = await r.json();
             this._toast(window.t("image.msg.savedToGallery", data.subfolder, data.name), "success");
         } catch (err) {
@@ -5539,7 +5539,7 @@ class ImageTab {
         form.append("image", file);
         form.append("overwrite", "true");
         try {
-            const r    = await fetch("/upload/image", { method: "POST", body: form });
+            const r    = await fetch("/api/upload/image", { method: "POST", body: form });
             const data = await r.json();
             const filename = data.subfolder ? `${data.subfolder}/${data.name}` : data.name;
             window.opener.wfmSendImageToSelectedNode(filename);
@@ -6464,7 +6464,7 @@ class ImageTab {
         const NODE_ID = "cc_image_tab_bgremove";
 
         onStatus("Sending image...");
-        const storeResp = await fetch("/mask_editor/store_image", {
+        const storeResp = await fetch("/api/mask_editor/store_image", {
             method:  "POST",
             headers: { "Content-Type": "application/json" },
             body:    JSON.stringify({ node_id: NODE_ID, image_b64: dataUrl }),
@@ -6472,7 +6472,7 @@ class ImageTab {
         if (!storeResp.ok) throw new Error("Failed to cache image for BiRefNet");
 
         onStatus(`Running BiRefNet${this._birefnetModel ? ` (${this._birefnetModel})` : ""}...`);
-        const resp = await fetch("/mask_editor/birefnet/remove_bg", {
+        const resp = await fetch("/api/mask_editor/birefnet/remove_bg", {
             method:  "POST",
             headers: { "Content-Type": "application/json" },
             // model は Mask Editor One v0.1.14+ のみ解釈（旧版は無視して既定モデルを使う）
@@ -6834,13 +6834,13 @@ class ImageTab {
                 return;
             }
             const dataUrl = imageLayer.canvas.toDataURL("image/png");
-            await fetch("/mask_editor/store_image", {
+            await fetch("/api/mask_editor/store_image", {
                 method:  "POST",
                 headers: { "Content-Type": "application/json" },
                 body:    JSON.stringify({ node_id: NODE_ID, image_b64: dataUrl }),
             });
 
-            const resp = await fetch("/mask_editor/sam3/segment", {
+            const resp = await fetch("/api/mask_editor/sam3/segment", {
                 method:  "POST",
                 headers: { "Content-Type": "application/json" },
                 body:    JSON.stringify({ node_id: NODE_ID, prompt, max_masks: this._sam3MaxMasks }),
@@ -7116,7 +7116,7 @@ class ImageTab {
                     ctx.drawImage(tmp, x0, y0, cW, cH, Math.round((THUMB-Math.round(cW*s))/2), Math.round((THUMB-Math.round(cH*s))/2), Math.round(cW*s), Math.round(cH*s));
                 }
             };
-            img.src = `/mask_editor/brushes/raw?path=${encodeURIComponent(node.path)}`;
+            img.src = `/api/mask_editor/brushes/raw?path=${encodeURIComponent(node.path)}`;
             item.appendChild(canvas);
 
             const label = document.createElement("div");
@@ -7133,7 +7133,7 @@ class ImageTab {
                     onApply();
                     overlay.remove();
                 };
-                loadImg.src = `/mask_editor/brushes/raw?path=${encodeURIComponent(node.path)}`;
+                loadImg.src = `/api/mask_editor/brushes/raw?path=${encodeURIComponent(node.path)}`;
             };
             return item;
         };

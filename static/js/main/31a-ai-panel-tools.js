@@ -134,7 +134,7 @@ async function releaseLlm(settings) {
 
 async function freeComfyModels() {
     try {
-        await fetch('/free', {
+        await fetch('/api/free', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ unload_models: true, free_memory: true }),
         });

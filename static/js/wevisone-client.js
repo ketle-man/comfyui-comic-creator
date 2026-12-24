@@ -18,7 +18,7 @@ const base = (b) => (b || location.origin).replace(/\/+$/, '');
 /** 使えるか・重みの候補。{ available, models: string[] }。ノードが無ければ available=false */
 export async function wevisoneStatus(b) {
     try {
-        const res = await fetch(`${base(b)}/object_info/${LOADER}`);
+        const res = await fetch(`${base(b)}/api/object_info/${LOADER}`);
         if (!res.ok) return { available: false, models: [] };
         const info = (await res.json())[LOADER];
         if (!info) return { available: false, models: [] };
@@ -43,7 +43,7 @@ async function uploadImage(b, blob, name) {
     form.append('image', new File([blob], name, { type: blob.type || 'image/png' }));
     form.append('subfolder', 'cc_wevisone');
     form.append('overwrite', 'true');
-    const res = await fetch(`${base(b)}/upload/image`, { method: 'POST', body: form });
+    const res = await fetch(`${base(b)}/api/upload/image`, { method: 'POST', body: form });
     if (!res.ok) throw new Error(`upload HTTP ${res.status}`);
     const d = await res.json();
     return d.subfolder ? `${d.subfolder}/${d.name}` : d.name;
@@ -52,7 +52,7 @@ async function uploadImage(b, blob, name) {
 async function waitHistory(b, promptId, onWait) {
     const t0 = Date.now();
     for (;;) {
-        const res = await fetch(`${base(b)}/history/${promptId}`);
+        const res = await fetch(`${base(b)}/api/history/${promptId}`);
         if (res.ok) {
             const h = (await res.json())[promptId];
             if (h?.status?.completed !== undefined && (h.status.completed || h.status.status_str === 'error')) return h;
@@ -88,7 +88,7 @@ export async function runWevisone({ base: b, image, model, jobs, maxLength = 204
             g[`v${i}`] = { class_type: 'PreviewImage', inputs: { images: [`m${i}`, 0] } };
         }
     });
-    const res = await fetch(`${base(b)}/prompt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: g }) });
+    const res = await fetch(`${base(b)}/api/prompt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: g }) });
     if (!res.ok) {
         const e = await res.json().catch(() => ({}));
         throw new Error(`WeVisOne: HTTP ${res.status} ${e?.error?.message || ''} ${Object.values(e?.node_errors || {}).map(n => n.errors?.[0]?.details).join(' ')}`.trim());
@@ -106,7 +106,7 @@ export async function runWevisone({ base: b, image, model, jobs, maxLength = 204
         const tx = out[`t${i}`]?.text;
         const raw = Array.isArray(tx) ? tx.join('\n') : (tx || '');
         const maskUrls = (out[`v${i}`]?.images || []).map(im =>
-            `${base(b)}/view?filename=${encodeURIComponent(im.filename)}&subfolder=${encodeURIComponent(im.subfolder || '')}&type=${im.type || 'temp'}`);
+            `${base(b)}/api/view?filename=${encodeURIComponent(im.filename)}&subfolder=${encodeURIComponent(im.subfolder || '')}&type=${im.type || 'temp'}`);
         return { raw, maskUrls };
     });
 }

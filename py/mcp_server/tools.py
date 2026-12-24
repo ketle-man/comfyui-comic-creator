@@ -112,7 +112,7 @@ class Api:
         return self.request("POST", path, body=body if body is not None else {}, timeout=timeout)
 
     async def view(self, ref: dict, timeout=60) -> bytes:
-        status, ctype, data = await self.raw("GET", "/view", query={
+        status, ctype, data = await self.raw("GET", "/api/view", query={
             "filename": ref["filename"], "subfolder": ref.get("subfolder", ""), "type": ref.get("type", "output")},
             timeout=timeout)
         if status != 200:
@@ -121,7 +121,7 @@ class Api:
         return data
 
     def view_url(self, ref: dict) -> str:
-        return self.base + "/view?" + urlencode({"filename": ref["filename"], "subfolder": ref.get("subfolder", ""),
+        return self.base + "/api/view?" + urlencode({"filename": ref["filename"], "subfolder": ref.get("subfolder", ""),
                                                  "type": ref.get("type", "output")})
 
 
@@ -317,7 +317,7 @@ async def t_list_assets(api, a):
 
 
 async def _combo(api, node, field):
-    info = await api.get("/object_info/" + quote(node, safe=""), timeout=60)
+    info = await api.get("/api/object_info/" + quote(node, safe=""), timeout=60)
     spec = ((info.get(node) or {}).get("input") or {})
     for group in ("required", "optional"):
         v = (spec.get(group) or {}).get(field)
@@ -410,7 +410,7 @@ async def t_nb_history(api, a):
 
 
 async def t_queue(api, a):
-    q = await api.get("/queue")
+    q = await api.get("/api/queue")
 
     def ids(lst):
         return [item[1] for item in lst or [] if isinstance(item, list) and len(item) > 1]

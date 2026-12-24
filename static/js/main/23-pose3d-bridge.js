@@ -225,7 +225,7 @@ function initPose3DTab() {
         const json = editor.exportPose();
         if (!json) { alert(t('layout.pose3dModelNotLoaded')); return; }
         try {
-            const res = await fetch('/pose_library/save_pose', {
+            const res = await fetch('/api/pose_library/save_pose', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ json }),

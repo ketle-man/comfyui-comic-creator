@@ -67,7 +67,7 @@ function loadSettings() {
 
 // ─── モデル一覧（ComfyUI自身の /object_info から取得） ───
 async function fetchCombo(node, input) {
-    const r = await fetch(`/object_info/${node}`);
+    const r = await fetch(`/api/object_info/${node}`);
     if (!r.ok) throw new Error(`object_info ${node}: HTTP ${r.status}`);
     const j = await r.json();
     const spec = j?.[node]?.input?.required?.[input]?.[0];
@@ -1161,7 +1161,7 @@ async function postGenerate(body) {
     return d;
 }
 
-const viewUrl = (im) => `/view?filename=${encodeURIComponent(im.filename)}&subfolder=${encodeURIComponent(im.subfolder || '')}&type=${encodeURIComponent(im.type || 'output')}`;
+const viewUrl = (im) => `/api/view?filename=${encodeURIComponent(im.filename)}&subfolder=${encodeURIComponent(im.subfolder || '')}&type=${encodeURIComponent(im.type || 'output')}`;
 
 async function onGenerate() {
     if (S.busy) return;

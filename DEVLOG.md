@@ -2,6 +2,12 @@
 
 ---
 
+## 2026-12-24（v1.93.2: ComfyUI の API を `/api` 付きで呼ぶ）
+
+- ComfyUI v0.50.0 から `/api` なしの呼び出しは非推奨（廃止は早くても6か月後）。ComfyUI 本体の API と、`/mask_editor/`・`/pose_library/`・`/snapref_moss/` を `/api` 付きに変更（JS 10ファイル、`py/ccc.py`、`py/mcp_server/tools.py`）。
+- `/chat_te/`・`/v1/chat/completions`・`/vps`・`/wfm`・`/ccc*` は `/api` 版が無いので変えない（付けると404）。
+- 確認: 再起動後に MOSS-Image で1枚生成。全タブを開いた通信に対象の `/api` なしが残っていないこと、小さなワークフローの投入・履歴・画像取得・アップロード、BiRefNet、MCP の画像取得とキュー。Python 側の変更は ComfyUI の再起動後に有効。
+
 ## 2026-12-24（v1.93.1: 3Dポーズのボタンの表示言語、README・マニュアルの画像）
 
 - **3Dポーズの「視線」「揺れ」「風」「発生源」ボタン**: 英語・中国語の画面でも日本語のままだった。文字を i18n（`layout.pose3dLookAt` など）へ移し、ON/OFF の表示だけを `_pose3dSetOnOff` で書き換える。
