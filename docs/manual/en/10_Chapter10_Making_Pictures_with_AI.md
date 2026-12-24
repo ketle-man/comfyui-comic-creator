@@ -520,9 +520,14 @@ Register reference pictures of a character (up to four), and that character can 
 
 **Setup**: install the third-party adapter "SnapRef Moss" (Apache-2.0) in ComfyUI.
 
-1. From `0ppxnhximxr/SnapRef-Moss-PRE1` on Hugging Face, copy the folder `comfyui/ComfyUI-SnapRef-Moss` into `ComfyUI/custom_nodes/`.
-2. Put the weights `snapref_moss_v1_pre1.safetensors` in `ComfyUI/models/snapref_moss/`.
+1. From `0ppxnhximxr/SnapRef-Moss-v4` on Hugging Face, copy the folder `comfyui/ComfyUI-SnapRef-Moss` into `ComfyUI/custom_nodes/`. If you have the older PRE1 node, move it out of `custom_nodes` first.
+2. Put the weights `snapref_moss_v4_fp8.safetensors` (740 MB) in `ComfyUI/models/snapref_moss/`. `snapref_moss_v4.safetensors` (2.9 GB) gives nearly the same pictures.
 3. Restart ComfyUI and press "↻" in the section.
+
+The v4 weights work from v1.92.0. The older PRE1 weights (`snapref_moss_v1_pre1.safetensors`) still work; when you have both, choose one in "Weights:".
+
+> **Caution**
+> The similarly named SnapRef v1, v2 and v3 are for a different model, Anima. They do not work with MOSS-Image.
 
 Without it, the section says "Character reference needs SnapRef Moss (ComfyUI-SnapRef-Moss) installed". Automatic background removal of the reference pictures needs `onnxruntime` in ComfyUI's Python (it works without it, but the background can leak in).
 
@@ -544,18 +549,34 @@ To try it first, press "Samples" under the list. "Pochi" (an astronaut Shiba Inu
 **Generating**: choose a registered character in "Character:" and press "Generate Images" as usual. The referenced character is drawn from the pictures without describing them in the prompt. It works in every mode (Whole page, Per panel, Free size), and the composition follows the layout and the prompt. Generation takes about 1.1 times as long as without a reference.
 
 - **Also add this character's appearance description to the prompt**: sends the appearance description as well as the pictures. Turn it on when small items go missing.
-- **Characters added by description only**: the appearance descriptions of the ticked characters are added to the prompt (no pictures are used). Use this for other people.
+- **Characters referenced together (v4)**: the ticked characters are drawn from their pictures too, up to four in all (three when a style is borrowed).
+- **Borrow an art style (v4)**: takes only the linework, colors and shading of another picture.
+- **Characters added by description only**: the appearance descriptions of the ticked characters are added to the prompt (no pictures are used). Use this for people without a reference.
 - **Draw in black and white**: turns the reference pictures into line art with screentone, adds a monochrome instruction to the prompt and color words to the negative prompt.
 
+**Referencing several characters at once** (v4 weights)
+
+1. Choose the first character in "Character:".
+2. Tick the others under "Characters referenced together".
+3. In the prompt, say where each person is and what they are doing (for example, the girl on the left points at the sky and the boy on the right laughs, holding an ice cream).
+
+One picture per character is used: the "Full body" one, or the first one if there is none. Register a full-body picture for each. Everyone's appearance description is added to the prompt automatically.
+
 > **Caution**
-> Only one character per generation follows a reference. Describe other people with "Characters added by description only" or in the prompt. To put several characters on one page, use "Choosing a character per panel" below.
+> If a character has no appearance description, outfits, accessories and faces tend to swap. Fill it in for everyone. Fidelity is shared by all of them; the lowest value is used.
+> With PRE1 weights, only one character per generation follows a reference. Describe other people with "Characters added by description only" or in the prompt, or use "Choosing a character per panel" below.
+
+**Borrowing an art style** (v4 weights): choose a sample picture with "Picture…" and turn on "Borrow an art style". Only the linework, colors and shading are taken, not the person in the picture. You can also use it without choosing a character. The picture is kept for next time.
 
 > **Point**
-> Color reference pictures add color even on a black-and-white page. For black-and-white manga, turn on "Draw in black and white". Converting to line art and tone needs `comfyui_controlnet_aux` and `comfyui-mangascreen` in ComfyUI (without them the pictures are made grayscale, and the look leans toward cel shading). Colors named in the prompt or the layout captions (for example "pink background") stay in color; remove those words for a fully black-and-white result.
+> Anime and manga art works best as the sample. The effect is clear with the Base model (around 28 steps) and weaker with fast settings such as DMD. If it is too weak, raise "Strength" or also name the style in the prompt. Very high values can mix in features of the person in the sample.
+
+> **Point**
+> Color reference pictures add color even on a black-and-white page. For black-and-white manga, turn on "Draw in black and white". Converting to line art and tone needs `comfyui_controlnet_aux` and `comfyui-mangascreen` in ComfyUI (without them the pictures are made grayscale, and the look leans toward cel shading). Colors named in the prompt or the layout captions (for example "pink background") stay in color (color words in character descriptions are turned into shades of gray automatically); remove those words for a fully black-and-white result.
 
 **Choosing a character per panel** (Per panel mode): in the "Per-panel content" list, choose the character for each panel from the drop-down under the panel name.
 
-- **Tab character** (default): drawn with the settings of the Character reference section (including characters added by description only).
+- **Tab character** (default): drawn with the settings of the Character reference section (including characters referenced together or added by description only).
 - **A registered character**: drawn with that character only (its pictures and appearance description).
 - **None (no reference)**: drawn with neither a reference nor an appearance description.
 
