@@ -570,7 +570,7 @@ const _BACKUP_LS_KEYS = [
     // AIチャットの自作スキル
     'ccc_ai_skills',
     // レイアウトタブの操作設定（コマ分割のコマ間幅・コマ変形の外周ロック）・動画の音量・VRAM調整
-    'ccc_split_gap_width', 'ccc_deform_outer_lock', 'cccVideoMuted', 'cccVideoVolume', 'ccc_vram_settings',
+    'ccc_split_gap_width', 'ccc_deform_outer_lock', 'ccc_deform_grid', 'cccVideoMuted', 'cccVideoVolume', 'ccc_vram_settings',
     // 脚本タブ
     'cccScriptCurrent', 'cccScriptWorks',
     // フォント管理

@@ -13,6 +13,10 @@
 // 頂点の削除も不可）。内側の辺を動かしたときに外周ライン上を滑る動きだけが許される。
 // 既存の「コマ一括ロック」（_isPanelLocked）中のコマも変形・削除できない。
 //
+// 【グリッド】「変形」サブタブを開いている間、プレビューに目安の線を重ねる（保存・書き出しには含まれない）。
+// スナップONなら、頂点は交点へ、水平・垂直の辺は最寄りの線へ吸着する。表示とスナップは独立。
+// 外周ロックはスナップより優先する（ロックされた向きには動かさない）。
+//
 // 【削除】コマ（サブコマ含む子孫ごと）を削除する。
 //
 // 変形後の形は panels[].points、背景SVG（svgContent）の枠線polygon（id=コマID）、
@@ -32,12 +36,16 @@ import { state } from './01-state.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const OUTER_LOCK_KEY = 'ccc_deform_outer_lock';
+const GRID_KEY = 'ccc_deform_grid';
+const VERTEX_SCALE = 0.55; // 頂点の見た目の大きさ（つかめる範囲は calcGroupHandleR のまま）
 
 const _deformState = {
     armed: false,
     outerLock: true,
     selVertex: null, // 選択中の頂点index
     selEdge: null,   // 選択中の辺index（頂点i→頂点i+1）
+    tabOpen: false,  // 「変形」サブタブを開いているか（グリッドの表示条件）
+    grid: { show: false, snap: false, w: 1000, h: 1000 }, // 単位はページのSVG座標（テンプレート作成のガイドグリッドと同じ）
 };
 
 let _deformSvg = null;        // 現在のプレビューSVG（renderLayoutTabのたびに差し替わる）
@@ -106,6 +114,48 @@ function _deformMinArea() {
 
 function _deformValid(pts) {
     return pts.length >= 3 && _polygonArea(pts) >= _deformMinArea() && _polygonSimple(pts);
+}
+
+// ── グリッド ──
+
+const _snapTo = (v, step) => Math.round(v / step) * step;
+
+function _deformSnapPoint(p) {
+    const { snap, w, h } = _deformState.grid;
+    return snap ? { x: _snapTo(p.x, w), y: _snapTo(p.y, h) } : p;
+}
+
+// 辺の平行移動量dを、辺がグリッド線に乗るように丸める（水平・垂直の辺だけ。斜めの辺はそのまま）
+function _deformSnapEdgeOffset(pts, i, d) {
+    const { snap, w, h } = _deformState.grid;
+    if (!snap) return d;
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    const n = _edgeNormal(pts, i);
+    if (Math.abs(a.x - b.x) < 1) return (_snapTo(a.x + n.x * d, w) - a.x) / n.x;
+    if (Math.abs(a.y - b.y) < 1) return (_snapTo(a.y + n.y * d, h) - a.y) / n.y;
+    return d;
+}
+
+function _deformRenderGrid() {
+    document.querySelectorAll('.deform-grid').forEach((el) => el.remove());
+    const svg = _deformSvg;
+    const { show, w, h } = _deformState.grid;
+    if (!show || !_deformState.tabOpen || !svg || !svg.isConnected) return;
+    const vb = svg.viewBox?.baseVal;
+    if (!vb || !vb.width || !vb.height) return;
+    if (vb.width / w > 300 || vb.height / h > 300) { _deformSetStatus(t('deform.gridTooFine')); return; }
+    const x2 = vb.x + vb.width, y2 = vb.y + vb.height;
+    let d = '';
+    for (let x = Math.ceil(vb.x / w) * w; x <= x2; x += w) d += `M${x} ${vb.y}V${y2}`;
+    for (let y = Math.ceil(vb.y / h) * h; y <= y2; y += h) d += `M${vb.x} ${y}H${x2}`;
+    const path = document.createElementNS(SVG_NS, 'path');
+    // 線の太さは画面上で一定にする（プレビューの表示サイズを変えても太らない）
+    Object.entries({ d, fill: 'none', stroke: 'rgba(0,120,255,0.45)', 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' })
+        .forEach(([k, v]) => path.setAttribute(k, String(v)));
+    path.classList.add('deform-grid');
+    path.style.pointerEvents = 'none';
+    // 変形UI（頂点・辺）より下に置く
+    svg.insertBefore(path, svg.querySelector('.deform-ui'));
 }
 
 // ── 外周ロック ──
@@ -223,16 +273,21 @@ function _deformRender(previewPts = null, previewValid = true) {
         const p = pts[i];
         const vLocked = !previewPts && _deformIsVertexLocked(p, bounds);
         const sel = _deformState.selVertex === i;
+        const vr = r * VERTEX_SCALE;
         const c = _mk('circle', {
-            cx: p.x, cy: p.y, r: sel ? r * 1.25 : r,
+            cx: p.x, cy: p.y, r: sel ? vr * 1.25 : vr,
             fill: locked ? '#bbb' : (vLocked ? '#999' : (sel ? '#ffdd00' : '#ff9500')),
-            stroke: '#333', 'stroke-width': r * 0.25,
+            stroke: '#333', 'stroke-width': r * 0.15,
         });
-        c.classList.add('deform-vertex');
-        c.dataset.idx = String(i);
-        c.style.pointerEvents = locked ? 'none' : 'auto';
-        c.style.cursor = vLocked ? 'not-allowed' : 'crosshair';
+        c.style.pointerEvents = 'none';
         svg.appendChild(c);
+        // つかめる範囲（透明）。見た目より広くして、小さくても操作しやすくする
+        const hit = _mk('circle', { cx: p.x, cy: p.y, r, fill: 'transparent' });
+        hit.classList.add('deform-vertex');
+        hit.dataset.idx = String(i);
+        hit.style.pointerEvents = locked ? 'none' : 'all';
+        hit.style.cursor = vLocked ? 'not-allowed' : 'crosshair';
+        svg.appendChild(hit);
     }
 }
 
@@ -336,6 +391,32 @@ async function deletePanel(panelId) {
 
 // ── ツール初期化 ──
 
+function _deformInitGridControls() {
+    const g = _deformState.grid;
+    const el = (id) => document.getElementById(id);
+    const show = el('deform-grid-show'), snap = el('deform-grid-snap'), w = el('deform-grid-w'), h = el('deform-grid-h');
+    if (!show || !snap || !w || !h) return;
+    try {
+        const saved = JSON.parse(localStorage.getItem(GRID_KEY) || 'null') || {};
+        for (const k of ['show', 'snap']) if (typeof saved[k] === 'boolean') g[k] = saved[k];
+        for (const k of ['w', 'h']) if (saved[k] >= 1) g[k] = Number(saved[k]);
+    } catch { /* ignore */ }
+    const sync = () => { show.checked = g.show; snap.checked = g.snap; w.value = g.w; h.value = g.h; };
+    sync();
+    const apply = () => {
+        g.show = show.checked;
+        g.snap = snap.checked;
+        // 空欄や0以下は無効。直前の値に戻す
+        if (Number(w.value) >= 1) g.w = Number(w.value);
+        if (Number(h.value) >= 1) g.h = Number(h.value);
+        sync();
+        try { localStorage.setItem(GRID_KEY, JSON.stringify(g)); } catch { /* ignore */ }
+        _deformSetStatus('');
+        _deformRenderGrid();
+    };
+    [show, snap, w, h].forEach((input) => input.addEventListener('change', apply));
+}
+
 function initDeformPanelTool() {
     document.querySelectorAll('#deform-mode-group .seg-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -351,8 +432,12 @@ function initDeformPanelTool() {
     });
 
     // 他のサブタブへ切り替えたら変形モードをOFFに戻す（プレビュー上のUI・ドラッグを他ツールと干渉させない）
+    // グリッドは「変形」サブタブを開いている間だけ表示する
+    _deformState.tabOpen = !!document.querySelector('.subtab-btn[data-subtab="deform"]')?.classList.contains('active');
     document.querySelectorAll('.subtab-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
+            _deformState.tabOpen = btn.dataset.subtab === 'deform';
+            _deformRenderGrid();
             if (btn.dataset.subtab === 'deform' || !_deformState.armed) return;
             _deformState.armed = false;
             _deformUpdateToggleUI();
@@ -374,6 +459,8 @@ function initDeformPanelTool() {
             _deformRender();
         });
     }
+
+    _deformInitGridControls();
 
     document.getElementById('deform-delete-vertex')?.addEventListener('click', () => { _deformDeleteVertex(); });
     document.getElementById('deform-delete-panel')?.addEventListener('click', async () => {
@@ -449,10 +536,10 @@ function initDeformPanelManipulation(svgEl) {
 
         let next;
         if (d.kind === 'vertex') {
-            next = d.orig.map((p, i) => i === d.idx ? { x: p.x + dx, y: p.y + dy } : { x: p.x, y: p.y });
+            next = d.orig.map((p, i) => i === d.idx ? _deformSnapPoint({ x: p.x + dx, y: p.y + dy }) : { x: p.x, y: p.y });
         } else {
             const nrm = _edgeNormal(d.orig, d.idx);
-            next = _deformOffsetEdge(d.orig, d.idx, dx * nrm.x + dy * nrm.y);
+            next = _deformOffsetEdge(d.orig, d.idx, _deformSnapEdgeOffset(d.orig, d.idx, dx * nrm.x + dy * nrm.y));
         }
         next = _deformConstrain(d.orig, next, d.bounds);
         d.preview = next;
@@ -464,7 +551,11 @@ function initDeformPanelManipulation(svgEl) {
         const d = _deformDrag;
         if (!d) return;
         _deformDrag = null;
-        if (d.moved && d.preview && d.valid) {
+        // スナップや外周ロックで元の位置に戻ったときは、履歴を増やさない
+        const changed = d.preview?.some((p, i) => Math.hypot(p.x - d.orig[i].x, p.y - d.orig[i].y) > 1e-6);
+        if (d.moved && d.valid && !changed) {
+            _deformRender();
+        } else if (d.moved && d.preview && d.valid) {
             await _deformCommit(d.panelId, d.preview);
             _deformSetStatus(t('deform.done'));
         } else {
@@ -476,6 +567,7 @@ function initDeformPanelManipulation(svgEl) {
     window.addEventListener('mouseup', _deformWinUp);
 
     _deformRender();
+    _deformRenderGrid();
 }
 
 export { initDeformPanelTool, initDeformPanelManipulation, refreshDeformOverlay, deletePanel };

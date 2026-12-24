@@ -143,7 +143,11 @@ Only the chosen panel is split in two; other panels do not change.
 | --- | --- |
 | Remove a corner | Click a corner to select it, then "Delete vertex" (or the Delete key). Turns a rectangle into a triangle |
 | Delete the panel | "Delete panel". Images and other items inside are deleted too |
-| Move the page's outer edge | Turn off "Lock outer edge" (on by default; corners on the outer edge are shown in gray and cannot be moved) |
+| Move the page's outer edge | Turn off "Lock outer edge" (on by default; corners on the outer edge are shown in gray and move only along that edge) |
+| Show guide lines | Check "Grid". Change the size of one cell with "W" and "H" (on an A4 page, 1000 is about 10 mm) |
+| Align to the lines | Check "Snap". Corners snap to the intersections, and horizontal or vertical edges snap to the nearest line (slanted edges do not snap) |
+
+The grid appears only while "Deform" is open, and is not saved or exported. If the lines get in the way, turn off only "Grid"; "Snap" still works.
 
 > **Caution**
 > Deform moves only the selected panel. It does not stop even if the panel overlaps a neighbor or goes outside the page. If the result is not what you wanted, use "Undo".
