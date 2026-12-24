@@ -5,7 +5,8 @@
 // data: [{ label, tab, sections: [{ heading, body(HTML) }] }]（22-help-tab.js の getHelpData()）
 // ============================================================
 
-// ヘルプの表記と違う言い方。質問にあれば、ヘルプの語も足して探す
+// ヘルプの表記と違う言い方。質問にあれば、ヘルプの語も足して探す。
+// 3つ目は、質問の語とかけ離れていて小型モデルが結び付けられないときに、ヘルプでの呼び方として AI に伝える語
 const SYNONYMS = [
     [/吹き?出し|ふきだし|バルーン/, 'フキダシ'], [/消す|消し|消した|けす|取り除/, '削除'], [/セーブ|ほぞん/, '保存'],
     [/印刷|書き出|エクスポート/, '出力 エクスポート'], [/やり直|取り消|間違え|まちがえ/, '元に戻す'], [/コマ割り|枠線|枠/, 'テンプレート コマ'],
@@ -14,9 +15,11 @@ const SYNONYMS = [
     [/脚本|ネーム/, 'スクリプト 脚本 Auto'], [/导出|保存成/, '输出'], [/しっぽ/, '尻尾'], [/追加|入れる|入れた|入れて/, '配置 挿入 追加'], [/ショートカット|キー操作/, 'ショートカット キー'], [/縦書き|横書き/, 'テキスト フキダシ プロパティ'], [/png|jpe?g|webp|pdf/i, '出力 ファイル名 export 输出'],
     [/speech bubble|bubble/i, 'balloon'], [/\b(picture|photo)s?\b/i, 'image'], [/\b(remove|erase)\b/i, 'delete'], [/气泡|对话框/, '对话气泡'],
     [/大きさ|サイズ|大きく|小さく|大きすぎ|小さすぎ/, 'リサイズ サイズ'], [/大小|放大|缩小|太大|太小|变大|变小/, '调整大小 尺寸'], [/\b(resiz\w*|bigger|smaller|larger|too big|too small)\b/i, 'resize size'],
-    [/順番|重なり/, '重ね順'], [/固定|動か(ない|ず|したくな|せな)|ずれな/, 'ロック'], [/後で.*(編集|続)|続きを|続きから|中断|再開|レイヤー(のまま|ごと|を残)/, 'プロジェクト 保存 再編集'],
+    [/順番|重なり/, '重ね順'], [/固定/, 'ロック'], [/動か(ないよう|したくな|せないよう)|ずれな|(フキダシ|吹き?出し|画像|絵|テキスト|文字|セリフ|図形|コマ|位置)を?固定/, 'ロック ロック中 レイヤーパネル', 'ロック（🔓）'], [/後で.*(編集|続)|続きを|続きから|中断|再開|レイヤー(のまま|ごと|を残)/, 'プロジェクト 保存 再編集'],
     [/\b(moving|move)\b.*\b(accident\w*)|\b(prevent|stop|avoid)\b.*\bmov\w*/i, 'lock'], [/旋转/, '旋转 手柄'], [/新建|新增/, '创建新'], [/油漆桶|油漆/, 'Fill 填充'],
 ];
+// 質問の内容を、ヘルプでは何と呼ぶか（無ければ空）
+export const helpTerms = (query) => SYNONYMS.filter(([re, , term]) => term && re.test(query)).map(([, , term]) => term);
 const LINE_BONUS = 0.5;
 const STOP = new Set('a an the to of in on at is are be do does did how what where when which who why can could i my me you your it its this that for with and or from there want'.split(' '));
 

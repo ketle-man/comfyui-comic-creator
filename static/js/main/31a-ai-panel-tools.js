@@ -14,7 +14,7 @@ import { callServerTool } from '../chat-tools.js';
 import { pickSdxlResolution, pickNanobananaResolution } from '../auto-comic-core.js';
 import { bubbleTypeToBalloonShape } from '../auto-layout-core.js';
 import { planPanelBalloons } from '../balloon-fit-core.js';
-import { searchHelp, helpOverview } from '../help-search.js';
+import { searchHelp, helpOverview, helpTerms } from '../help-search.js';
 import { state, switchTab } from './01-state.js';
 import { _isObjectLocked } from './03-layers-panel.js';
 import { getPanelLayerSvg } from './04b-layer-panel-render.js';
@@ -649,7 +649,8 @@ export function helpContext(tab, text, before = '') {
     // 「このタブ」のように、開いているタブについての質問か
     const about = here && /この(タブ|画面)|ここ(で|は|の)|this (tab|screen|page)|(这个|当前)(标签页|画面|页面)/i.test(text);
     const found = about ? helpOverview(here) : helpText(`${text.length < 12 ? `${before} ` : ''}${text}`, tab);
-    return `The user is looking at the tab ${here ? `"${here.label}"` : tab}. Parts of the built-in help that may match the question:\n\n${found || '(nothing found)'}`;
+    const terms = about ? [] : helpTerms(text);
+    return `The user is looking at the tab ${here ? `"${here.label}"` : tab}. Parts of the built-in help that may match the question:\n\n${found || '(nothing found)'}${terms.length ? `\n\nWhat the user wants is called "${terms.join(', ')}" in the help. Explain only how to do that, from the lines above that mention it, and leave out the other features.` : ''}`;
 }
 
 // ============================================================
