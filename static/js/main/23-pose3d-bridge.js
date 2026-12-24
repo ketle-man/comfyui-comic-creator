@@ -30,18 +30,23 @@ function _pose3dIsBorrowed() {
     return !!state.pose3d.wrapper?.closest?.('#light-pose-editor-modal, #pose-library-modal');
 }
 
+// 「視線: ON」などの ON/OFF の部分だけを書き換える（名前は data-i18n で表示言語に従う）
+function _pose3dSetOnOff(btn, on) {
+    btn.querySelector('.pose3d-onoff').textContent = on ? 'ON' : 'OFF';
+}
+
 function _pose3dOnLightPoseEditorClosed({ windBtn, windSourceBtn, ptSlider, ptVal, camModeBtn, lookAtBtn, fovSlider, fovVal, nearSlider, nearVal }) {
     const editor = state.pose3d.editor;
     if (!editor) return;
 
     if (windBtn) {
         const on = editor.getWindEnabled();
-        windBtn.textContent = on ? '🌬 風: ON' : '🌬 風: OFF';
+        _pose3dSetOnOff(windBtn, on);
         windBtn.style.background = on ? 'var(--accent-primary, #0066cc)' : '';
     }
     if (windSourceBtn) {
         const on = editor.getWindSourceEnabled();
-        windSourceBtn.textContent = on ? '🧭 発生源: ON' : '🧭 発生源: OFF';
+        _pose3dSetOnOff(windSourceBtn, on);
         windSourceBtn.style.background = on ? 'var(--accent-primary, #0066cc)' : '';
     }
     if (ptSlider) {
@@ -60,7 +65,7 @@ function _pose3dOnLightPoseEditorClosed({ windBtn, windSourceBtn, ptSlider, ptVa
     }
     if (lookAtBtn) {
         const on = editor.getLookAtEnabled();
-        lookAtBtn.textContent = on ? '👁 視線: ON' : '👁 視線: OFF';
+        _pose3dSetOnOff(lookAtBtn, on);
         lookAtBtn.style.background = on ? 'var(--accent-primary, #0066cc)' : '';
     }
     if (fovSlider) {
@@ -273,7 +278,7 @@ function initPose3DTab() {
         const editor = state.pose3d.editor;
         if (!editor) return;
         const on = editor.toggleLookAt();
-        lookAtBtn.textContent = on ? '👁 視線: ON' : '👁 視線: OFF';
+        _pose3dSetOnOff(lookAtBtn, on);
         lookAtBtn.style.background = on ? 'var(--accent-primary, #0066cc)' : '';
     });
 
@@ -282,7 +287,7 @@ function initPose3DTab() {
         const editor = state.pose3d.editor;
         if (!editor) return;
         const on = editor.toggleSpringBoneEnabled();
-        springBoneBtn.textContent = on ? '🎐 揺れ: ON' : '🎐 揺れ: OFF';
+        _pose3dSetOnOff(springBoneBtn, on);
         springBoneBtn.style.background = on ? '' : 'var(--accent-primary, #0066cc)';
     });
 
@@ -291,7 +296,7 @@ function initPose3DTab() {
         const editor = state.pose3d.editor;
         if (!editor) return;
         const on = editor.toggleWindEnabled();
-        windBtn.textContent = on ? '🌬 風: ON' : '🌬 風: OFF';
+        _pose3dSetOnOff(windBtn, on);
         windBtn.style.background = on ? 'var(--accent-primary, #0066cc)' : '';
     });
 
@@ -300,7 +305,7 @@ function initPose3DTab() {
         const editor = state.pose3d.editor;
         if (!editor) return;
         const on = editor.toggleWindSourceEnabled();
-        windSourceBtn.textContent = on ? '🧭 発生源: ON' : '🧭 発生源: OFF';
+        _pose3dSetOnOff(windSourceBtn, on);
         windSourceBtn.style.background = on ? 'var(--accent-primary, #0066cc)' : '';
     });
 

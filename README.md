@@ -341,6 +341,14 @@ claude mcp add --transport http comic-creator http://127.0.0.1:8188/ccc/mcp --he
   <img src="docs/7_help.png" width="260" alt="ヘルプタブ">
 </p>
 <p>
+  <img src="docs/19_moss.png" width="260" alt="MOSS-Imageタブ（枠でコマ・キャラ・セリフの位置を指定して生成）">
+  <img src="docs/18_ocr.png" width="260" alt="OCRタブ（文字・フキダシ・コマ・キャラの検出）">
+</p>
+<p>
+  <img src="docs/20_auto.png" width="260" alt="Autoタブ（あらすじから脚本・レイアウト）">
+  <img src="docs/21_ai_chat.png" width="260" alt="AIチャット（会話でページにフキダシを追加）">
+</p>
+<p>
   <img src="docs/8_template_create.png" width="260" alt="テンプレート作成ウィザード">
   <img src="docs/9_wfmgallery.png" width="260" alt="workflow studio ギャラリータブ">
 </p>
@@ -363,7 +371,7 @@ claude mcp add --transport http comic-creator http://127.0.0.1:8188/ccc/mcp --he
 
 ## マニュアル
 
-画像なしの入門マニュアル（v1.93.0対応）を同梱しています。日本語は [docs/manual/ja/](docs/manual/ja/)、英語は [docs/manual/en/](docs/manual/en/)、中国語（簡体字）は [docs/manual/zh/](docs/manual/zh/) です。目次は各フォルダの `00_目次.md`（英語は `00_Contents.md`、中国語は `00_目录.md`）から。
+画像なしの入門マニュアル（v1.93.1対応）を同梱しています。日本語は [docs/manual/ja/](docs/manual/ja/)、英語は [docs/manual/en/](docs/manual/en/)、中国語（簡体字）は [docs/manual/zh/](docs/manual/zh/) です。目次は各フォルダの `00_目次.md`（英語は `00_Contents.md`、中国語は `00_目录.md`）から。
 
 画像入りの EPUB 版（日本語・英語・中国語）は [Google ドライブの共有フォルダ](https://drive.google.com/drive/folders/1FE3RyYejQftbsK1kBnFwEi1SEjfJHF4Z) で公開しています。
 

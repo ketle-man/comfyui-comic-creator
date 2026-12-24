@@ -341,6 +341,14 @@ See the in-app **Help** tab (available in Japanese, English, and Chinese, with s
   <img src="docs/7_help.png" width="260" alt="Help tab">
 </p>
 <p>
+  <img src="docs/19_moss.png" width="260" alt="MOSS-Image tab (place panels, characters and dialogue with boxes)">
+  <img src="docs/18_ocr.png" width="260" alt="OCR tab (detects text, balloons, panels and characters)">
+</p>
+<p>
+  <img src="docs/20_auto.png" width="260" alt="Auto tab (from story to script and layout)">
+  <img src="docs/21_ai_chat.png" width="260" alt="AI Chat (add a balloon to the page by asking)">
+</p>
+<p>
   <img src="docs/8_template_create.png" width="260" alt="Template creation wizard">
   <img src="docs/9_wfmgallery.png" width="260" alt="workflow studio Gallery tab">
 </p>
@@ -363,7 +371,7 @@ See the in-app **Help** tab (available in Japanese, English, and Chinese, with s
 
 ## Manual
 
-A text-only beginner manual (for v1.93.0) is included: Japanese in [docs/manual/ja/](docs/manual/ja/), English in [docs/manual/en/](docs/manual/en/), and Simplified Chinese in [docs/manual/zh/](docs/manual/zh/). Start from `00_Contents.md` (English), `00_目次.md` (Japanese), or `00_目录.md` (Chinese).
+A text-only beginner manual (for v1.93.1) is included: Japanese in [docs/manual/ja/](docs/manual/ja/), English in [docs/manual/en/](docs/manual/en/), and Simplified Chinese in [docs/manual/zh/](docs/manual/zh/). Start from `00_Contents.md` (English), `00_目次.md` (Japanese), or `00_目录.md` (Chinese).
 
 The illustrated EPUB edition (Japanese, English, Chinese) is available in [this shared Google Drive folder](https://drive.google.com/drive/folders/1FE3RyYejQftbsK1kBnFwEi1SEjfJHF4Z).
 
