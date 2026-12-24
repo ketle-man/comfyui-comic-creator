@@ -16,7 +16,7 @@ import { requestPanelImageFromWorkflowStudio } from './14-integrations.js';
 import { requestNanobananaGenerate } from '../nanobanana.js';
 import { autoTranslateTexts } from '../prompt-translate.js';
 import { getMossParams } from '../moss.js';
-import { getCharRefRequest, getCharRefRequestForAutoPanel } from '../moss-char-ref.js';
+import { getCharRefRequest, getCharRefRequestForAutoPanel, toMonoDescription } from '../moss-char-ref.js';
 import { prepareVramForGeneration } from '../vram-prepare.js';
 
 // WFS経由の生成結果は発行元ページ限りのblob URLで返ることがあるため、保存前にdata URLへ変換する
@@ -111,7 +111,7 @@ async function generateMoss(settings, prompt, panel) {
     const [promptEn, charsEn, negativeEn] = await autoTranslateTexts([prompt, cr.promptAddition || '', base.negative_prompt || '']);
     const body = {
         ...base, width, height, num_images: 1,
-        prompt: [[promptEn, charsEn].filter(Boolean).join('\n'), cr.mono ? cr.monoPrompt : ''].filter(Boolean).join(' '),
+        prompt: [[promptEn, cr.mono ? toMonoDescription(charsEn) : charsEn].filter(Boolean).join('\n'), cr.mono ? cr.monoPrompt : ''].filter(Boolean).join(' '),
         negative_prompt: [negativeEn.trim(), cr.mono ? cr.monoNegative : ''].filter(Boolean).join(', '),
     };
     if (cr.charRef) body.char_ref = cr.charRef;

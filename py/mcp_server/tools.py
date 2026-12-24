@@ -228,10 +228,19 @@ _MOSS_ITEM = _obj({
 }, ["x", "y", "w", "h"])
 
 _CHARREF = _obj({
-    "images": _arr("1-4 pictures of ONE character (face close-up + full body works best; transparent PNG is fine)",
+    "images": _arr("1-4 pictures of ONE character (face close-up + full body works best; transparent PNG is fine). "
+                   "With separate_characters: one full body picture per character",
                    _obj({**_IMAGE_REF["properties"],
                          "weight": _n("Weight of this picture (default 1)", minimum=0, maximum=2)}, ["filename"]),
                    minItems=1, maxItems=4),
+    "separate_characters": _b("v4 weights only: every picture is a DIFFERENT character (2-4 people). Always describe each "
+                              "person's looks and action in the prompt too, otherwise outfits and faces swap"),
+    "style_image": _obj({**_IMAGE_REF["properties"],
+                         "strength": _n("Style strength (default 1; high values also change faces)", minimum=0, maximum=2)},
+                        ["filename"], "v4 weights only: borrow just the art style of this picture (anime-like art works best, and "
+                                      "Base with 28+ steps shows it more than the 8-step DMD LoRA). Can be used without "
+                                      "images; counts toward the limit of 4 pictures"),
+    "adapter": _s("Weight file (default: the one list_moss_models shows)"),
     "strength": _n("Reference strength (default 1)", minimum=0, maximum=2),
     "fidelity": _n("How closely the outfit and details follow the pictures (default 1; about 0.75 lets the prompt "
                    "change the outfit)", minimum=0, maximum=1),
@@ -239,8 +248,9 @@ _CHARREF = _obj({
                "missing). Also say monochrome in the prompt; color words in the prompt stay in color"),
     "mono_black_point": _n("Black point of that conversion (default 0.2; lower it when dark small items vanish)",
                            minimum=0, maximum=0.7),
-}, ["images"], "Character reference with the SnapRef Moss adapter (optional; list_moss_models tells whether it is "
-               "installed). Only one character per generation follows a reference: describe other people in the prompt.")
+}, None, "Character reference with the SnapRef Moss adapter (optional; list_moss_models tells whether it is installed and "
+         "what the weights support). With PRE1 weights only one character per generation follows a reference: describe "
+         "other people in the prompt. v4 weights add separate_characters and style_image.")
 
 _LAYOUT = _obj({
     "items": _arr("Layout elements, background first", _MOSS_ITEM, maxItems=200),
@@ -354,7 +364,9 @@ async def _charref_status(api):
     except ToolError as e:
         return {"available": False, "reason": str(e)}
     out = {"available": bool(st.get("available") and st.get("adapter")), "adapter": st.get("adapter"),
-           "mono_conversion": st.get("mono"), "max_images": st.get("max_images", 4)}
+           "mono_conversion": st.get("mono"), "max_images": st.get("max_images", 4),
+           "adapters": [{"name": i["name"], "separate_characters": i["multi"], "style_image": i["style"]}
+                        for i in st.get("adapter_info") or [] if i.get("usable")]}
     if not st.get("available"):
         out["reason"] = "The SnapRef Moss custom node (ComfyUI-SnapRef-Moss) is not installed."
     elif not st.get("adapter"):
@@ -557,12 +569,18 @@ async def t_moss_generate(api, a):
     cr = a.get("character_reference")
     if cr:
         imgs = cr.get("images") or []
-        if not 1 <= len(imgs) <= 4:
-            raise ToolError("character_reference.images needs 1-4 pictures of one character.")
-        inline = await _refs_to_inline(api, imgs)
+        style = cr.get("style_image")
+        if not imgs and not style:
+            raise ToolError("character_reference needs images (1-4 pictures) or style_image.")
+        if len(imgs) + (1 if style else 0) > 4:
+            raise ToolError("character_reference takes at most 4 pictures in all (images + style_image).")
+        inline = await _refs_to_inline(api, imgs + ([style] if style else []))
         body["char_ref"] = {
             "images": [{**im, "weight": ref.get("weight", 1.0)} for im, ref in zip(inline, imgs)],
-            **{k: cr[k] for k in ("strength", "fidelity", "mono", "mono_black_point") if k in cr}}
+            "separate": bool(cr.get("separate_characters")),
+            **{k: cr[k] for k in ("strength", "fidelity", "mono", "mono_black_point", "adapter") if k in cr}}
+        if style:
+            body["char_ref"]["style"] = {**inline[-1], "strength": style.get("strength", 1.0)}
     n = a.get("num_images", 1)
     r = await api.post("/api/ccc/moss/generate", body, timeout=MOSS_TIMEOUT_PER_IMAGE * n + 60)
     refs = [{"filename": im["filename"], "subfolder": im.get("subfolder", ""), "type": im.get("type", "output")}
@@ -572,7 +590,7 @@ async def t_moss_generate(api, a):
                "models": {k: body[k] for k in ("unet", "clip", "vae")}, "prompt_sent": r.get("prompt"),
                "enhanced": r.get("enhanced")}
     if r.get("char_ref"):
-        summary["character_reference"] = r["char_ref"]   # {images, mono: 'tone' | 'gray' | None}
+        summary["character_reference"] = r["char_ref"]   # {images, adapter, separate, style, mono: 'tone' | 'gray' | None}
     return await _with_previews(api, summary, refs, a.get("preview", True))
 
 
@@ -906,7 +924,8 @@ TOOLS = [
           "Generate images with MOSS-Image on this ComfyUI (local, free). Optional box layout places panels, characters, "
           "objects and text (MOSS-Image can draw the given text, including vertical Japanese). Waits until done "
           "(about 1-3 minutes per image) and saves to output/cc_moss. Models default to Comic Creator's picks. "
-          "character_reference keeps one character's look from 1-4 pictures (SnapRef Moss, about 1.1x the time).",
+          "character_reference keeps a character's look from pictures (SnapRef Moss, about 1.1x the time); with v4 weights "
+          "also 2-4 different characters at once, or just the art style of a picture.",
           _obj({"prompt": _s("Description (English works best; with a layout it is the summary)"),
                 "negative_prompt": _s("Negative prompt (no effect at cfg 1)"),
                 "width": _i("Width, rounded down to a multiple of 16 (default 1024)", minimum=256, maximum=4096),
