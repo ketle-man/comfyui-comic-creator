@@ -859,10 +859,25 @@
                     <input type="checkbox" id="deform-outer-lock" checked />
                     <span data-i18n="deform.outerLock">外周ロック</span>
                   </label>
+                  <label style="font-size:12px; white-space:nowrap; display:inline-flex; align-items:center; gap:4px;" data-i18n-title="deform.gridTitle" title="プレビューに目安の線を表示します（「変形」サブタブを開いている間だけ。保存・書き出しには含まれません）">
+                    <input type="checkbox" id="deform-grid-show" />
+                    <span data-i18n="deform.grid">グリッド</span>
+                  </label>
+                  <span style="font-size:12px; white-space:nowrap; display:inline-flex; align-items:center; gap:4px;" data-i18n-title="deform.gridSizeTitle" title="グリッドの1マスの大きさ（ページの座標の単位。A4は幅21000なので、1000で約10mm）">
+                    <label for="deform-grid-w" data-i18n="wiz.widthLabel">幅</label>
+                    <input type="number" id="deform-grid-w" min="1" step="100" value="1000" style="width:70px;" />
+                    <label for="deform-grid-h" data-i18n="wiz.heightLabel">高さ</label>
+                    <input type="number" id="deform-grid-h" min="1" step="100" value="1000" style="width:70px;" />
+                  </span>
+                  <label style="font-size:12px; white-space:nowrap; display:inline-flex; align-items:center; gap:4px;" data-i18n-title="deform.snapTitle" title="ONの間、頂点はグリッドの交点に、水平・垂直の辺はグリッドの線に吸着します（グリッドを表示していなくても効きます）">
+                    <input type="checkbox" id="deform-grid-snap" />
+                    <span data-i18n="wiz.snap">スナップ</span>
+                  </label>
                   <button id="deform-delete-vertex" type="button" class="btn small secondary" data-i18n="deform.deleteVertex" data-i18n-title="deform.deleteVertexTitle" title="選択中の頂点を削除します（四角形→三角形。三角形は不可。Deleteキーでも可）">選択頂点を削除</button>
                   <button id="deform-delete-panel" type="button" class="btn small danger" data-i18n="deform.deletePanel" data-i18n-title="deform.deletePanelTitle" title="選択中のコマを削除します（コマ内の画像・フキダシ・サブコマも削除されます）">選択コマを削除</button>
-                  <span id="deform-status" style="font-size:11px; color:var(--text-secondary);"></span>
                 </div>
+                <!-- 高さを固定する: 文の有無で行数が変わると、ドラッグ中にプレビューの位置がずれて頂点が飛ぶ -->
+                <div id="deform-status" style="margin-top:4px; height:16px; line-height:16px; font-size:11px; color:var(--text-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
                 <div style="margin-top:4px; font-size:11px; color:var(--text-secondary);" data-i18n="deform.hint">※ ONにしてコマを選択すると、頂点（●）のドラッグで移動、辺のドラッグで辺の平行移動ができます。コマ間の幅・外側の幅は無視して変形します（元に戻すは Undo）</div>
               </div>
 
