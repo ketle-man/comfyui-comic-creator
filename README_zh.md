@@ -225,7 +225,8 @@ https://github.com/ketle-man/comfyui-comic-creator
 
 - 自动检查还会报告读取环境变量（如 `.env` 中的 API 密钥）、网络通信（如图像生成 API）以及内置的第三方库。
 - 服务器只连接 localhost 上本地服务（Ollama、LM Studio、Unsloth、Eagle）的标准端口（11434、1234、8888、41595）。如需使用其他端口，请在此文件夹根目录的 `.env` 中添加 `CCC_LOCAL_SERVICE_PORTS=1235`（多个端口用逗号分隔），然后重启 ComfyUI。如果更改了 Unsloth 的端口，请设置 `UNSLOTH_BASE_URL=http://localhost:9000`（`UNSLOTH_API_KEY` 只会发送到该端口）。
-- v1.93.2 及更早版本在读取经过篡改的备份等文件时可能会执行其中的脚本，请使用 **v1.93.3 或更高版本**。
+- 如果通过电脑名称或自有域名打开 ComfyUI（例如 `http://mypc.local:8188`），请在 `.env` 中添加 `CCC_MCP_ALLOWED_HOSTS=mypc.local`（多个用逗号分隔），然后重启 ComfyUI。添加之前无法保存或生成。通过 `localhost` 或 IP 地址打开时无需设置。
+- v1.93.2 及更早版本在读取经过篡改的备份等文件时可能会执行其中的脚本，请使用 **v1.93.4 或更高版本**。
 - 如果无法从 Registry 或 ComfyUI Manager 安装，请使用上面的“手动安装”或“Install via Git URL”。全部源代码均可在本仓库中查看。
 
 ## 可选设置
@@ -372,7 +373,7 @@ claude mcp add --transport http comic-creator http://127.0.0.1:8188/ccc/mcp --he
 
 ## 使用手册
 
-附带不含截图的入门手册（适用于 v1.93.3）。简体中文版位于 [docs/manual/zh/](docs/manual/zh/)，日文版位于 [docs/manual/ja/](docs/manual/ja/)，英文版位于 [docs/manual/en/](docs/manual/en/)。请从各文件夹的 `00_目录.md`（日文为 `00_目次.md`，英文为 `00_Contents.md`）开始阅读。
+附带不含截图的入门手册（适用于 v1.93.4）。简体中文版位于 [docs/manual/zh/](docs/manual/zh/)，日文版位于 [docs/manual/ja/](docs/manual/ja/)，英文版位于 [docs/manual/en/](docs/manual/en/)。请从各文件夹的 `00_目录.md`（日文为 `00_目次.md`，英文为 `00_Contents.md`）开始阅读。
 
 带截图的 EPUB 版（日文、英文、中文）发布在 [Google 云端硬盘共享文件夹](https://drive.google.com/drive/folders/1FE3RyYejQftbsK1kBnFwEi1SEjfJHF4Z) 中。
 
