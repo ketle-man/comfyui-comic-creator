@@ -1,7 +1,8 @@
 """Request and outbound-connection guards (CSRF / SSRF / stored XSS).
 
 - same_site(): state-changing routes accept only requests from the Comic Creator page itself
-  (or from non-browser clients, which send neither Sec-Fetch-Site nor Origin).
+  (or from non-browser clients, which send neither Sec-Fetch-Site nor Origin). The Host header is
+  checked first: a DNS-rebinding page looks same-origin, but reaches us under its own domain name.
 - local_service_base(): the browser may name a local service (Ollama, Unsloth, Eagle ...), but the
   server only connects to loopback hosts on known ports. More ports can be added by the operator
   in the environment or .env (CCC_LOCAL_SERVICE_PORTS), never through the HTTP API.
@@ -14,6 +15,8 @@ import os
 from urllib.parse import urlsplit
 
 from aiohttp import web
+
+from .mcp_server import security
 
 PORTS_ENV = "CCC_LOCAL_SERVICE_PORTS"
 UNSLOTH_URL_ENV = "UNSLOTH_BASE_URL"
@@ -88,6 +91,11 @@ def is_cross_site(request) -> bool:
 def same_site(handler):
     @functools.wraps(handler)
     async def guarded(request):
+        if not security.host_allowed(request.headers.get("Host", "")):
+            message = ("Host name not allowed. Open Comic Creator via localhost or an IP address, or add the host name "
+                       "to CCC_MCP_ALLOWED_HOSTS in the .env file in the Comic Creator folder and restart ComfyUI")
+            return web.json_response({"status": "error", "message": message, "detail": message,
+                                      "error_code": "host_not_allowed", "error_params": {}}, status=403)
         if is_cross_site(request):
             return web.json_response({"status": "error", "message": "Cross-site request blocked",
                                       "detail": "Cross-site request blocked"}, status=403)

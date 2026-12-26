@@ -2,6 +2,12 @@
 
 ---
 
+## 2026-12-26（v1.93.4: POST の API でホスト名を検査）
+
+- v1.93.3 の他サイト対策は、DNS リバインディング（攻撃者のドメインの指す先をこの PC に切り替える手口）では同じサイトに見えるため通っていた。`net_guard.same_site` で先に Host を検査し、localhost・IP アドレス・`CCC_MCP_ALLOWED_HOSTS` の名前だけを通す（MCP の設定画面と同じ `security.host_allowed`）。
+- PC 名や独自ドメインで開いている場合は `.env` への追加が必要。画面には日英中で案内を出す（`err.hostNotAllowed`）。GET の API は対象外。
+- 確認: 試験用サーバーで9通りの Host / Origin、Chromium で別ドメイン・許可した名前・127.0.0.1。
+
 ## 2026-12-26（v1.93.3: Comfy Registry の指摘 ssrf / cross-site-scripting への対策）
 
 - v1.93.2 の判定は `policy-v0.10: ssrf, cross-site-scripting`（v1.88.0・v1.90.0 では `credential-exfiltration`・`arbitrary-file-launch` も）。指摘箇所の説明は無いため、コードを見直して見つけた弱点を直した。
