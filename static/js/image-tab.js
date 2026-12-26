@@ -588,11 +588,11 @@ class ImageTab {
         const selLayer = this.hasSelectedTextLayer() ? this._selectTool.getSelectedLayer() : null;
         const current = selLayer ? selLayer.textProps.fontFamily : this._textTool.fontFamily;
         if (families.length === 0) {
-            sel.innerHTML = `<option value="${current}">${t("image.fontListEmpty", current)}</option>`;
+            sel.innerHTML = `<option value="${_esc(current)}">${_esc(t("image.fontListEmpty", current))}</option>`;
             return;
         }
         const list = families.includes(current) ? families : [current, ...families];
-        sel.innerHTML = list.map(f => `<option value="${f}" ${f === current ? "selected" : ""}>${f}</option>`).join("");
+        sel.innerHTML = list.map(f => `<option value="${_esc(f)}" ${f === current ? "selected" : ""}>${_esc(f)}</option>`).join("");
     }
 
     async _checkBiRefNetAvailability() {
@@ -1017,12 +1017,12 @@ class ImageTab {
             el.innerHTML = `
                 <div class="ie-opt-group">
                     <label>Color</label>
-                    <input type="color" id="ie-text-color" value="${p.color}"
+                    <input type="color" id="ie-text-color" value="${_esc(p.color)}"
                         style="width:30px;height:24px;padding:0;border:1px solid var(--it-border);cursor:pointer;border-radius:3px;">
                 </div>
                 <div class="ie-opt-group">
                     <label>Size</label>
-                    <input type="number" id="ie-text-size" value="${p.fontSize}"
+                    <input type="number" id="ie-text-size" value="${_esc(p.fontSize)}"
                         min="6" max="500" style="width:56px;" class="ie-opt-input">
                 </div>
                 <div class="ie-opt-group" style="gap:2px;">
@@ -1032,10 +1032,10 @@ class ImageTab {
                     <button class="it-btn it-btn-sm ${this._textFontSource==="favorites" ?"ie-opt-active":""}" id="ie-text-fsrc-favorites">Cat</button>
                     <select id="ie-text-font-cat" class="ie-opt-select" style="width:80px;display:${this._textFontSource==="favorites"?"":"none"};">
                         <option value="">${t("layout.fontCatAll")}</option>
-                        ${this._getFavoriteCategories().map(c => `<option value="${c}" ${this._textFontFavCat===c?"selected":""}>${this._fontCatLabel(c)}</option>`).join("")}
+                        ${this._getFavoriteCategories().map(c => `<option value="${_esc(c)}" ${this._textFontFavCat===c?"selected":""}>${_esc(this._fontCatLabel(c))}</option>`).join("")}
                     </select>
                     <select id="ie-text-font" class="ie-opt-select" style="min-width:120px;">
-                        <option value="${p.fontFamily}">${p.fontFamily}</option>
+                        <option value="${_esc(p.fontFamily)}">${_esc(p.fontFamily)}</option>
                     </select>
                 </div>
                 <div class="ie-opt-group" style="gap:4px;">
@@ -1101,7 +1101,7 @@ class ImageTab {
                 ${!isSvg ? `` : `
                 <div class="ie-opt-group" style="gap:4px;">
                     <input type="file" id="ie-text3d-svg-file" accept=".svg,image/svg+xml" style="font-size:11px;max-width:120px;">
-                    <span id="ie-text3d-svg-filename" style="font-size:11px;color:var(--text-secondary);">${t3.svgFileName || t("layout.text3dSvgFileNoneLabel")}</span>
+                    <span id="ie-text3d-svg-filename" style="font-size:11px;color:var(--text-secondary);">${_esc(t3.svgFileName || t("layout.text3dSvgFileNoneLabel"))}</span>
                 </div>
                 <div class="ie-opt-group">
                     <label style="font-size:11px;">${t("layout.text3dSvgSizeLabel")}</label>
@@ -1713,11 +1713,11 @@ class ImageTab {
             </div>
             <div class="ie-props-row" style="flex-direction:column;align-items:stretch;">
                 <label>Positive Prompt</label>
-                <textarea id="ie-sel-i2i-positive" rows="3" style="width:100%;box-sizing:border-box;resize:vertical;font-size:12px;">${this._selectI2IPositive}</textarea>
+                <textarea id="ie-sel-i2i-positive" rows="3" style="width:100%;box-sizing:border-box;resize:vertical;font-size:12px;">${_esc(this._selectI2IPositive)}</textarea>
             </div>
             <div class="ie-props-row" style="flex-direction:column;align-items:stretch;">
                 <label>Negative Prompt</label>
-                <textarea id="ie-sel-i2i-negative" rows="3" style="width:100%;box-sizing:border-box;resize:vertical;font-size:12px;">${this._selectI2INegative}</textarea>
+                <textarea id="ie-sel-i2i-negative" rows="3" style="width:100%;box-sizing:border-box;resize:vertical;font-size:12px;">${_esc(this._selectI2INegative)}</textarea>
             </div>
             <div class="ie-props-row">
                 <label>Denoise</label>
@@ -1908,7 +1908,7 @@ class ImageTab {
                 <div class="ie-props-row">
                     <label>Brush</label>
                     <span style="font-size:11px;color:var(--it-text-secondary);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"
-                        title="${t.brushName ?? "Circle"}">${t.brushName ?? "Circle"}</span>
+                        title="${_esc(t.brushName ?? "Circle")}">${_esc(t.brushName ?? "Circle")}</span>
                     <button class="it-btn it-btn-sm" id="ie-mask-select-brush" style="font-size:10px;padding:1px 6px;flex-shrink:0;" ${this._abrAvailable ? "" : "disabled"}>Select</button>
                     ${t.brushImage ? `<button class="it-btn it-btn-sm" id="ie-mask-clear-brush" style="font-size:10px;padding:1px 5px;flex-shrink:0;">✕</button>` : ""}
                 </div>
@@ -2038,11 +2038,11 @@ class ImageTab {
             body.innerHTML = `
                 <div class="ie-props-row" style="flex-direction:column;align-items:stretch;">
                     <label>Positive Prompt</label>
-                    <textarea id="ie-inpaint-positive" rows="3" style="width:100%;resize:vertical;font-size:12px;">${this._inpaintPositive}</textarea>
+                    <textarea id="ie-inpaint-positive" rows="3" style="width:100%;resize:vertical;font-size:12px;">${_esc(this._inpaintPositive)}</textarea>
                 </div>
                 <div class="ie-props-row" style="flex-direction:column;align-items:stretch;">
                     <label>Negative Prompt</label>
-                    <textarea id="ie-inpaint-negative" rows="3" style="width:100%;resize:vertical;font-size:12px;">${this._inpaintNegative}</textarea>
+                    <textarea id="ie-inpaint-negative" rows="3" style="width:100%;resize:vertical;font-size:12px;">${_esc(this._inpaintNegative)}</textarea>
                 </div>
                 <div class="ie-props-row">
                     <label>Grow Mask By</label>
@@ -2114,11 +2114,11 @@ class ImageTab {
                 </div>
                 <div class="ie-props-row" style="flex-direction:column;align-items:stretch;">
                     <label>Positive Prompt</label>
-                    <textarea id="ie-outpaint-positive" rows="3" style="width:100%;box-sizing:border-box;resize:vertical;font-size:12px;">${this._outpaintPositive}</textarea>
+                    <textarea id="ie-outpaint-positive" rows="3" style="width:100%;box-sizing:border-box;resize:vertical;font-size:12px;">${_esc(this._outpaintPositive)}</textarea>
                 </div>
                 <div class="ie-props-row" style="flex-direction:column;align-items:stretch;">
                     <label>Negative Prompt</label>
-                    <textarea id="ie-outpaint-negative" rows="3" style="width:100%;box-sizing:border-box;resize:vertical;font-size:12px;">${this._outpaintNegative}</textarea>
+                    <textarea id="ie-outpaint-negative" rows="3" style="width:100%;box-sizing:border-box;resize:vertical;font-size:12px;">${_esc(this._outpaintNegative)}</textarea>
                 </div>
                 <div class="ie-props-row">
                     <label>Grow Mask By</label>
@@ -2375,8 +2375,8 @@ class ImageTab {
         body.innerHTML = `
             <div class="ie-props-row">
                 <label>${def.label}</label>
-                <input type="range" id="ie-adj-value" min="${def.min}" max="${def.max}" step="${def.step}" value="${layer.adjValue}">
-                <span id="ie-adj-value-lbl">${layer.adjValue}</span>
+                <input type="range" id="ie-adj-value" min="${def.min}" max="${def.max}" step="${def.step}" value="${_esc(layer.adjValue)}">
+                <span id="ie-adj-value-lbl">${_esc(layer.adjValue)}</span>
             </div>
         `;
         document.getElementById("ie-adj-value")?.addEventListener("input", e => {
@@ -2405,7 +2405,7 @@ class ImageTab {
             </div>
             <div class="ie-props-row">
                 <label>Color</label>
-                <input type="color" id="ie-draw-color" value="${t.color}"
+                <input type="color" id="ie-draw-color" value="${_esc(t.color)}"
                     style="width:36px;height:24px;padding:0;border:1px solid var(--it-border);cursor:pointer;border-radius:3px;flex-shrink:0;">
                 <button class="it-btn it-btn-sm${this._eyedropperActive ? " ie-opt-active" : ""}" id="ie-draw-eyedropper"
                     title="Eyedropper" style="flex-shrink:0;padding:2px 6px;display:flex;align-items:center;justify-content:center;">${EYEDROPPER_ICON_SVG}</button>
@@ -2432,7 +2432,7 @@ class ImageTab {
             <div class="ie-props-row">
                 <label>Brush</label>
                 <span style="font-size:11px;color:var(--it-text-secondary);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"
-                    title="${t.brushName ?? "Circle"}">${t.brushName ?? "Circle"}</span>
+                    title="${_esc(t.brushName ?? "Circle")}">${_esc(t.brushName ?? "Circle")}</span>
                 <button class="it-btn it-btn-sm" id="ie-draw-select-brush" title="B" style="font-size:10px;padding:1px 6px;flex-shrink:0;" ${this._abrAvailable ? "" : "disabled"}>Select</button>
                 ${t.brushImage ? `<button class="it-btn it-btn-sm" id="ie-draw-clear-brush" style="font-size:10px;padding:1px 5px;flex-shrink:0;">✕</button>` : ""}
             </div>
@@ -2527,7 +2527,7 @@ class ImageTab {
             ${!isGradient ? `
             <div class="ie-props-row">
                 <label>Color</label>
-                <input type="color" id="ie-fill-color" value="${t.color}"
+                <input type="color" id="ie-fill-color" value="${_esc(t.color)}"
                     style="width:36px;height:24px;padding:0;border:1px solid var(--it-border);cursor:pointer;border-radius:3px;flex-shrink:0;">
             </div>` : `
             <div class="ie-props-row">

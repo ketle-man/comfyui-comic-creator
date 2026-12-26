@@ -8,6 +8,7 @@
 // ============================================================
 
 import { t } from '../i18n.js';
+import { _escHtml } from './21-script-tab.js';
 import { getPanelLayerSvg } from './04b-layer-panel-render.js';
 import { savePanelSvg } from './07-pages.js';
 import {
@@ -293,7 +294,7 @@ async function _fontMgrLoadSystemFonts() {
         _fontMgrSyncCustomFontSelects();
     } catch (err) {
         if (statusEl) statusEl.textContent = t('fontsel.fetchFailed', err.message);
-        if (listEl) listEl.innerHTML = `<p class="empty-message">${t('fontsel.fetchFailed', err.message)}</p>`;
+        if (listEl) listEl.innerHTML = `<p class="empty-message">${_escHtml(t('fontsel.fetchFailed', err.message))}</p>`;
     }
 }
 

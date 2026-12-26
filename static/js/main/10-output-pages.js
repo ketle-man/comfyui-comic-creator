@@ -14,6 +14,7 @@
 // ============================================================
 
 import { t } from '../i18n.js';
+import { _escHtml } from './21-script-tab.js';
 import { dbGet, dbPut, dbGetAll, dbGetAllPagesMeta, readFileAsDataURL, readFileAsText, svgTextToDataUrl } from './00-db.js';
 import { buildMergedSvg, renderPageSelector } from './07-pages.js';
 import { renderTemplateList } from './06c-template-wizard.js';
@@ -447,13 +448,13 @@ async function renderOutputPageList(resetOrder = false) {
         const inputVal = _pageOrderInput[pageName] != null ? _pageOrderInput[pageName] : '';
         const orderInputHtml = filtered ? '' : `
             <input type="number" class="output-page-order-input${inputVal !== '' ? ' has-value' : ''}"
-                   min="1" max="${_pageOrder.length}" value="${inputVal}"
+                   min="1" max="${_pageOrder.length}" value="${_escHtml(inputVal)}"
                    title="${t('page.orderInputTitle')}" />`;
 
         li.innerHTML = `
             <span class="output-page-num">${displayNum}</span>
             ${orderInputHtml}
-            <span class="output-page-name" title="${pageName}">${pageName}</span>
+            <span class="output-page-name" title="${_escHtml(pageName)}">${_escHtml(pageName)}</span>
         `;
 
         // 番号入力欄のイベント

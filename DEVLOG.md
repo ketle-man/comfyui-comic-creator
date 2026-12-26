@@ -2,6 +2,17 @@
 
 ---
 
+## 2026-12-26（v1.93.3: Comfy Registry の指摘 ssrf / cross-site-scripting への対策）
+
+- v1.93.2 の判定は `policy-v0.10: ssrf, cross-site-scripting`（v1.88.0・v1.90.0 では `credential-exfiltration`・`arbitrary-file-launch` も）。指摘箇所の説明は無いため、コードを見直して見つけた弱点を直した。
+- **XSS（画面）**: ページ名・グループ名・テンプレート名・フォルダ名・フォント名・サムネイル・プロンプトなどを、エスケープせずに `innerHTML` へ入れていた。バックアップ ZIP や作品データの中身で任意のスクリプトが動いた。
+- **XSS（サーバー）**: `save-auto-image` が `.html` なども保存できたので、画像の拡張子に限定。保存した SVG 等の配信に CSP（sandbox）と nosniff を付け、直接開いてもスクリプトが動かないようにした。
+- **SSRF**: 画面から渡される接続先を、localhost の決まったポートに限定（`py/net_guard.py`）。追加は `.env` の `CCC_LOCAL_SERVICE_PORTS` だけ。URL はホストとポートから組み立て直す。
+- **キー漏えい**: `UNSLOTH_API_KEY` は Unsloth のポート（8888、または `UNSLOTH_BASE_URL`）にだけ送る。Eagle 送信は、プラグイン直下の `.env` 等を指定できたのを、生成画像・ComfyUI の `/view`・data URL に限定。
+- **CSRF**: POST の API は、ほかのサイトのページからの要求を 403 にする（Sec-Fetch-Site、無ければ Origin と Host）。
+- **不具合の修正**: Nanobanana（Gemini API）の生成画像を Eagle へ自動登録すると、保存先の取り違えで必ず失敗していた。
+- 確認: 別ポートの試験用サーバーで API 19通り。細工したデータでの Playwright は、修正前は5件のスクリプトが動き、修正後は0件。実機の ComfyUI でも、Unsloth・Ollama への中継、VRAM の確認、遮断（未許可ポート・`.env`・他サイト）、全12タブの表示（エラー0件）を確認。Eagle への実際の登録は未確認。
+
 ## 2026-12-24（v1.93.2: ComfyUI の API を `/api` 付きで呼ぶ）
 
 - ComfyUI v0.50.0 から `/api` なしの呼び出しは非推奨（廃止は早くても6か月後）。ComfyUI 本体の API と、`/mask_editor/`・`/pose_library/`・`/snapref_moss/` を `/api` 付きに変更（JS 10ファイル、`py/ccc.py`、`py/mcp_server/tools.py`）。
