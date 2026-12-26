@@ -2,6 +2,12 @@
 
 ---
 
+## 2026-12-26（v1.93.5: 読み取りの API と保存ファイルでもホスト名を検査）
+
+- v1.93.4 の検査は POST だけだったため、DNS リバインディングで生成履歴・保存画像・G'MIC のパスなどを読めた。検査を aiohttp の middleware（`net_guard.host_guard`）に移し、`/api/ccc/` 全体と、保存ファイルの配信（`/ccc_assets` など5つ）に効くようにした。
+- 画面（`/ccc`）と `/ccc_static` は対象外。`/ccc/mcp` は従来のトークンと Origin の検査のまま。ComfyUI 本体の API（`/view`・`/history` など）は CC では守れない。
+- 確認: 試験用サーバーで12の URL × 5つの Host、POST、CSP、全12タブの表示。
+
 ## 2026-12-26（v1.93.4: POST の API でホスト名を検査）
 
 - v1.93.3 の他サイト対策は、DNS リバインディング（攻撃者のドメインの指す先をこの PC に切り替える手口）では同じサイトに見えるため通っていた。`net_guard.same_site` で先に Host を検査し、localhost・IP アドレス・`CCC_MCP_ALLOWED_HOSTS` の名前だけを通す（MCP の設定画面と同じ `security.host_allowed`）。

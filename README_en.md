@@ -225,8 +225,8 @@ Comfy Registry may show a version of this node as "Flagged" or "Pending" (waitin
 
 - The scan also reports reading environment variables (such as API keys in `.env`), network access (such as image generation APIs) and bundled libraries.
 - The server connects to local services (Ollama, LM Studio, Unsloth, Eagle) only on localhost and their standard ports (11434, 1234, 8888, 41595). To use another port, add `CCC_LOCAL_SERVICE_PORTS=1235` (comma-separated for several) to the `.env` file directly under this folder and restart ComfyUI. If Unsloth runs on another port, set `UNSLOTH_BASE_URL=http://localhost:9000` instead (`UNSLOTH_API_KEY` is sent only to that port).
-- If you open ComfyUI by a PC name or your own domain (for example `http://mypc.local:8188`), add `CCC_MCP_ALLOWED_HOSTS=mypc.local` (comma-separated for several) to `.env` and restart ComfyUI. Until then, saving and generating are refused. This is not needed for `localhost` or IP addresses.
-- v1.93.2 and earlier could run scripts hidden in, for example, a crafted backup file. Please use **v1.93.4 or later**.
+- If you open ComfyUI by a PC name or your own domain (for example `http://mypc.local:8188`), add `CCC_MCP_ALLOWED_HOSTS=mypc.local` (comma-separated for several) to `.env` and restart ComfyUI. Until then, saving, generating, and showing assets and saved images are refused. This is not needed for `localhost` or IP addresses.
+- v1.93.2 and earlier could run scripts hidden in, for example, a crafted backup file. Please use **v1.93.5 or later**.
 - If you cannot install from the Registry or ComfyUI Manager, use "Manual installation" or "Install via Git URL" above. All source code is available in this repository.
 
 ## Optional setup
@@ -373,7 +373,7 @@ See the in-app **Help** tab (available in Japanese, English, and Chinese, with s
 
 ## Manual
 
-A text-only beginner manual (for v1.93.4) is included: Japanese in [docs/manual/ja/](docs/manual/ja/), English in [docs/manual/en/](docs/manual/en/), and Simplified Chinese in [docs/manual/zh/](docs/manual/zh/). Start from `00_Contents.md` (English), `00_目次.md` (Japanese), or `00_目录.md` (Chinese).
+A text-only beginner manual (for v1.93.5) is included: Japanese in [docs/manual/ja/](docs/manual/ja/), English in [docs/manual/en/](docs/manual/en/), and Simplified Chinese in [docs/manual/zh/](docs/manual/zh/). Start from `00_Contents.md` (English), `00_目次.md` (Japanese), or `00_目录.md` (Chinese).
 
 The illustrated EPUB edition (Japanese, English, Chinese) is available in [this shared Google Drive folder](https://drive.google.com/drive/folders/1FE3RyYejQftbsK1kBnFwEi1SEjfJHF4Z).
 
