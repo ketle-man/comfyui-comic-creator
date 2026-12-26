@@ -19,6 +19,7 @@
 // ============================================================
 
 import { t } from '../i18n.js';
+import { _escHtml } from './21-script-tab.js';
 import { dbPut, dbGet, dbGetAllPagesMeta, _enqueueActivePageSave, _waitForActivePageSaveQueue } from './00-db.js';
 import {
     selectPanel, handleInsertImageFromLocal, initDragAndDrop, updatePanelSelectDropdown,
@@ -321,12 +322,12 @@ async function renderPageThumbGrid() {
         let thumbHtml = '<div class="page-thumb-card-thumb page-thumb-card-thumb-empty">No Image</div>';
         try {
             const dataUrl = await _getOrBuildPageThumb(pageMeta, 'pages');
-            if (dataUrl) thumbHtml = `<div class="page-thumb-card-thumb"><img src="${dataUrl}" loading="lazy" /></div>`;
+            if (dataUrl) thumbHtml = `<div class="page-thumb-card-thumb"><img src="${_escHtml(dataUrl)}" loading="lazy" /></div>`;
         } catch (e) { /* サムネイル生成失敗は無視 */ }
 
         card.innerHTML = `
             ${thumbHtml}
-            <div class="page-thumb-card-name" title="${pageMeta.name}">${pageMeta.name}</div>
+            <div class="page-thumb-card-name" title="${_escHtml(pageMeta.name)}">${_escHtml(pageMeta.name)}</div>
         `;
         card.addEventListener('click', () => switchActivePage(pageMeta.name));
         grid.appendChild(card);
@@ -543,7 +544,7 @@ async function renderLayoutTab() {
     try {
         const pageRecord = await dbGet('pages', state.activePage.name);
         if (!pageRecord || !pageRecord.svgContent) {
-            previewContainer.innerHTML = `<p>${t('page.msgPageDataNotFound', state.activePage.name)}</p>`;
+            previewContainer.innerHTML = `<p>${_escHtml(t('page.msgPageDataNotFound', state.activePage.name))}</p>`;
             return;
         }
 

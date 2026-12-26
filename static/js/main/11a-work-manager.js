@@ -517,7 +517,7 @@ async function renderWorkList() {
         item.dataset.workName = name;
         if (_workSelected === name) item.classList.add('selected');
         item.title = name;
-        item.innerHTML = `${activeBadge}${_escHtml(name)} <span style="color:var(--text-secondary); font-size:11px;">${t('page.workCardInfo', meta.width, meta.height, pages.length)}</span>`;
+        item.innerHTML = `${activeBadge}${_escHtml(name)} <span style="color:var(--text-secondary); font-size:11px;">${_escHtml(t('page.workCardInfo', meta.width, meta.height, pages.length))}</span>`;
         item.addEventListener('click', () => {
             // 再クリックで選択解除（ページ一覧は全ページ表示に戻る）
             _workSelected = (_workSelected === name) ? null : name;

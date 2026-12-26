@@ -224,7 +224,8 @@ Comfy Registry の審査で、このノードのバージョンが「Flagged」�
 | `nvidia-smi` | 画像生成の前などに、空き VRAM を調べるとき | 決まった引数で空き容量を読み取るだけです |
 
 - 自動検査では、ほかに環境変数の読み取り（`.env` の API キーなど）、ネットワーク通信（画像生成 API など）、同梱ライブラリも検出されます。
-- v1.82.1 以前は G'MIC Qt のパスの検証が不十分でした。**v1.82.2 以降**をお使いください。
+- サーバーから接続するローカルのサービス（Ollama・LM Studio・Unsloth・Eagle）は、localhost の標準のポート（11434・1234・8888・41595）に限っています。ほかのポートを使う場合は、このフォルダ直下の `.env` に `CCC_LOCAL_SERVICE_PORTS=1235`（複数はカンマ区切り）を追加し、ComfyUI を再起動してください。Unsloth のポートを変えている場合は `UNSLOTH_BASE_URL=http://localhost:9000` のように指定します（`UNSLOTH_API_KEY` はこのポートにだけ送ります）。
+- v1.93.2 以前には、細工したバックアップなどを読み込むとスクリプトが動く弱点がありました。**v1.93.3 以降**をお使いください。
 - Registry や ComfyUI Manager からインストールできない場合は、上の「手動インストール」か「Install via Git URL」をお使いください。ソースコードはすべてこのリポジトリで確認できます。
 
 ## 任意設定
@@ -371,7 +372,7 @@ claude mcp add --transport http comic-creator http://127.0.0.1:8188/ccc/mcp --he
 
 ## マニュアル
 
-画像なしの入門マニュアル（v1.93.2対応）を同梱しています。日本語は [docs/manual/ja/](docs/manual/ja/)、英語は [docs/manual/en/](docs/manual/en/)、中国語（簡体字）は [docs/manual/zh/](docs/manual/zh/) です。目次は各フォルダの `00_目次.md`（英語は `00_Contents.md`、中国語は `00_目录.md`）から。
+画像なしの入門マニュアル（v1.93.3対応）を同梱しています。日本語は [docs/manual/ja/](docs/manual/ja/)、英語は [docs/manual/en/](docs/manual/en/)、中国語（簡体字）は [docs/manual/zh/](docs/manual/zh/) です。目次は各フォルダの `00_目次.md`（英語は `00_Contents.md`、中国語は `00_目录.md`）から。
 
 画像入りの EPUB 版（日本語・英語・中国語）は [Google ドライブの共有フォルダ](https://drive.google.com/drive/folders/1FE3RyYejQftbsK1kBnFwEi1SEjfJHF4Z) で公開しています。
 

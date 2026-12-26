@@ -101,7 +101,7 @@ function renderAssetTree(folders, containerId = 'asset-tree') {
         folderTitle.className = 'asset-folder';
         folderTitle.innerHTML = `
             <span class="asset-folder-icon">▼</span>
-            <span class="asset-folder-name">${folder.displayName || folder.name}</span>
+            <span class="asset-folder-name">${_escHtml(folder.displayName || folder.name)}</span>
         `;
 
         const assetList = document.createElement('div');

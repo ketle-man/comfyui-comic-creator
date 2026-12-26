@@ -9,6 +9,7 @@
 // ============================================================
 
 import { t } from '../i18n.js';
+import { _escHtml } from './21-script-tab.js';
 import { dbGet, dbPut, dbGetAll, dbDelete, dbGetAllPagesMeta } from './00-db.js';
 import { loadPages, renderPageSelector, updateLayoutPageNav } from './07-pages.js';
 import {
@@ -401,7 +402,7 @@ async function renamePageInMgr(oldName) {
     dialog.style.cssText = 'background:var(--bg-secondary);border:1px solid var(--border-color);border-radius:8px;padding:24px;min-width:320px;max-width:480px;width:90%;';
     dialog.innerHTML = `
         <h3 style="margin:0 0 16px;font-size:15px;">${t('page.renameHeader')}</h3>
-        <input type="text" id="pagemgr-rename-input" value="${oldName}"
+        <input type="text" id="pagemgr-rename-input" value="${_escHtml(oldName)}"
             style="width:100%;box-sizing:border-box;padding:6px 8px;font-size:14px;border:1px solid var(--border-color);border-radius:4px;background:var(--bg-primary);color:var(--text-primary);" />
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
             <button id="pagemgr-rename-cancel" class="btn secondary">${t('common.cancel')}</button>
@@ -720,7 +721,7 @@ async function renderPageMgrGrid() {
         let thumbHtml = '<div class="pagemgr-card-thumb pagemgr-card-thumb-empty">No Image</div>';
         try {
             const dataUrl = await _getOrBuildPageThumb(pageMeta, isTrash ? 'trash' : 'pages');
-            if (dataUrl) thumbHtml = `<div class="pagemgr-card-thumb"><img src="${dataUrl}" loading="lazy" /></div>`;
+            if (dataUrl) thumbHtml = `<div class="pagemgr-card-thumb"><img src="${_escHtml(dataUrl)}" loading="lazy" /></div>`;
         } catch (e) { /* サムネイル生成失敗は無視 */ }
         const page = pageMeta;
 
@@ -732,12 +733,12 @@ async function renderPageMgrGrid() {
             }
         } else {
             const group = _pageMgrGroups.groupOf(page.name);
-            if (group) groupBadge = `<div class="pagemgr-card-group">${group}</div>`;
+            if (group) groupBadge = `<div class="pagemgr-card-group">${_escHtml(group)}</div>`;
         }
 
         card.innerHTML = `
             ${thumbHtml}
-            <div class="pagemgr-card-name" title="${page.name}">${page.name}</div>
+            <div class="pagemgr-card-name" title="${_escHtml(page.name)}">${_escHtml(page.name)}</div>
             ${groupBadge}
         `;
 

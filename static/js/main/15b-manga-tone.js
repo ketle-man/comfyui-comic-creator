@@ -9,6 +9,7 @@
 // ============================================================
 
 import { t } from '../i18n.js';
+import { _escHtml } from './21-script-tab.js';
 import { pushHistory, savePanelSvg } from './07-pages.js';
 import { saveOverlaySvg } from './09b-balloon-shapes.js';
 import { insertImage, getBoundingBoxFromPoints } from './08-panels-images.js';
@@ -985,7 +986,7 @@ async function mangaEffectsOpen() {
             <button type="button" id="me-close-btn" class="tsm-close-btn" title="${t('common.close')}">×</button>
         </div>
         <div class="tsm-body" style="display:flex; flex-direction:column; gap:10px; padding:12px; overflow:auto;">
-            <span style="font-size:12px; white-space:nowrap;"><span>${t('layout.maskTargetLabel')}</span> <span id="me-target-label" style="color:var(--text-secondary);">${_mangaTargetRegionLabel(region)}</span></span>
+            <span style="font-size:12px; white-space:nowrap;"><span>${t('layout.maskTargetLabel')}</span> <span id="me-target-label" style="color:var(--text-secondary);">${_escHtml(_mangaTargetRegionLabel(region))}</span></span>
 
             <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-start;">
                 <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">

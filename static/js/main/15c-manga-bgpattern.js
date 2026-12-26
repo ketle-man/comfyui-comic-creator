@@ -7,6 +7,7 @@
 // ============================================================
 
 import { t } from '../i18n.js';
+import { _escHtml } from './21-script-tab.js';
 import {
     _mangaGetTargetRegion, _mangaTargetRegionLabel, _mangaCanvasSizeForRegion,
     _mangaInsertGeneratedToRegion, _mangaDrawCheckerboard, _mangaHexToRgb,
@@ -326,7 +327,7 @@ async function mangaBgPatternOpen() {
         </div>
         <div class="tsm-body" style="display:flex; gap:12px; padding:12px; min-height:0;">
             <div style="flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; gap:6px;">
-                <span style="font-size:12px; white-space:nowrap;"><span>${t('layout.maskTargetLabel')}</span> <span style="color:var(--text-secondary);">${_mangaTargetRegionLabel(region)}</span></span>
+                <span style="font-size:12px; white-space:nowrap;"><span>${t('layout.maskTargetLabel')}</span> <span style="color:var(--text-secondary);">${_escHtml(_mangaTargetRegionLabel(region))}</span></span>
                 <div class="seg-group" id="bp-preview-bg-group" style="align-self:flex-start; flex-shrink:0;">
                     <button type="button" class="seg-btn" id="bp-preview-bg-image-btn" style="display:none;">${t('layout.mangaPreviewBgImage')}</button>
                     <button type="button" class="seg-btn" id="bp-preview-bg-default-btn">${t('layout.mangaPreviewBgDefault')}</button>

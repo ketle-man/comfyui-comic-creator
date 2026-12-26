@@ -19,7 +19,7 @@ from server import PromptServer
 
 from pathlib import Path as _Path
 from urllib.parse import urlparse as _urlparse
-from urllib.parse import quote as _urlquote
+from urllib.parse import quote as _urlquote, unquote as _urlunquote
 
 from . import gemini_chat
 from .config import (
@@ -31,6 +31,8 @@ from .config import (
     VALID_VIDEO_EXTENSIONS, MAX_VIDEO_UPLOAD_BYTES,
     MAX_JSON_IMAGE_UPLOAD_BYTES, MAX_PSD_UPLOAD_BYTES,
 )
+
+from . import net_guard
 
 # ─── Security helpers ─────────────────────────────────────────────────────────
 
@@ -45,24 +47,12 @@ def _safe_path(base_dir, untrusted: str):
         raise ValueError(f"パストラバーサルを検出: {untrusted!r}")
     return dest
 
-_ALLOWED_LOCALHOST = {'localhost', '127.0.0.1', '::1', '[::1]'}
-
-def _validate_local_url(url: str, param_name: str = 'url') -> str:
-    """URL がローカルホストを指しているか検証する。"""
+def _local_service_base(url, ports, param: str = 'url') -> str:
+    """ローカルのサービスの URL を検証し、ホストとポートだけから組み立て直した URL を返す（net_guard 参照）。"""
     try:
-        p = _urlparse(url)
-        if p.scheme not in ('http', 'https'):
-            raise CCCError('url_invalid_scheme', f"{param_name}: スキームは http/https のみ許可", param=param_name)
-        if p.username or p.password:
-            raise CCCError('url_has_credentials', f"{param_name}: 認証情報つきURLは禁止", param=param_name)
-        host = (p.hostname or '').lower()
-        if host not in _ALLOWED_LOCALHOST:
-            raise CCCError('url_not_localhost', f"{param_name}: ローカルホスト以外への接続は禁止", param=param_name)
-    except CCCError:
-        raise
-    except Exception:
-        raise CCCError('url_invalid', f"{param_name}: 無効なURL", param=param_name)
-    return url
+        return net_guard.local_service_base(url, ports, param)[0]
+    except net_guard.BlockedUrl as e:
+        raise CCCError(e.code, str(e), **e.params)
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
@@ -1659,6 +1649,9 @@ async def handle_save_auto_image(request):
         OUTPUT_AUTO_DIR.mkdir(parents=True, exist_ok=True)
         if not filename:
             filename = datetime.now().strftime('Auto_%Y%m%d_%H%M%S_%f')[:-3] + '.png'
+        # 同一オリジンで配信されるため、画像以外（.html・.svg 等）を置かせない
+        if os.path.splitext(filename)[1].lower() not in ('.png', '.jpg', '.jpeg', '.webp', '.gif'):
+            return web.json_response({'status': 'error', 'message': 'unsupported file type'}, status=400)
         dest = _safe_path(OUTPUT_AUTO_DIR, filename)
         dest.write_bytes(img_bytes)
         return web.json_response({'status': 'ok', 'url': f'/ccc_auto_output/{dest.name}', 'filename': dest.name})
@@ -1743,9 +1736,8 @@ async def handle_auto_gemini_text(request):
 # キーが未設定ならヘッダー無しで中継する（Unsloth側の Keyless API access →「Chat and inference」が
 # オンなら動く。Workflow Studio の unsloth_routes.py と同じ挙動）。
 # /v1/systemone は意思決定モデル（Decision API、static/js/decision-client.js）。
-# キーを含むリクエストを任意ホストへ送らせないため、宛先はループバックに限定する（SSRF対策）。
+# 宛先はループバックの決まったポートに限り、キーは Unsloth のポートにだけ付ける（SSRF・キー漏えい対策。net_guard.py）。
 _AUTO_UNSLOTH_ALLOWED_PATHS = {'/v1/models', '/v1/chat/completions', '/v1/systemone'}
-_AUTO_UNSLOTH_ALLOWED_HOSTS = {'localhost', '127.0.0.1', '::1'}
 _AUTO_UNSLOTH_KEYLESS_REJECTED = (
     'Unsloth rejected the request without an API key (HTTP 401). Either add UNSLOTH_API_KEY=... to the .env '
     'file in the plugin folder and restart ComfyUI, or turn on Keyless API access -> "Chat and inference" '
@@ -1756,17 +1748,18 @@ async def handle_auto_unsloth_proxy(request):
     """body: { baseUrl, path: '/v1/models'|'/v1/chat/completions'|'/v1/systemone', method: 'GET'|'POST', payload }"""
     try:
         body = await request.json()
-        base_url = (body.get('baseUrl') or 'http://localhost:8888').rstrip('/')
         path = body.get('path') or '/v1/models'
         method = (body.get('method') or 'GET').upper()
         payload = body.get('payload')
         if path not in _AUTO_UNSLOTH_ALLOWED_PATHS or method not in ('GET', 'POST'):
             return web.json_response({'message': 'Unsupported proxy target'}, status=400)
-        parsed = _urlparse(base_url)
-        if (parsed.scheme not in ('http', 'https') or parsed.hostname not in _AUTO_UNSLOTH_ALLOWED_HOSTS
-                or parsed.username or parsed.password):
-            return web.json_response({'message': 'Unsloth backend URL must be http(s)://localhost|127.0.0.1|::1[:port] (no credentials)'}, status=400)
-        api_key = os.environ.get('UNSLOTH_API_KEY', '').strip()
+        unsloth_port = net_guard.unsloth_port()
+        try:
+            base_url, port = net_guard.local_service_base(
+                body.get('baseUrl') or f'http://localhost:{unsloth_port}', net_guard.LLM_PORTS | {unsloth_port}, 'baseUrl')
+        except net_guard.BlockedUrl as e:
+            return web.json_response({'message': str(e)}, status=400)
+        api_key = os.environ.get('UNSLOTH_API_KEY', '').strip() if port == unsloth_port else ''
 
         def _fetch():
             data = json.dumps(payload).encode('utf-8') if payload is not None else None
@@ -1839,27 +1832,37 @@ async def handle_google_font_ttf(request):
     except Exception as e:
         return _error_response(e, status=500)
 
+def _eagle_source(url) -> tuple:
+    """Eagle に渡す画像の指定。Comic Creator が保存したファイルはパス、ComfyUI の画像は /view の URL、ほかは data URL だけ。
+    任意の URL やファイルを渡せると、Eagle を経由した外部への接続や .env 等の持ち出しに使われるため、許可リストにする。"""
+    if not isinstance(url, str):
+        raise CCCError('eagle_source_not_allowed', 'この画像は Eagle に送れません')
+    if url.startswith('data:image/'):
+        return 'addFromURL', {'url': url}
+    p = _urlparse(url)
+    if p.path in ('/api/view', '/view'):
+        # 接続先は要求の値を使わず、この ComfyUI 自身にする
+        return 'addFromURL', {'url': f'{_comfy_local_base_url()}/api/view?{p.query}'}
+    for prefix, base_dir in (('/ccc_nanobanana_output/', OUTPUT_NANOBANANA_DIR), ('/ccc_auto_output/', OUTPUT_AUTO_DIR)):
+        if p.path.startswith(prefix):
+            path = _safe_path(base_dir, _urlunquote(p.path[len(prefix):]))
+            if path.suffix.lower() not in ('.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg'):
+                break
+            if not path.is_file():
+                raise CCCError('eagle_file_not_found', f'ファイルが見つかりません: {path.name}', path=path.name)
+            return 'addFromPath', {'path': str(path)}
+    raise CCCError('eagle_source_not_allowed', 'この画像は Eagle に送れません')
+
 async def handle_eagle_add(request):
     try:
         data = await request.json()
-        raw_eagle_url = data.get('eagleUrl', 'http://localhost:41595').rstrip('/')
-        eagle_url = _validate_local_url(raw_eagle_url, 'eagleUrl')
-        image_url = data.get('url', '')
-        name = data.get('name', 'image.png')
-        tags = data.get('tags', [])
+        eagle_url = _local_service_base(data.get('eagleUrl') or 'http://localhost:41595', net_guard.EAGLE_PORTS, 'eagleUrl')
+        action, item = _eagle_source(data.get('url', ''))
+        item |= {'name': data.get('name', 'image.png'), 'tags': data.get('tags', [])}
         loop = asyncio.get_event_loop()
         def _post():
-            if image_url.startswith('/') and not image_url.startswith('//'):
-                # ローカルパスの場合: PLUGIN_DIR 配下に限定
-                rel = image_url.lstrip('/')
-                local_path = _safe_path(PLUGIN_DIR, rel)
-                if not os.path.isfile(local_path):
-                    raise CCCError('eagle_file_not_found', f'ファイルが見つかりません: {local_path}', path=str(local_path))
-                payload = json.dumps({'path': str(local_path), 'name': name, 'tags': tags}).encode('utf-8')
-                endpoint = f'{eagle_url}/api/item/addFromPath'
-            else:
-                payload = json.dumps({'url': image_url, 'name': name, 'tags': tags}).encode('utf-8')
-                endpoint = f'{eagle_url}/api/item/addFromURL'
+            endpoint = f'{eagle_url}/api/item/{action}'
+            payload = json.dumps(item).encode('utf-8')
             req = urllib.request.Request(endpoint, data=payload, headers={'Content-Type': 'application/json'}, method='POST')
             with _local_urlopen(req, timeout=10) as resp:
                 return json.loads(resp.read().decode('utf-8'))
@@ -1867,6 +1870,8 @@ async def handle_eagle_add(request):
         return web.json_response(result)
     except urllib.error.URLError as e:
         return _error_response(CCCError('eagle_connection_error', f'Eagle接続エラー: {e.reason}', reason=str(e.reason)), status=502)
+    except CCCError as e:
+        return _error_response(e, status=400)
     except Exception as e:
         return _error_response(e, status=500)
 
@@ -1967,7 +1972,7 @@ def _ollama_bases(urls):
     for raw in [_OLLAMA_DEFAULT_URL, *urls]:
         if not isinstance(raw, str) or not raw.strip():
             continue
-        base = _validate_local_url(raw.strip().rstrip('/'), 'urls')
+        base = _local_service_base(raw, net_guard.LLM_PORTS, 'urls')
         p = _urlparse(base)
         key = (p.scheme, p.port or (443 if p.scheme == 'https' else 80))
         if key in seen:
@@ -2281,6 +2286,7 @@ async def _api_get_dispatch(request):
         return await handler(request)
     return web.HTTPNotFound(reason=f"[ccc] unknown GET /api/ccc/{tail}")
 
+@net_guard.same_site
 async def _api_post_dispatch(request):
     tail = request.match_info.get("tail", "")
     handler = _DISPATCH_POST.get(tail)
@@ -2306,6 +2312,9 @@ class ComicCreator:
         app.router.add_static("/ccc_auto_output",       str(OUTPUT_AUTO_DIR))
         app.router.add_static("/ccc_gmic_temp",        str(GMIC_TEMP_DIR))
         app.router.add_static("/ccc_video_assets",     str(OUTPUT_VIDEO_DIR))
+        # API から保存できるファイル（SVG 等）は、直接開かれてもスクリプトを動かさない
+        app.on_response_prepare.append(net_guard.harden_user_files(
+            ("/ccc_assets", "/ccc_nanobanana_output", "/ccc_auto_output", "/ccc_gmic_temp", "/ccc_video_assets")))
 
         # SPA entry
         app.router.add_get("/ccc", serve_index)
@@ -2322,31 +2331,32 @@ class ComicCreator:
         app.router.add_get("/api/ccc/local-gmic/status/{job_id}", handle_local_gmic_status)
         app.router.add_get("/api/ccc/gmic/{tail:.*}",         handle_proxy_gmic)
 
-        # POST APIs
-        app.router.add_post("/api/ccc/save-nanobanana-image",    handle_save_nanobanana_image)
-        app.router.add_post("/api/ccc/save-auto-image",          handle_save_auto_image)
-        app.router.add_post("/api/ccc/auto/gemini-text",         handle_auto_gemini_text)
-        app.router.add_post("/api/ccc/auto/unsloth-proxy",       handle_auto_unsloth_proxy)
-        app.router.add_post("/api/ccc/save-group-asset",         handle_save_group_asset)
-        app.router.add_post("/api/ccc/save-image-project",       handle_save_image_project)
-        app.router.add_post("/api/ccc/delete-asset",             handle_delete_asset)
-        app.router.add_post("/api/ccc/psd/import-layers",        handle_psd_import_layers)
-        app.router.add_post("/api/ccc/psd/export-layers",        handle_psd_export_layers)
-        app.router.add_post("/api/ccc/nanobanana/generate",      handle_nanobanana_generate)
-        app.router.add_post("/api/ccc/nanobanana/native/generate", handle_nanobanana_native_generate)
-        app.router.add_post("/api/ccc/moss/generate",            handle_moss_generate)
-        app.router.add_post("/api/ccc/moss/layout-prompt",       handle_moss_layout_prompt)
+        # POST APIs（ほかのサイトのページからの要求は受け付けない）
+        guard = net_guard.same_site
+        app.router.add_post("/api/ccc/save-nanobanana-image",    guard(handle_save_nanobanana_image))
+        app.router.add_post("/api/ccc/save-auto-image",          guard(handle_save_auto_image))
+        app.router.add_post("/api/ccc/auto/gemini-text",         guard(handle_auto_gemini_text))
+        app.router.add_post("/api/ccc/auto/unsloth-proxy",       guard(handle_auto_unsloth_proxy))
+        app.router.add_post("/api/ccc/save-group-asset",         guard(handle_save_group_asset))
+        app.router.add_post("/api/ccc/save-image-project",       guard(handle_save_image_project))
+        app.router.add_post("/api/ccc/delete-asset",             guard(handle_delete_asset))
+        app.router.add_post("/api/ccc/psd/import-layers",        guard(handle_psd_import_layers))
+        app.router.add_post("/api/ccc/psd/export-layers",        guard(handle_psd_export_layers))
+        app.router.add_post("/api/ccc/nanobanana/generate",      guard(handle_nanobanana_generate))
+        app.router.add_post("/api/ccc/nanobanana/native/generate", guard(handle_nanobanana_native_generate))
+        app.router.add_post("/api/ccc/moss/generate",            guard(handle_moss_generate))
+        app.router.add_post("/api/ccc/moss/layout-prompt",       guard(handle_moss_layout_prompt))
         app.router.add_get("/api/ccc/moss/char-ref/status",      handle_moss_charref_status)
-        app.router.add_post("/api/ccc/moss/char-ref/mono-preview", handle_moss_charref_mono_preview)
-        app.router.add_post("/api/ccc/nanobanana/history/append", handle_nanobanana_history_append)
-        app.router.add_post("/api/ccc/eagle/add",                handle_eagle_add)
-        app.router.add_post("/api/ccc/vram/prepare",             handle_vram_prepare)
-        app.router.add_post("/api/ccc/app-server/settings",      handle_post_app_server_settings)
-        app.router.add_post("/api/ccc/local-gmic/settings",      handle_post_local_gmic_settings)
-        app.router.add_post("/api/ccc/local-gmic/open_in_gui_b64", handle_local_gmic_open_b64)
-        app.router.add_post("/api/ccc/local-gmic/result_b64",    handle_local_gmic_result_b64)
-        app.router.add_post("/api/ccc/video/upload",              handle_upload_video)
-        app.router.add_post("/api/ccc/gmic/{tail:.*}",           handle_proxy_gmic)
+        app.router.add_post("/api/ccc/moss/char-ref/mono-preview", guard(handle_moss_charref_mono_preview))
+        app.router.add_post("/api/ccc/nanobanana/history/append", guard(handle_nanobanana_history_append))
+        app.router.add_post("/api/ccc/eagle/add",                guard(handle_eagle_add))
+        app.router.add_post("/api/ccc/vram/prepare",             guard(handle_vram_prepare))
+        app.router.add_post("/api/ccc/app-server/settings",      guard(handle_post_app_server_settings))
+        app.router.add_post("/api/ccc/local-gmic/settings",      guard(handle_post_local_gmic_settings))
+        app.router.add_post("/api/ccc/local-gmic/open_in_gui_b64", guard(handle_local_gmic_open_b64))
+        app.router.add_post("/api/ccc/local-gmic/result_b64",    guard(handle_local_gmic_result_b64))
+        app.router.add_post("/api/ccc/video/upload",              guard(handle_upload_video))
+        app.router.add_post("/api/ccc/gmic/{tail:.*}",           guard(handle_proxy_gmic))
 
         # 組み込み MCP サーバー（POST /ccc/mcp と設定タブ用の /api/ccc/mcp/*）。py/mcp_routes.py
         # /ccc{tail} の GET catch-all より先に登録する（GET /ccc/mcp は 405 を返す）

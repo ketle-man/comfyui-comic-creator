@@ -674,7 +674,7 @@ async function renameTemplate(oldName) {
     dialog.style.cssText = 'background:var(--bg-secondary);border:1px solid var(--border-color);border-radius:8px;padding:24px;min-width:320px;max-width:480px;width:90%;';
     dialog.innerHTML = `
         <h3 style="margin:0 0 16px;font-size:15px;">${t('tmpl.renameHeader')}</h3>
-        <input type="text" id="template-rename-input" value="${oldName}"
+        <input type="text" id="template-rename-input" value="${_escHtml(oldName)}"
             style="width:100%;box-sizing:border-box;padding:6px 8px;font-size:14px;border:1px solid var(--border-color);border-radius:4px;background:var(--bg-primary);color:var(--text-primary);" />
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
             <button id="template-rename-cancel" class="btn secondary">${t('common.cancel')}</button>
