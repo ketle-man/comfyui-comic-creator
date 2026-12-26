@@ -2313,8 +2313,10 @@ class ComicCreator:
         app.router.add_static("/ccc_gmic_temp",        str(GMIC_TEMP_DIR))
         app.router.add_static("/ccc_video_assets",     str(OUTPUT_VIDEO_DIR))
         # API から保存できるファイル（SVG 等）は、直接開かれてもスクリプトを動かさない
-        app.on_response_prepare.append(net_guard.harden_user_files(
-            ("/ccc_assets", "/ccc_nanobanana_output", "/ccc_auto_output", "/ccc_gmic_temp", "/ccc_video_assets")))
+        user_files = ("/ccc_assets", "/ccc_nanobanana_output", "/ccc_auto_output", "/ccc_gmic_temp", "/ccc_video_assets")
+        app.on_response_prepare.append(net_guard.harden_user_files(user_files))
+        # API と保存ファイルは、許可したホスト名（localhost・IP・CCC_MCP_ALLOWED_HOSTS）でだけ応答する
+        app.middlewares.append(net_guard.host_guard(("/api/ccc", *user_files)))
 
         # SPA entry
         app.router.add_get("/ccc", serve_index)
