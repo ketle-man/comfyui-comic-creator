@@ -764,7 +764,7 @@ async function prepareVram(prog) {
 // ─── モード（用途別プリセット） ───
 const MODE_CHECKS = { ocr: 'ocr-use-ocr', layout: 'ocr-use-layout', merge: 'ocr-merge-containers', reread: 'ocr-use-reread', decide: 'ocr-use-decide', overall: 'ocr-use-overall', chatte: 'ocr-use-chatte' };
 
-function updateModeHint() { $('ocr-mode-hint').textContent = t(`ocr.modeHint.${$('ocr-mode').value}`); }
+function updateModeHint() { $('ocr-mode-hint').textContent = $('ocr-mode-hint').title = t(`ocr.modeHint.${$('ocr-mode').value}`); }
 
 /** プリセットを個別設定へ反映する。読み直し・判定は、使えるモデルが無ければオンにしない。change イベントは出さない（手動変更と区別するため） */
 function applyPreset(mode) {
