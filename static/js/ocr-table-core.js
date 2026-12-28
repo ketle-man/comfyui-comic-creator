@@ -156,6 +156,24 @@ function foldKana(ch) {
     const h = ch.normalize('NFD')[0].replace(/[ァ-ヶ]/, k => String.fromCharCode(k.charCodeAt(0) - 0x60));
     return SMALL[h] || h;
 }
+// カタカナの小書きが自然な並び。大きい字が普通に続くもの（タイヤ・リヤカー・ジエチル・ウエスト・テイクアウト・スポーツカーなど）は入れない
+const SMALL_RULES = [
+    [/(?<=[キシチギジビピ])ヤ/g, 'ャ'], [/(?<=[キシチニヒミリギジビピフヴテデ])ユ/g, 'ュ'], [/(?<=[キシチリギジビピ])ヨ/g, 'ョ'],
+    [/(?<=[フヴ])ア/g, 'ァ'], [/(?<=[フヴ])イ/g, 'ィ'], [/(?<=[フヴ])エ/g, 'ェ'], [/(?<=[フヴ])オ/g, 'ォ'],
+    [/(?<=[ア-ヲヴ])(?<![ャュョ])ツ(?=[カ-ヂテ-ドパピプペポ])/g, 'ッ'],
+];
+/** 大きい字で読まれたカタカナを、並びから見て自然な小書きに直す（文字数は変わらない） */
+const toSmallKana = (s) => SMALL_RULES.reduce((x, [re, to]) => x.replace(re, to), s);
+/**
+ * from を to で直した文字。小書きだけの違いは、並びから見て小書きが自然ならどちらの読み取りかに関係なく小書きにする
+ * （LightOnOCR が「レジャー」を「レジヤー」と読むことがある）。2つが同じ文字の所は変えない
+ */
+export function mergeTypo(from, to) {
+    const a = [...norm(from)], b = [...norm(to)], small = [...toSmallKana(b.join(''))], raw = [...to];
+    if (a.length !== b.length || raw.filter(ch => !/\s/.test(ch)).length !== b.length) return to;   // 全角の記号などで文字数が変わる
+    let i = -1;
+    return raw.map(ch => { if (/\s/.test(ch)) return ch; i++; return a[i] !== b[i] && foldKana(a[i]) === foldKana(b[i]) && small[i] !== b[i] ? small[i] : ch; }).join('');
+}
 let jisSet = null;
 /** 日本語の文字集合（JIS X 0208）にあるか。「烧」のような中国語の字形を見分ける */
 function inJis(ch) {
@@ -211,11 +229,17 @@ export function correctTexts(structure, source) {
     for (const { i, k, n } of cand) {   // 似ている順に1対1で割り当てる（同じ誤字のセルは同じ文字へ）
         if (doneCell.has(i) || (usedBy.has(k) && usedBy.get(k) !== n)) continue;
         doneCell.add(i); usedBy.set(k, n);
-        if (isTypoFix(n, k)) { cells[i].orig = cells[i].text; cells[i].text = pieces.get(k); }
+        if (isTypoFix(n, k)) {
+            const text = mergeTypo(cells[i].text, pieces.get(k));
+            if (norm(text) !== n) { cells[i].orig = cells[i].text; cells[i].text = text; }   // 元の文字が正しければ何もしない
+        }
         else cells[i].other = pieces.get(k);
     }
     return { ...structure, cells };
 }
+
+/** 比べるための文字。小書きの違いは correctTexts で解決済みなのでそろえる（補正の対象にならない短い文字はそのまま） */
+const compareKey = (s) => { const n = norm(s); return [...n].length < FIX_MIN_LEN ? n : toSmallKana(n); };
 
 /**
  * 行ごとの「同じ行にある文字の組」。複数行の文字を持つセルは行に分ける（1セルに品目をまとめて返すモデルと比べるため）。
@@ -227,7 +251,7 @@ function rowPairs(t) {
         row.forEach((cell, c) => {
             if (!cell || seen.has(cell)) return;
             seen.add(cell);
-            const lines = (cell.other ?? cell.text).split('\n').map(norm).filter(Boolean);
+            const lines = (cell.other ?? cell.text).split('\n').map(compareKey).filter(Boolean);
             if (lines.length) items.push({ c, lines });
         });
         const pairs = [];
