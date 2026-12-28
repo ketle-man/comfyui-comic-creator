@@ -451,8 +451,8 @@ export function cleanOverall(raw) {
 export const DECIDE_MIN_HAS = 0.3;   // VLMの容器枠で「文字がある」確率がこれ未満なら的外れな枠として除く
 export const DECIDE_MIN_CLS = 0.6;   // クラスを書き換える最低確率（未満は元のクラスのまま）
 export const DECIDE_QUESTIONS = {
-    has_text: { type: 'noul', instructions: 'Does this image contain Japanese text characters?',
-        criteria: { true: 'Japanese characters are visible.', false: 'No text, only background or artwork.' } },
+    has_text: { type: 'noul', instructions: 'Does this image contain written text in any language?',   // 「日本語の文字」と聞くと、英語のフキダシを「文字なし」として除いてしまう
+        criteria: { true: 'Letters or characters are visible.', false: 'No text, only background or artwork.' } },
     cls: { type: 'choice', instructions: 'What kind of text element is this?',
         criteria: {
             balloon: 'Text inside a speech bubble (white ellipse).',
@@ -462,13 +462,21 @@ export const DECIDE_QUESTIONS = {
         } },
 };
 
-/** 意思決定モデルを一覧から選ぶ（clef-flash → d3 → 先頭）。無ければ '' */
-export function pickDecisionModel(names) {
-    for (const re of [/clef-flash/i, /^d3/i]) {
-        const hit = names.find(n => re.test(n));
-        if (hit) return hit;
-    }
-    return names[0] || '';
+const isD3 = (n) => /(^|\/)d3(?![a-z0-9])/i.test(n), isD1 = (n) => /(^|\/)d1(?![a-z0-9])/i.test(n), isClefFlash = (n) => /clef-flash/i.test(n);
+/**
+ * 意思決定モデルを一覧（{ name, size }）から選ぶ。d3（約6GB）→ clef-flash（約10GB）→ そのほかの小さい順。無ければ ''
+ * 正解率は d3 と clef-flash でほぼ同じで、GPUのメモリに収まるかどうかで速さが大きく変わる（DEVLOG 2026-12-28）。
+ * d1 は速いが文字の有無も種類も当たらないので、自動では選ばない
+ */
+export function pickDecisionModel(models) {
+    const list = [...models].sort((a, b) => (a.size || 0) - (b.size || 0));
+    return (list.find(m => isD3(m.name)) || list.find(m => isClefFlash(m.name)) || list.find(m => !isD1(m.name)))?.name || '';
+}
+
+/** 保存されていた判定モデルを使うか。以前は clef-flash が自動で選ばれて保存されていたので、選び直した記録（picked）が無ければ選び直す */
+export function resolveDecisionModel(models, saved, picked) {
+    const keep = saved && models.some(m => m.name === saved) && (picked || !isClefFlash(saved));
+    return keep ? saved : pickDecisionModel(models);
 }
 
 /** /v1/systemone の answers → { pHas, cls, pCls }。欠けていれば null */

@@ -743,7 +743,7 @@ With WeVisOne-VL, choose the weights in "WeVisOne:" next to it. If they are miss
 
 - **Re-read text boxes from crops with another model**: crops each detected text box and reads it again with another model. Strong on vertical and decorative text; takes time per box. `ollama pull hf.co/LunarOilRig/PaddleOCR-VL-manga-GGUF:Q4_K_M` (manga-tuned PaddleOCR-VL) suits this.
 - **Re-read selected**: re-reads only the selected box (a toolbar button).
-- **Judge crops with a decision model after detection (optional)**: a vision-capable decision model judges the kind of each text box (balloon / caption / sfx / text) and drops boxes with no text. It takes time, so use it only when needed.
+- **Judge crops with a decision model after detection (optional)**: a vision-capable decision model judges the kind of each text box (balloon / caption / sfx / text) and drops boxes with no text. For the decision model, `d3:4b` (`ollama pull d3:4b`) is recommended because it fits in GPU memory more easily; `clef-flash` is large and gets very slow when memory is short.
 - **OCR preprocessing**: on dense images such as magazine covers, if OCR returns nothing or repeats the same words, it is retried once automatically in grayscale.
 - **Whole-image read (Chat TE / ComfyUI)**: explained below.
 - **Overall prompt**: describes the whole image in 2-3 English sentences. When ON, sending to MOSS-Image replaces its prompt with this text. You can edit it.

@@ -132,7 +132,7 @@ A manga page creation SPA (single-page application) that runs on top of ComfyUI.
 - **Multi-select and move** — Shift+click boxes to add or remove them from the selection, then move or delete them together (OCR and MOSS-Image tabs)
 - **Select mode and undo delete** — in Select mode, dragging never draws a box; you can only select, move and resize (prevents accidental drawing). Boxes removed by Delete or Clear can be restored to their original position and stacking order with the Undo button or Ctrl+Z (OCR and MOSS-Image tabs)
 - **Zoom** — the image is shown in a fixed-height view, fitted to the whole image (100%). Zoom with the − / + and Fit buttons, Ctrl+wheel (around the cursor), middle-drag to scroll, or the + / - / 0 keys, so small boxes can be drawn, moved and resized while zoomed in (OCR and MOSS-Image tabs)
-- **Judging with a decision model (optional)** — after detection, crops are shown to a vision-capable decision model (`clef-flash`, `d3`, etc.; Ollama 0.40 or later) to re-classify text boxes (balloon / caption / sfx / text) and drop VLM boxes that contain no text
+- **Judging with a decision model (optional)** — after detection, crops are shown to a vision-capable decision model (`d3:4b` recommended; Ollama 0.40 or later) to re-classify text boxes (balloon / caption / sfx / text) and drop VLM boxes that contain no text
 - **Overall prompt** — the detection model (VLM) describes the whole image in English, and "Send to MOSS-Image tab" replaces the MOSS-Image overall prompt (the summary when a layout is used) with it (optional)
 - **Preprocessing and retry** — if OCR returns nothing or repeats the same words, it is retried once automatically in grayscale. The Settings tab VRAM adjustment also runs before OCR and before judging
 
@@ -374,7 +374,7 @@ See the in-app **Help** tab (available in Japanese, English, and Chinese, with s
 
 ## Manual
 
-A text-only beginner manual (for v1.94.1) is included: Japanese in [docs/manual/ja/](docs/manual/ja/), English in [docs/manual/en/](docs/manual/en/), and Simplified Chinese in [docs/manual/zh/](docs/manual/zh/). Start from `00_Contents.md` (English), `00_目次.md` (Japanese), or `00_目录.md` (Chinese).
+A text-only beginner manual (for v1.94.2) is included: Japanese in [docs/manual/ja/](docs/manual/ja/), English in [docs/manual/en/](docs/manual/en/), and Simplified Chinese in [docs/manual/zh/](docs/manual/zh/). Start from `00_Contents.md` (English), `00_目次.md` (Japanese), or `00_目录.md` (Chinese).
 
 The illustrated EPUB edition (Japanese, English, Chinese) is available in [this shared Google Drive folder](https://drive.google.com/drive/folders/1FE3RyYejQftbsK1kBnFwEi1SEjfJHF4Z).
 
