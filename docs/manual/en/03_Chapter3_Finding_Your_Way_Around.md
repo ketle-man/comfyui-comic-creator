@@ -27,7 +27,7 @@ Tabs for creating images and scripts with AI. They require AI setup.
 | --- | --- | --- |
 | Nanobanana+ | Generate images with Google's Gemini API (Nanobanana) or with Workflow Studio workflows (Local) | Chapter 10 |
 | MOSS-Image | Generate images on ComfyUI on your own PC, specifying where objects, characters, and text go | Chapter 10 |
-| OCR | Read the text and positions in an image with AI and pass them to MOSS-Image or the layout | Chapter 10 |
+| OCR | Read the text and positions in an image with AI and pass them to MOSS-Image or the layout. Tables can be pasted into Excel | Chapter 10 |
 | Auto | Create a story, script, and panel layout from a theme with AI | Chapter 11 |
 | Script | Write and manage scripts (synopsis, plot, dialogue per panel). Works without AI | Chapter 11 |
 
@@ -140,7 +140,7 @@ Other tabs are explained in their own chapters. Here is just how to tell them ap
 | Image | Asset panel (A, F, I) on the left, tool buttons at the top, layers on the right |
 | Font | A list of fonts and a preview |
 | Nanobanana+ | A "Nanobanana / Local" switch at the top, and two sub-tabs, "Generation" and "Nanobanana History" (the right half of "Generation" holds the reference images) |
-| OCR | The image and boxes on the left; mode, settings, and results on the right |
+| OCR | A bar with the mode and "Run detection" at the top; the image and boxes on the left; settings and results on the right |
 | MOSS-Image | Asset panel (L, collapsed) at the far left, then the layout editor; three tabs in the middle ("Prompt", "JSON", "Model / Sampler"); the generate button and results on the right |
 | Auto | Two sub-tabs: "Story & Script" and "Auto Layout" |
 | Script | Asset panel (S) on the left, plot in the center |
@@ -157,7 +157,7 @@ The "Help" tab is a manual built into Comic Creator. It covers features in even 
 Help is available in Japanese, English, and Chinese, and follows the language chosen in the "Settings" tab.
 
 > **Tip**
-> This book is based on v1.93.5. If button names or positions differ from this book, search the Help tab to find the explanation for your current version.
+> This book is based on v1.94.0. If button names or positions differ from this book, search the Help tab to find the explanation for your current version.
 
 > **Chapter summary**
 > - The twelve tabs fall into three groups: "Create", "Create with AI", and "Support". The ones you use most are "Page" and "Layout"

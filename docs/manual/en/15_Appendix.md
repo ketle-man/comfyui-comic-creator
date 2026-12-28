@@ -38,6 +38,7 @@
 | Node (point) | A point that defines the shape of a vector or outline. Not the same as a ComfyUI "node" | Chapter 9 |
 | BiRefNet-v2 | A newer version of the AI model for background removal. It keeps hair and thin lines well. Used through Mask Editor One | Chapters 6 and 9 |
 | OCR | Reading the text in an image. In the OCR tab, it also finds each text's position (box) | Chapter 10 |
+| Table model | The model that reads the rows, columns, and merged cells of a table in the OCR tab (the regular PaddleOCR-VL). Used together with the "OCR model" that reads the text | Chapter 10 |
 | bbox (box) | A rectangle within an image. Used in the MOSS-Image layout and in OCR results | Chapter 10 |
 | Chat TE | A ComfyUI custom node that lets you chat with a text encoder (such as Qwen3-VL). Used for OCR's whole-image read | Chapter 10 |
 | VRAM | GPU memory | Chapter 13 |

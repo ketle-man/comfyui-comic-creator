@@ -666,19 +666,28 @@ Text and box detection use models running in Ollama (a local AI). No cloud API k
 - (Optional) For more accurate panel and balloon boxes, the ComfyUI custom node "ComfyUI-WeVisOne-VL" and the `wevisone_vl_4b_*.safetensors` weights (see "Layout detection engine" below).
 - To read vertical and decorative text more accurately, a model for re-reading (optional; see "Re-read" below).
 
-A status line at the top of the tab shows "OCR: ready", "OCR: no OCR model found", or "OCR: cannot reach Ollama". After installing a model, press "Reload models".
+- (Optional) To read tables in an image, a "table model" that reads rows and columns (see "Reading a table and pasting it into Excel" below).
+
+  ```
+  ollama pull hf.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF
+  ```
+
+The left end of the top bar shows "OCR: ready", "OCR: no OCR model found", or "OCR: cannot reach Ollama". After installing a model, press "Reload models".
 
 ### The screen
 
+- **Top bar**: connection status, "Mode", "Run detection", the result message, "Reload models", and "Send to MOSS-Image tab". It stays at the top when you scroll.
 - **Left**: the image to read and the detected boxes. Drop an image here (or paste with Ctrl+V).
-- **Upper right**: "Mode" and the settings (models, re-read, judging, whole-image read, overall prompt, classes to detect).
-- **Lower right**: "Run detection", the list of results, copy buttons, and sending to MOSS-Image.
+- **Upper right**: the settings (models, re-read, table model, judging, whole-image read, overall prompt, classes to detect).
+- **Lower right**: the list of results, copy buttons, and "Options for sending to MOSS-Image".
+
+Since v1.94.0, "Mode", "Run detection", and "Send to MOSS-Image tab" are in the top bar instead of the right column.
 
 ### Your first read
 
 1. Drop an image on the left (you can also use "Open image").
-2. Choose a "Mode" on the right that fits the image (if unsure, "Auto (recommended)").
-3. Press "Run detection". After a while boxes appear on the image and the text is listed under "Results" on the right.
+2. Choose a "Mode" in the top bar that fits the image (if unsure, "Auto (recommended)").
+3. Press "Run detection" in the top bar. Progress and the result message appear to the right of the button. After a while boxes appear on the image and the text is listed under "Results" on the right.
 4. To fix a wrong reading, edit the text in the list. You can drag a box to move it and drag its corners to resize it.
 
 ### Fixing boxes: "Select" / "Draw" and "Undo"
@@ -700,7 +709,7 @@ Your choice of "Select" or "Draw" is saved in the browser.
 
 ### Modes
 
-Choosing a "Mode" switches the individual settings below all at once. If you change an individual setting by hand, the mode switches to "Custom" automatically.
+Choosing a "Mode" in the top bar switches the individual settings in the right column all at once. A short description of the mode appears to the right of the button (hover over it to see the full text if it is cut off). If you change an individual setting by hand, the mode switches to "Custom" automatically.
 
 - **Auto (recommended)**: for when you cannot decide. If the aspect ratio is extreme it uses the tall mode; otherwise an AI looks at the image and chooses. If it cannot decide, it uses "Manga page". Experimental.
 - **Manga page**: a manga page with panels. Besides text it detects panels, characters, balloons, and so on, and also runs re-reading, type judging, and the overall prompt.
@@ -716,9 +725,10 @@ Each box has a kind (class). You can change it later with the selector at the le
 
 - **text**: the text itself. Detected by the OCR model.
 - **balloon / sfx / caption**: frames that hold text (balloon, sound effect, caption). Detected by layout detection (a separate AI).
+- **Table**: a table in the image. Detected by the OCR model and read as data with rows and columns (see "Reading a table and pasting it into Excel" below).
 - **panel / character / face / object**: panels, characters, faces, objects (picture frames). Detected by layout detection.
 
-"Classes to detect" chooses what layout detection looks for (text is always detected by OCR).
+"Classes to detect" chooses what layout detection looks for (text and tables are handled by the OCR model).
 
 ### Layout detection engine
 
@@ -765,11 +775,53 @@ It uses the ComfyUI custom node "Chat TE" ([comfyui-chat-te](https://github.com/
 >
 > The first run after switching takes a few extra seconds to load models.
 
+### Reading a table and pasting it into Excel
+
+Since v1.94.0, a table in an image can be read as data with rows, columns, and merged cells. You can paste it into Excel with its merged cells and borders kept.
+
+Two models read the table. The text comes from the "OCR model" (LightOnOCR) and the row and column structure from the "Table model" (the regular PaddleOCR-VL); the two readings are then compared.
+
+1. Install the table model (`ollama pull hf.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF`). Then press "Reload models" and choose it in "Table model" under "Models (Ollama)" on the right. It is a different model from the manga-tuned PaddleOCR-VL used for re-reading.
+2. Open an image that contains a table and press "Run detection". For a document image, the "Text only (document / sign)" mode works well.
+3. The table appears under "Results" with its size (such as "5 rows × 4 columns") and a mark. Press "Check / edit table" to open a window that shows the original image next to the table.
+4. Compare it with the original image, fix any mistakes, and press "Apply".
+5. Press "Copy for Excel" in the list or in the "Check and Edit Table" window, then paste into Excel (Ctrl + V).
+
+The marks in the results mean the following.
+
+- **Match**: both models read the table the same way.
+- **Check**: the two models disagree on which cells share a row.
+- **Not cross-checked**: only one model read the table, for example because there is no table model.
+- **Cut off**: the table is large and the reading may have stopped partway.
+
+> **Caution**
+> Even with "Match", both models may have made the same mistake. Always compare important content, such as figures and amounts, with the original image.
+
+In the "Check and Edit Table" window you can edit the text directly. The row, column, and merge buttons act on the selected cell.
+
+- **Yellow rows**: rows where the two models disagree.
+- **Blue dotted underline**: a cell where a look-alike typo was corrected from the other reading. Hover over it to see the text before the correction. The correction itself can be wrong, so check it.
+- **Orange wavy underline**: a cell whose text the two models read differently (left as is). Swap it with "Use the other text".
+- **Add row below / Delete row / Add column right / Delete column**: add or remove rows and columns.
+- **Merge right / Merge down / Unmerge**: join or split cells.
+- **Switch to the other reading**: replaces the whole table with the other model's reading.
+- **Undo**: takes back the last operation.
+- **Copy for Excel**: copies with merged cells and borders. Ordinary numbers are pasted as numbers; `001`, `1-2`, `(20)`, and the like are pasted as text.
+- **Copy TSV / Copy CSV / Copy Markdown**: copies in a text-only format. A checkbox chooses whether merged cell text is repeated in every cell.
+
+If a table was not detected, choose "Table" in "Draw type", draw a box around the table, and press "Re-read selected".
+
+> **Tip**
+> - Large tables, over about 350 cells, may be cut off. Draw several boxes and re-read them separately.
+> - Tables are not sent to MOSS-Image and cannot be used with "Insert text".
+> - Pasting has been checked with Excel for Windows. If the result looks wrong in other spreadsheet software, try "Copy TSV".
+> - Text that could be taken for a formula, such as text starting with `=` or `+`, is copied with a leading `'`.
+
 ### Using the results
 
 - **Copy all text**: copies the text in reading order (top to bottom, right to left).
 - **Copy JSON**: copies each box's position, kind, and text as JSON.
-- **Send to MOSS-Image tab**: puts the result into the MOSS-Image layout as object, panel, character, and text boxes (10-6). The MOSS-Image layout is cleared before the result goes in (boxes you drew yourself are removed too). "Merge text into balloon / sound effect / caption frames" chooses whether text inside a frame is combined into one.
+- **Send to MOSS-Image tab** (top bar): puts the result into the MOSS-Image layout as object, panel, character, and text boxes (10-6). The MOSS-Image layout is cleared before the result goes in (boxes you drew yourself are removed too). "Merge text into balloon / sound effect / caption frames" (under "Options for sending to MOSS-Image" at the lower right) chooses whether text inside a frame is combined into one. Tables are not sent.
 
 Pressing "Insert" in the Layout tab's "Text" tool, or in the Image tab's text tool, opens the "Insert text" screen. Choose "OCR (text detected in the OCR tab)" as the source to insert the detected text as text at the positions of its boxes (Chapters 7 and 9).
 
@@ -796,4 +848,5 @@ Pressing "Insert" in the Layout tab's "Text" tool, or in the Image tab's text to
 > - In MOSS-Image and OCR, zoom the image with "−" / "+" or Ctrl + wheel; "Fit" returns it to the full view
 > - With Workflow Studio v0.9.10 or later, prompts in your own language can be translated into English with 🌐 or automatically when generating (text inside 「」『』 is kept)
 > - MOSS-Image layouts can be saved under a name and loaded from "L" in the asset panel at the far left. While it is open, the generate column is hidden
+> - The OCR tab can also read tables. Compare and fix them in "Check / edit table", then use "Copy for Excel" to paste them into Excel with merged cells and borders
 > - OCR layout detection can also use WeVisOne-VL (ComfyUI). "Send to MOSS-Image tab" clears the MOSS-Image layout before adding the result
