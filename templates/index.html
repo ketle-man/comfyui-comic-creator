@@ -2422,12 +2422,25 @@
 
           <!-- OCR Tab -->
           <section id="ocr-tab" class="tab-content">
-            <div class="comfyui-header-row">
+            <div class="ocr-topbar">
               <span id="ocr-status-label" class="comfyui-status disconnected" data-i18n="ocr.statusChecking">OCR: 確認中</span>
-              <div class="comfyui-url-group">
-                <span style="font-size:12px; color:var(--text-secondary);" data-i18n="ocr.localHint">※ Ollama のモデル（LightOnOCR-3 など）でローカル実行</span>
-                <button id="ocr-reload-models-btn" class="btn small secondary" data-i18n="ocr.reloadModels">モデル一覧を再読込</button>
+              <label class="ocr-topbar-mode"><span data-i18n="ocr.mode">モード:</span>
+                <select id="ocr-mode" class="comfyui-select">
+                <option value="auto" data-i18n="ocr.mode.auto">自動（おすすめ）</option>
+                <option value="manga" data-i18n="ocr.mode.manga">マンガページ</option>
+                <option value="cover" data-i18n="ocr.mode.cover">雑誌表紙・ポスター</option>
+                <option value="text" data-i18n="ocr.mode.text">文字のみ（文書・看板）</option>
+                <option value="illustration" data-i18n="ocr.mode.illustration">イラスト（文字なし）</option>
+                <option value="tall" data-i18n="ocr.mode.tall">縦長ページ（分割して読む）</option>
+                <option value="custom" data-i18n="ocr.mode.custom">カスタム</option>
+              </select></label>
+              <button id="ocr-run-btn" class="btn primary" disabled data-i18n="ocr.run">検出を実行</button>
+              <div class="ocr-topbar-msg">
+                <div id="ocr-progress" role="status"></div>
+                <div id="ocr-mode-hint"></div>
               </div>
+              <button id="ocr-reload-models-btn" class="btn small secondary" data-i18n="ocr.reloadModels">モデル一覧を再読込</button>
+              <button id="ocr-send-moss-btn" class="btn primary" disabled data-i18n="ocr.sendMoss" data-i18n-title="ocr.mossHint">MOSS-Imageタブへ送る</button>
             </div>
             <div class="comfyui-editor-layout">
               <div class="comfyui-left-col ocr-image-col">
@@ -2455,22 +2468,6 @@
                 </div>
               </div>
               <div class="moss-settings-col ocr-settings-col">
-                <details id="ocr-mode-details" class="moss-collapse" open>
-                  <summary data-i18n="ocr.modeTitle">モード</summary>
-                  <div class="comfyui-field-group">
-                    <div class="comfyui-field"><label class="comfyui-label" data-i18n="ocr.mode">モード:</label>
-                      <select id="ocr-mode" class="comfyui-select">
-                        <option value="auto" data-i18n="ocr.mode.auto">自動（おすすめ）</option>
-                        <option value="manga" data-i18n="ocr.mode.manga">マンガページ</option>
-                        <option value="cover" data-i18n="ocr.mode.cover">雑誌表紙・ポスター</option>
-                        <option value="text" data-i18n="ocr.mode.text">文字のみ（文書・看板）</option>
-                        <option value="illustration" data-i18n="ocr.mode.illustration">イラスト（文字なし）</option>
-                        <option value="tall" data-i18n="ocr.mode.tall">縦長ページ（分割して読む）</option>
-                        <option value="custom" data-i18n="ocr.mode.custom">カスタム</option>
-                      </select></div>
-                    <div id="ocr-mode-hint" style="font-size:11px; color:#888;"></div>
-                  </div>
-                </details>
                 <details id="ocr-models-details" class="moss-collapse" open>
                   <summary data-i18n="ocr.modelsTitle">モデル（Ollama）</summary>
                 <div class="comfyui-field-group">
@@ -2497,6 +2494,8 @@
                   </div>
                   <div class="comfyui-field"><label class="comfyui-label" data-i18n="ocr.rereadModel">読み直しモデル:</label><select id="ocr-reread-model" class="comfyui-select"></select></div>
                   <div style="font-size:11px; color:#888;" data-i18n="ocr.rereadHint">縦書き・装飾文字はマンガ特化のPaddleOCR-VLが強い傾向です（ollama pull hf.co/LunarOilRig/PaddleOCR-VL-manga-GGUF:Q4_K_M）。枠の数だけ時間が掛かります。</div>
+                  <div class="comfyui-field" style="margin-top:8px;"><label class="comfyui-label" data-i18n="ocr.tableModel">表モデル:</label><select id="ocr-table-model" class="comfyui-select"></select></div>
+                  <div style="font-size:11px; color:#888;" data-i18n="ocr.tableHint">表の行・列・結合セルを読むモデルです。通常版の PaddleOCR-VL を使います（ollama pull hf.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF）。OCRモデルの読み取りと食い違う表には「要確認」が付きます。</div>
                   <div class="comfyui-field" style="margin-top:8px;">
                     <label class="comfyui-checkbox-label" style="display:inline-flex; align-items:center; gap:4px;"><input type="checkbox" id="ocr-use-decide"> <span data-i18n="ocr.useDecide">検出後に切り抜きを意思決定モデルで判定する（任意）</span></label>
                   </div>
@@ -2539,10 +2538,8 @@
                     <label class="ocr-class-chk" style="--ocr-c:var(--ocr-face)"><input type="checkbox" data-ocr-class="face"> <span data-i18n="ocr.cls.face">face</span></label>
                     <label class="ocr-class-chk" style="--ocr-c:var(--ocr-object)"><input type="checkbox" data-ocr-class="object" checked> <span data-i18n="ocr.cls.object">object</span></label>
                   </div>
-                  <div style="font-size:11px; color:#888; margin-top:4px;" data-i18n="ocr.classesHint">文字(text)はOCRモデル、他はレイアウト検出が対象です。</div>
+                  <div style="font-size:11px; color:#888; margin-top:4px;" data-i18n="ocr.classesHint">文字(text)と表はOCRモデル、他はレイアウト検出が対象です。</div>
                 </div>
-                <button id="ocr-run-btn" class="btn primary" style="width:100%" disabled data-i18n="ocr.run">検出を実行</button>
-                <div id="ocr-progress" style="font-size:12px; min-height:16px;"></div>
                 <div class="comfyui-field-group">
                   <div class="comfyui-group-title"><span data-i18n="ocr.resultTitle">検出結果</span> <span id="ocr-count" style="font-weight:400"></span></div>
                   <div id="ocr-list" class="ocr-list"></div>
@@ -2552,9 +2549,8 @@
                   </div>
                 </div>
                 <div class="comfyui-field-group">
-                  <div class="comfyui-group-title" data-i18n="ocr.mossTitle">MOSS-Imageへ送る</div>
+                  <div class="comfyui-group-title" data-i18n="ocr.mossTitle">MOSS-Imageへ送るときの設定</div>
                   <label class="comfyui-checkbox-label" style="display:flex; align-items:center; gap:4px; font-size:12px;"><input type="checkbox" id="ocr-merge-containers" checked> <span data-i18n="ocr.mergeContainers">フキダシ/擬音/キャプションの枠に文字をまとめる</span></label>
-                  <button id="ocr-send-moss-btn" class="btn primary" style="width:100%; margin-top:6px;" disabled data-i18n="ocr.sendMoss">MOSS-Imageタブへ送る</button>
                   <div style="font-size:11px; color:#888; margin-top:4px;" data-i18n="ocr.mossHint">MOSS-Imageタブのレイアウトエディタを空にしてから、物体・コマ・キャラ・文字のbboxとして取り込み、MOSS-Imageタブへ移動します。</div>
                 </div>
               </div>

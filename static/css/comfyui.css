@@ -266,7 +266,37 @@
 .ocr-row .ocr-no { min-width: 20px; font-size: 11px; color: #aaa; padding-top: 4px; }
 .ocr-row select { width: 92px; flex-shrink: 0; background: #111; color: #fff; font-size: 11px; }
 .ocr-row textarea { flex: 1; min-width: 0; background: #111; color: #fff; font-size: 12px; box-sizing: border-box; resize: vertical; }
+.ocr-table-sum { flex: 1; min-width: 0; font-size: 12px; display: flex; flex-direction: column; gap: 4px; }
+.ocr-table-sum .ocr-actions { flex-wrap: wrap; }
+.ocr-table-sum .btn { padding: 3px 6px; font-size: 11px; }
+.ocr-table-badge { font-size: 11px; padding: 0 5px; border-radius: 3px; background: #2e7d32; color: #fff; }
+.ocr-table-badge.warn { background: #f9a825; color: #000; }
+.ocr-table-dialog { width: min(1300px, 95vw); height: 88vh; max-height: 88vh; }
+.ocr-table-status { padding: 8px 16px; font-size: 13px; }
+.ocr-table-status.warn { background: #f9a825; color: #000; }
+.ocr-table-tools, .ocr-table-foot { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 16px; font-size: 12px; }
+.ocr-table-foot { border-top: 1px solid var(--border-color); }
+.ocr-table-msg { flex: 1; min-width: 60px; }
+.ocr-table-body { flex: 1; min-height: 0; display: flex; gap: 10px; padding: 0 16px 8px; }
+.ocr-table-crop, .ocr-table-edit { flex: 1; min-width: 0; overflow: auto; background: #111; }
+.ocr-table-crop img { display: block; width: 100%; height: auto; }
+.ocr-table-edit table { border-collapse: collapse; width: 100%; }
+.ocr-table-edit td { border: 1px solid #666; padding: 1px; min-width: 60px; height: 1px; }
+.ocr-table-edit td.suspect { background: rgba(249,168,37,0.28); }
+.ocr-table-edit td.fixed textarea { text-decoration: underline dotted #4fd8ff; }
+.ocr-table-edit td.other textarea { text-decoration: underline wavy #ff9f43; }
+.ocr-table-edit td.sel { outline: 2px solid #4fd8ff; outline-offset: -2px; }
+.ocr-table-edit textarea { display: block; width: 100%; min-width: 0; box-sizing: border-box; background: transparent; color: #fff; border: 0; font: inherit; font-size: 12px; line-height: 1.4; padding: 2px 4px; resize: none; overflow: hidden; }
 .ocr-actions { display: flex; gap: 6px; margin-top: 6px; }
+/* 上部の操作バー: スクロールしても隠れないよう固定する（-20px はスクロール領域の内側余白の分） */
+.ocr-topbar { position: sticky; top: -20px; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; margin-bottom: 8px; background: var(--bg-secondary, #2d2d2d); border: 1px solid var(--border-color); border-radius: 6px; }
+.ocr-topbar .btn { flex-shrink: 0; }
+.ocr-topbar-mode { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.ocr-topbar-mode select { width: auto; max-width: 200px; }
+.ocr-topbar-msg { flex: 1 1 150px; min-width: 0; }
+#ocr-progress { font-size: 13px; min-height: 18px; overflow-wrap: anywhere; max-height: 72px; overflow-y: auto; }
+#ocr-mode-hint { font-size: 11px; color: #888; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#ocr-tab .stage-viewport { height: clamp(360px, calc(100vh - 325px), 1400px); }   /* バーの分だけ低くする */
 #ocr-tab .ocr-image-col { flex: 1; min-width: 0; }
 
 /* OCR / MOSS-Image のステージ: 高さ固定のスクロール領域（stage-zoom.js でズーム）。

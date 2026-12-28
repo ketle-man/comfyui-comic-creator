@@ -4,6 +4,8 @@
 // ・検出結果（クラス付きbbox）をMOSS-Imageのレイアウト要素（object/panel/character/text）へ変換
 // 座標はすべて 0〜1 の正規化値（左上原点）で持つ。
 
+import { parseHtmlTable, parseMarkdownTable, toTsv, tableRows } from './ocr-table-core.js';
+
 export const OCR_MODEL_DEFAULT = 'maternion/LightOnOCR-3:4b';
 export const LAYOUT_MODEL_DEFAULT = 'gemma4:e4b';
 
@@ -18,6 +20,7 @@ export const OCR_CLASSES = {
     character: { mossType: 'character', color: '#ff69b4', source: 'vlm' },
     face:      { mossType: 'character', color: '#ff8fc8', source: 'vlm', phrase: 'Face close-up.' },
     object:    { mossType: 'object',    color: '#4caf50', source: 'vlm' },
+    table:     { mossType: null,        color: '#c0ca33', source: 'ocr' },   // box.table に表データ（ocr-table-core.js）。MOSS・テキスト挿入へは送らない
 };
 export const OCR_CLASS_KEYS = Object.keys(OCR_CLASSES);
 export const VLM_CLASS_KEYS = OCR_CLASS_KEYS.filter(k => OCR_CLASSES[k].source === 'vlm');
@@ -32,6 +35,7 @@ const LABEL_ALIASES = {
     character: 'character', person: 'character', figure: 'character', people: 'character', body: 'character',
     face: 'face', head: 'face',
     object: 'object', item: 'object', prop: 'object', image: 'object', picture: 'object', figure_image: 'object',
+    table: 'table',
 };
 export function normalizeLabel(label) {
     const k = String(label || '').trim().toLowerCase().replace(/[-\s]+/g, '_');
@@ -76,6 +80,12 @@ export function parseOcrOutput(raw) {
         const m = chunk.match(/^!\[([^\]]*)\]\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)([\s\S]*)$/);
         if (!m) continue;
         const label = (normalizeLabel(m[1]) || 'text');
+        const tbl = parseHtmlTable(m[6]) || (label === 'table' ? parseMarkdownTable(m[6]) : null);   // 表は HTML で返る。タグを本文に入れない
+        if (tbl) {
+            const tb = makeBox('table', +m[2] / 1000, +m[3] / 1000, +m[4] / 1000, +m[5] / 1000, { table: tbl.table, tableLight: tbl, tableState: tbl.truncated ? 'truncated' : 'single' });
+            if (tb) out.push(tb);
+            continue;
+        }
         const body = m[6].replace(/^\s*#+\s*/, '').trim();
         const box = makeBox(label === 'object' ? 'object' : 'text', +m[2] / 1000, +m[3] / 1000, +m[4] / 1000, +m[5] / 1000,
             label === 'object' ? { caption: body, fromOcrImage: true } : { text: body });
@@ -262,7 +272,7 @@ export function toMossItems(boxes, { aspect = 1, useContainers = true } = {}) {
     }
     for (const b of boxes) {
         const def = OCR_CLASSES[b.cls];
-        if (!def) continue;
+        if (!def?.mossType) continue;   // 表は送らない
         if (def.container && useContainers) {
             const inside = sortReading(bucket.get(b.id) || []);
             const text = inside.map(i => i.text).filter(Boolean).join('\n') || b.text;
@@ -297,8 +307,8 @@ export function toMossItems(boxes, { aspect = 1, useContainers = true } = {}) {
 
 /** 抽出した全文（読み順）。クリップボード・テキスト出力用 */
 export function collectText(boxes) {
-    return sortReading(boxes.filter(b => b.cls === 'text' || (OCR_CLASSES[b.cls]?.container && b.text)))
-        .map(b => b.text).filter(Boolean).join('\n');
+    return sortReading(boxes.filter(b => b.cls === 'text' || b.table || (OCR_CLASSES[b.cls]?.container && b.text)))
+        .map(b => (b.cls === 'table' ? (b.table ? toTsv(b.table) : '') : b.text)).filter(Boolean).join('\n');
 }
 
 // ── 切り抜き再OCR ──
@@ -416,6 +426,7 @@ export const OCR_LOOP_MAX_UNIQUE = 0.5;  // 文字の種類数 / 枠数 がこ�
 /** OCR結果（parseOcrOutput の戻り値）が失敗（空・繰り返し）に見えるか */
 export function ocrLooksFailed(boxes) {
     const texts = (boxes || []).filter(b => b.cls === 'text').map(b => b.text);
+    if ((boxes || []).some(b => b.cls === 'table' && tableRows(b.table).flat().some(Boolean))) return false;   // 表だけの画像
     if (!texts.length) return true;
     return texts.length >= OCR_LOOP_MIN_BOXES && new Set(texts).size / texts.length < OCR_LOOP_MAX_UNIQUE;
 }
