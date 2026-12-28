@@ -350,9 +350,15 @@ export function mergeCell(t, r, c, dir) {
 export function tableRows(t, repeat = true) {
     return cellMap(t).map((row, r) => row.map((x, c) => (x && (repeat || (x.r === r && x.c === c)) ? x.text : '')));
 }
+/** 表計算ソフトが数式とみなす文字列（=HYPERLINK(…) など）の先頭に ' を付ける。画像の文字は信用できないため。負の数・±・「-」だけのセルはそのまま */
+export function escapeFormula(s) {
+    if (!/^\s*[=+\-@＝＋－＠]/.test(s)) return s;
+    if (/^\s*[+\-＋－]?\s*[¥$€£￥]?[\d,.]+\s*[%％]?\s*$/.test(s) || /^\s*[-+－＋]+\s*$/.test(s)) return s;
+    return `'${s}`;
+}
 const quote = (s, re) => (re.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
-export const toTsv = (t, repeat = true) => tableRows(t, repeat).map(r => r.map(s => quote(s, /["\t\r\n]/)).join('\t')).join('\n');
-export const toCsv = (t, repeat = true) => tableRows(t, repeat).map(r => r.map(s => quote(s, /[",\r\n]/)).join(',')).join('\r\n');
+export const toTsv = (t, repeat = true) => tableRows(t, repeat).map(r => r.map(s => quote(escapeFormula(s), /["\t\r\n]/)).join('\t')).join('\n');
+export const toCsv = (t, repeat = true) => tableRows(t, repeat).map(r => r.map(s => quote(escapeFormula(s), /[",\r\n]/)).join(',')).join('\r\n');
 export function toMarkdown(t, repeat = true) {
     const rows = tableRows(t, repeat).map(r => `| ${r.map(s => s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\n/g, '<br>')).join(' | ')} |`);
     return [rows[0], `|${' --- |'.repeat(t.cols)}`, ...rows.slice(1)].join('\n');

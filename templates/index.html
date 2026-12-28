@@ -2429,6 +2429,24 @@
                 <button id="ocr-reload-models-btn" class="btn small secondary" data-i18n="ocr.reloadModels">モデル一覧を再読込</button>
               </div>
             </div>
+            <div class="ocr-topbar">
+              <label class="ocr-topbar-mode"><span data-i18n="ocr.mode">モード:</span>
+                <select id="ocr-mode" class="comfyui-select">
+                <option value="auto" data-i18n="ocr.mode.auto">自動（おすすめ）</option>
+                <option value="manga" data-i18n="ocr.mode.manga">マンガページ</option>
+                <option value="cover" data-i18n="ocr.mode.cover">雑誌表紙・ポスター</option>
+                <option value="text" data-i18n="ocr.mode.text">文字のみ（文書・看板）</option>
+                <option value="illustration" data-i18n="ocr.mode.illustration">イラスト（文字なし）</option>
+                <option value="tall" data-i18n="ocr.mode.tall">縦長ページ（分割して読む）</option>
+                <option value="custom" data-i18n="ocr.mode.custom">カスタム</option>
+              </select></label>
+              <button id="ocr-run-btn" class="btn primary" disabled data-i18n="ocr.run">検出を実行</button>
+              <div class="ocr-topbar-msg">
+                <div id="ocr-progress" role="status"></div>
+                <div id="ocr-mode-hint"></div>
+              </div>
+              <button id="ocr-send-moss-btn" class="btn primary" disabled data-i18n="ocr.sendMoss" data-i18n-title="ocr.mossHint">MOSS-Imageタブへ送る</button>
+            </div>
             <div class="comfyui-editor-layout">
               <div class="comfyui-left-col ocr-image-col">
                 <div class="comfyui-field-group">
@@ -2455,22 +2473,6 @@
                 </div>
               </div>
               <div class="moss-settings-col ocr-settings-col">
-                <details id="ocr-mode-details" class="moss-collapse" open>
-                  <summary data-i18n="ocr.modeTitle">モード</summary>
-                  <div class="comfyui-field-group">
-                    <div class="comfyui-field"><label class="comfyui-label" data-i18n="ocr.mode">モード:</label>
-                      <select id="ocr-mode" class="comfyui-select">
-                        <option value="auto" data-i18n="ocr.mode.auto">自動（おすすめ）</option>
-                        <option value="manga" data-i18n="ocr.mode.manga">マンガページ</option>
-                        <option value="cover" data-i18n="ocr.mode.cover">雑誌表紙・ポスター</option>
-                        <option value="text" data-i18n="ocr.mode.text">文字のみ（文書・看板）</option>
-                        <option value="illustration" data-i18n="ocr.mode.illustration">イラスト（文字なし）</option>
-                        <option value="tall" data-i18n="ocr.mode.tall">縦長ページ（分割して読む）</option>
-                        <option value="custom" data-i18n="ocr.mode.custom">カスタム</option>
-                      </select></div>
-                    <div id="ocr-mode-hint" style="font-size:11px; color:#888;"></div>
-                  </div>
-                </details>
                 <details id="ocr-models-details" class="moss-collapse" open>
                   <summary data-i18n="ocr.modelsTitle">モデル（Ollama）</summary>
                 <div class="comfyui-field-group">
@@ -2543,8 +2545,6 @@
                   </div>
                   <div style="font-size:11px; color:#888; margin-top:4px;" data-i18n="ocr.classesHint">文字(text)と表はOCRモデル、他はレイアウト検出が対象です。</div>
                 </div>
-                <button id="ocr-run-btn" class="btn primary" style="width:100%" disabled data-i18n="ocr.run">検出を実行</button>
-                <div id="ocr-progress" style="font-size:12px; min-height:16px;"></div>
                 <div class="comfyui-field-group">
                   <div class="comfyui-group-title"><span data-i18n="ocr.resultTitle">検出結果</span> <span id="ocr-count" style="font-weight:400"></span></div>
                   <div id="ocr-list" class="ocr-list"></div>
@@ -2554,9 +2554,8 @@
                   </div>
                 </div>
                 <div class="comfyui-field-group">
-                  <div class="comfyui-group-title" data-i18n="ocr.mossTitle">MOSS-Imageへ送る</div>
+                  <div class="comfyui-group-title" data-i18n="ocr.mossTitle">MOSS-Imageへ送るときの設定</div>
                   <label class="comfyui-checkbox-label" style="display:flex; align-items:center; gap:4px; font-size:12px;"><input type="checkbox" id="ocr-merge-containers" checked> <span data-i18n="ocr.mergeContainers">フキダシ/擬音/キャプションの枠に文字をまとめる</span></label>
-                  <button id="ocr-send-moss-btn" class="btn primary" style="width:100%; margin-top:6px;" disabled data-i18n="ocr.sendMoss">MOSS-Imageタブへ送る</button>
                   <div style="font-size:11px; color:#888; margin-top:4px;" data-i18n="ocr.mossHint">MOSS-Imageタブのレイアウトエディタを空にしてから、物体・コマ・キャラ・文字のbboxとして取り込み、MOSS-Imageタブへ移動します。</div>
                 </div>
               </div>

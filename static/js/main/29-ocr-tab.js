@@ -29,7 +29,6 @@ import { wevisoneStatus, pickWevisoneModel, runWevisone, parseWevisone } from '.
 const $ = (id) => document.getElementById(id);
 const STORE_KEY = 'ccc_ocr_v1';
 const COLLAPSE_KEY = 'ccc_ocr_models_open';
-const MODE_COLLAPSE_KEY = 'ccc_ocr_mode_open';
 const SEND_MAX_SIDE = 1600;     // モデルへ送る画像の長辺（座標は正規化なので元解像度に影響しない）
 const MIN_BOX = 0.01;           // 正規化座標でこれ未満のドラッグは追加しない
 const TEXTY = new Set(['text', 'balloon', 'sfx', 'caption']);   // 本文を持つクラス（他は説明文 caption）
@@ -978,10 +977,6 @@ async function initOcrTabOnce() {
     const firstUse = !Object.keys(saved).length;   // 保存が無い初回だけ manga。既存の保存設定がある人は custom（今の設定を維持）
     $('ocr-mode').value = saved.mode || (firstUse ? 'manga' : 'custom');
     updateModeHint();
-    const mdet = $('ocr-mode-details');   // モード欄の開閉状態を保存
-    try { if (localStorage.getItem(MODE_COLLAPSE_KEY) === '0') mdet.open = false; } catch (_) { /* ignore */ }
-    mdet.addEventListener('toggle', () => { try { localStorage.setItem(MODE_COLLAPSE_KEY, mdet.open ? '1' : '0'); } catch (_) { /* ignore */ } });
-
     const md = $('ocr-models-details');   // モデル欄の開閉状態を保存
     try { if (localStorage.getItem(COLLAPSE_KEY) === '0') md.open = false; } catch (_) { /* ignore */ }
     md.addEventListener('toggle', () => { try { localStorage.setItem(COLLAPSE_KEY, md.open ? '1' : '0'); } catch (_) { /* ignore */ } });
