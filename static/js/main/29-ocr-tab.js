@@ -17,7 +17,7 @@ import {
     OCR_MODEL_DEFAULT, LAYOUT_MODEL_DEFAULT, OCR_CLASSES, OCR_CLASS_KEYS, VLM_CLASS_KEYS, OCR_PROMPT,
     buildLayoutPrompt, parseOcrOutput, parseLayoutOutput, mergeDetections, toMossItems, collectText, sortReading,
     pickRereadModel, rereadPrompt, rereadScale, cropRect, normalizeJaPunct,
-    DECIDE_QUESTIONS, pickDecisionModel, parseDecision, applyDecision, OVERALL_PROMPT, cleanOverall, ocrLooksFailed,
+    DECIDE_QUESTIONS, resolveDecisionModel, parseDecision, applyDecision, OVERALL_PROMPT, cleanOverall, ocrLooksFailed,
     toTextInsertItems, OCR_MODE_PRESETS, MODE_QUESTIONS, MODE_MIN_PROB, modeByAspect, parseModeAnswer, tileRects, mapTileBoxes, dedupeTileBoxes,
     CHATTE_PROMPT, pickChatTeModel, chatTeThinking, parseChatTeLines, applyChatTeLines,
     wevisLayoutJobs, wevisToBoxes,
@@ -35,6 +35,7 @@ const TEXTY = new Set(['text', 'balloon', 'sfx', 'caption']);   // 本文を持�
 
 const O = {
     inited: false, busy: false, applyingPreset: false,
+    decidePicked: false,    // 判定モデルを自分で選んだか（自動で選んだ値と区別する）
     img: null,              // { url, w, h, b64 }
     boxes: [], selId: null, nextId: 1, scale: 1,
     multi: new Set(),       // Shift+クリックで追加した選択（selId以外）。移動・削除はselId+multi全体が対象
@@ -58,7 +59,7 @@ function saveSettings() {
             useLayout: $('ocr-use-layout').checked, classes, merge: $('ocr-merge-containers').checked,
             useReread: $('ocr-use-reread').checked, rereadModel: $('ocr-reread-model').value, tableModel: $('ocr-table-model').value,
             useChatte: $('ocr-use-chatte').checked, chatteUrl: $('ocr-chatte-url').value, chatteModel: $('ocr-chatte-model').value,
-            mode: $('ocr-mode').value, useOcr: $('ocr-use-ocr').checked, preprocess: $('ocr-preprocess').value, useOverall: $('ocr-use-overall').checked, useDecide: $('ocr-use-decide').checked, decideModel: $('ocr-decide-model').value,
+            mode: $('ocr-mode').value, useOcr: $('ocr-use-ocr').checked, preprocess: $('ocr-preprocess').value, useOverall: $('ocr-use-overall').checked, useDecide: $('ocr-use-decide').checked, decideModel: $('ocr-decide-model').value, decidePicked: O.decidePicked,
         }));
     } catch (_) { /* ignore */ }
 }
@@ -100,6 +101,15 @@ function fillTableModels(names, saved) {
     el.value = saved === '' || names.includes(saved) ? saved : pickTableModel(names);
 }
 
+/** 判定モデルの選択欄。大きいほど遅くなりやすいので、大きさも出す。向いたモデルが無ければ選ばない */
+function fillDecideModels(models, saved) {
+    const el = $('ocr-decide-model');
+    O.decidePicked = !!saved?.decidePicked;
+    fillModelSelect(el, models.map(m => m.name), null, []);
+    for (const o of el.options) { const size = models.find(m => m.name === o.value)?.size; if (size) o.textContent = `${o.value} (${(size / 1e9).toFixed(1)} GB)`; }
+    el.value = resolveDecisionModel(models, saved?.decideModel, saved?.decidePicked);
+}
+
 async function loadModels(saved) {
     const label = $('ocr-status-label');
     try {
@@ -113,9 +123,9 @@ async function loadModels(saved) {
         fillModelSelect($('ocr-reread-model'), names, saved?.rereadModel || rereadDefault, []);
         if (!rereadDefault && saved?.useReread === undefined) $('ocr-use-reread').checked = false;   // 向いたモデルが無いときは既定オフ
         fillTableModels(names, saved?.tableModel);
-        const decNames = ((await tagsJson).models || []).filter(m => (m.capabilities || []).includes('decision') && (m.capabilities || []).includes('vision')).map(m => m.name);
-        fillModelSelect($('ocr-decide-model'), decNames, saved?.decideModel || pickDecisionModel(decNames), []);
-        if (!decNames.length) $('ocr-use-decide').checked = false;
+        const decModels = ((await tagsJson).models || []).filter(m => (m.capabilities || []).includes('decision') && (m.capabilities || []).includes('vision'));
+        fillDecideModels(decModels, saved);
+        if (!$('ocr-decide-model').value) $('ocr-use-decide').checked = false;
         const ok = names.includes(OCR_MODEL_DEFAULT) || names.some(n => /ocr/i.test(n));
         label.textContent = ok ? t('ocr.statusReady') : t('ocr.statusNoModel');
         label.className = 'comfyui-status ' + (ok ? 'connected' : 'disconnected');
@@ -995,6 +1005,7 @@ async function initOcrTabOnce() {
     });
     $('ocr-box-undo-btn').addEventListener('click', undoDelete);
     $('ocr-run-btn').addEventListener('click', onRun);
+    $('ocr-decide-model').addEventListener('change', () => { O.decidePicked = true; });   // 保存（saveSettings）より先に登録する
     $('ocr-overall-btn').addEventListener('click', onOverallBtn);
     $('ocr-chatte-btn').addEventListener('click', onChatteBtn);
     $('ocr-reload-models-btn').addEventListener('click', () => { loadModels(loadSettings()); loadChatteModels(loadSettings()); loadWevisModels(loadSettings()); });
