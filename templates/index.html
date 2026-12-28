@@ -2497,6 +2497,8 @@
                   </div>
                   <div class="comfyui-field"><label class="comfyui-label" data-i18n="ocr.rereadModel">読み直しモデル:</label><select id="ocr-reread-model" class="comfyui-select"></select></div>
                   <div style="font-size:11px; color:#888;" data-i18n="ocr.rereadHint">縦書き・装飾文字はマンガ特化のPaddleOCR-VLが強い傾向です（ollama pull hf.co/LunarOilRig/PaddleOCR-VL-manga-GGUF:Q4_K_M）。枠の数だけ時間が掛かります。</div>
+                  <div class="comfyui-field" style="margin-top:8px;"><label class="comfyui-label" data-i18n="ocr.tableModel">表モデル:</label><select id="ocr-table-model" class="comfyui-select"></select></div>
+                  <div style="font-size:11px; color:#888;" data-i18n="ocr.tableHint">表の行・列・結合セルを読むモデルです。通常版の PaddleOCR-VL を使います（ollama pull hf.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF）。OCRモデルの読み取りと食い違う表には「要確認」が付きます。</div>
                   <div class="comfyui-field" style="margin-top:8px;">
                     <label class="comfyui-checkbox-label" style="display:inline-flex; align-items:center; gap:4px;"><input type="checkbox" id="ocr-use-decide"> <span data-i18n="ocr.useDecide">検出後に切り抜きを意思決定モデルで判定する（任意）</span></label>
                   </div>
@@ -2539,7 +2541,7 @@
                     <label class="ocr-class-chk" style="--ocr-c:var(--ocr-face)"><input type="checkbox" data-ocr-class="face"> <span data-i18n="ocr.cls.face">face</span></label>
                     <label class="ocr-class-chk" style="--ocr-c:var(--ocr-object)"><input type="checkbox" data-ocr-class="object" checked> <span data-i18n="ocr.cls.object">object</span></label>
                   </div>
-                  <div style="font-size:11px; color:#888; margin-top:4px;" data-i18n="ocr.classesHint">文字(text)はOCRモデル、他はレイアウト検出が対象です。</div>
+                  <div style="font-size:11px; color:#888; margin-top:4px;" data-i18n="ocr.classesHint">文字(text)と表はOCRモデル、他はレイアウト検出が対象です。</div>
                 </div>
                 <button id="ocr-run-btn" class="btn primary" style="width:100%" disabled data-i18n="ocr.run">検出を実行</button>
                 <div id="ocr-progress" style="font-size:12px; min-height:16px;"></div>

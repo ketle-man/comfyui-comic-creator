@@ -127,6 +127,7 @@ ComfyUI 上で動作するマンガページ作成 SPA（シングルページ�
 - モデル設定欄は折りたたみ式（開閉状態を保存）
 - **全体読み（Chat TE）** — 縦書きの大きな見出しが多い雑誌表紙などは、ComfyUI のカスタムノード [Chat TE](https://github.com/ketle-man/comfyui-chat-te)（Qwen3-VL-8B）で画像全体を読ませて、OCR の枠の文字を置き換える（位置は出せないため文字だけを突き合わせる。雑誌表紙・文字のみモードで自動オン）。雑誌表紙 4 枚の実測では、LightOnOCR より多くの縦書き文字を読めた。Chat TE と MOSS-Image 等の画像生成モデルが同時に VRAM に載ると ComfyUI が落ちることがあるため、切り替えるときに ComfyUI のモデルを自動で降ろす
 - **切り抜きの読み直し** — 検出した文字枠を元画像から切り抜き、別モデル（既定はマンガ特化の PaddleOCR-VL、`ollama pull hf.co/LunarOilRig/PaddleOCR-VL-manga-GGUF:Q4_K_M`）で本文を取り直す。縦書き・装飾文字の精度が上がる。「…」「！」「？」は自動で全角化。選択した枠だけの読み直しも可能
+- **表の読み取り** — 画像の中の表を、行・列・結合セルのあるデータとして読み取る。文字は OCR モデル、構造は PaddleOCR-VL（`ollama pull hf.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF`）から取り、食い違う表には「要確認」を付ける。元画像と並べて修正し、TSV・CSV・Markdown でコピーできる
 - **モード** — 設定欄の最上部（折りたたみ式）で、自動（おすすめ・実験的）／マンガページ／雑誌表紙・ポスター／文字のみ／イラスト（文字なし）／縦長ページ（分割して読む）／カスタムを選ぶと、個別設定が一括で切り替わる。個別設定を手で変えると自動でカスタムになる
 - **複数選択・一括移動** — 枠を Shift+クリックで選択に追加／解除し、まとめて移動・削除（OCR タブ・MOSS-Image タブ）
 - **選択モード・削除の取り消し** — 「選択」にするとドラッグしても枠を描かず、選択・移動・拡縮だけができる（不意の描画を防ぐ）。削除・全クリアした枠は「元に戻す」ボタンか Ctrl+Z で元の位置・重なり順に戻せる（OCR タブ・MOSS-Image タブ）
@@ -398,6 +399,8 @@ comfyui-comic-creator/
 │   │   ├── nanobanana.js      # Nanobanana（Gemini API）連携
 │   │   ├── moss.js            # MOSS-Image（ローカル生成・レイアウトエディタ）
 │   │   ├── ocr-core.js       # OCRタブ ロジック（検出出力のパース・MOSS 変換、DOM 非依存）
+│   │   ├── ocr-table-core.js # OCRタブの表（解析・突き合わせ・編集・出力、DOM 非依存）
+│   │   ├── ocr-table-modal.js # OCRタブ 表の確認・修正モーダル
 │   │   ├── auto-ai-client.js  # Autoタブ LLM クライアント（ローカル LLM / Gemini）
 │   │   ├── auto-story-core.js # Autoタブ 脚本のプロンプト生成・パース（DOM 非依存）
 │   │   ├── auto-decision.js   # Autoタブ 意思決定モデルでフキダシの形・コマの重要度を推定

@@ -22,6 +22,8 @@ import {
     CHATTE_PROMPT, pickChatTeModel, chatTeThinking, parseChatTeLines, applyChatTeLines,
     wevisLayoutJobs, wevisToBoxes,
 } from '../ocr-core.js';
+import { TABLE_PROMPT, parseAnyTable, parseHtmlTable, resolveTable, emptyTable, pickTableModel, toTsv } from '../ocr-table-core.js';
+import { openOcrTableModal, tableRepeat, tableStatusText } from '../ocr-table-modal.js';
 import { wevisoneStatus, pickWevisoneModel, runWevisone, parseWevisone } from '../wevisone-client.js';
 
 const $ = (id) => document.getElementById(id);
@@ -55,7 +57,7 @@ function saveSettings() {
             url: $('ocr-url').value, ocrModel: $('ocr-model').value, layoutModel: $('ocr-layout-model').value,
             layoutEngine: $('ocr-layout-engine').value, wevisModel: $('ocr-wevis-model').value,
             useLayout: $('ocr-use-layout').checked, classes, merge: $('ocr-merge-containers').checked,
-            useReread: $('ocr-use-reread').checked, rereadModel: $('ocr-reread-model').value,
+            useReread: $('ocr-use-reread').checked, rereadModel: $('ocr-reread-model').value, tableModel: $('ocr-table-model').value,
             useChatte: $('ocr-use-chatte').checked, chatteUrl: $('ocr-chatte-url').value, chatteModel: $('ocr-chatte-model').value,
             mode: $('ocr-mode').value, useOcr: $('ocr-use-ocr').checked, preprocess: $('ocr-preprocess').value, useOverall: $('ocr-use-overall').checked, useDecide: $('ocr-use-decide').checked, decideModel: $('ocr-decide-model').value,
         }));
@@ -90,6 +92,15 @@ function fillModelSelect(el, names, preferred, patterns) {
     if (pick) el.value = pick; else if (names.length) el.value = names[0];
 }
 
+/** 表の構造を読むモデルの選択欄。先頭は「使わない」。保存値が無いか、保存したモデルが消えていれば自動で選ぶ */
+function fillTableModels(names, saved) {
+    const el = $('ocr-table-model');
+    fillModelSelect(el, names, null, []);
+    const none = document.createElement('option'); none.value = ''; none.textContent = t('ocr.tableModelNone');
+    el.prepend(none);
+    el.value = saved === '' || names.includes(saved) ? saved : pickTableModel(names);
+}
+
 async function loadModels(saved) {
     const label = $('ocr-status-label');
     try {
@@ -102,6 +113,7 @@ async function loadModels(saved) {
         const rereadDefault = pickRereadModel(names);
         fillModelSelect($('ocr-reread-model'), names, saved?.rereadModel || rereadDefault, []);
         if (!rereadDefault && saved?.useReread === undefined) $('ocr-use-reread').checked = false;   // 向いたモデルが無いときは既定オフ
+        fillTableModels(names, saved?.tableModel);
         const decNames = ((await tagsJson).models || []).filter(m => (m.capabilities || []).includes('decision') && (m.capabilities || []).includes('vision')).map(m => m.name);
         fillModelSelect($('ocr-decide-model'), decNames, saved?.decideModel || pickDecisionModel(decNames), []);
         if (!decNames.length) $('ocr-use-decide').checked = false;
@@ -174,7 +186,7 @@ function renderAll() { renderStage(); renderList(); updateButtons(); }
 
 function updateButtons() {
     $('ocr-box-del-btn').disabled = !selBox();
-    $('ocr-box-reread-btn').disabled = !selBox() || !TEXTY.has(selBox().cls) || O.busy;
+    $('ocr-box-reread-btn').disabled = !selBox() || !(TEXTY.has(selBox().cls) || selBox().cls === 'table') || O.busy;
     $('ocr-chatte-btn').disabled = !O.img || O.busy || !$('ocr-chatte-model').value;
     $('ocr-send-moss-btn').disabled = !O.boxes.length || !O.img;
     $('ocr-count').textContent = O.boxes.length ? `(${O.boxes.length})` : '';
@@ -213,6 +225,82 @@ function placeBox(el, b) {
     el.style.width = `${(b.x2 - b.x1) * 100}%`; el.style.height = `${(b.y2 - b.y1) * 100}%`;
 }
 
+// ─── 表 ───
+/** 検出結果の一覧に出す、表の大きさ・要確認の印・ボタン */
+function tableSummary(b) {
+    const box = document.createElement('div'); box.className = 'ocr-table-sum';
+    const info = document.createElement('div');
+    info.textContent = b.table ? t('ocr.tableSize', b.table.rows, b.table.cols) : t('ocr.tableUnread');
+    const st = b.table ? (b.tableState || 'manual') : '';
+    if (st && st !== 'manual') {
+        const badge = document.createElement('span');
+        badge.className = 'ocr-table-badge' + (st === 'ok' ? '' : ' warn');
+        badge.textContent = t(`ocr.tblBadge.${st}`); badge.title = tableStatusText({ table: b.table, state: st, rows: b.tableRows, shift: b.tableShift });
+        info.append(' ', badge);
+    }
+    const mk = (key, fn) => { const e = document.createElement('button'); e.type = 'button'; e.className = 'btn small secondary'; e.textContent = t(key); e.addEventListener('click', fn); return e; };
+    const btns = document.createElement('div'); btns.className = 'ocr-actions';
+    btns.append(mk('ocr.tableOpen', () => openTable(b)));
+    if (b.table) btns.append(mk('ocr.tblCopyTsv', () => copyText(toTsv(b.table, tableRepeat()), 'ocr.copied')));
+    box.append(info, btns);
+    return box;
+}
+
+/** 表の枠の切り抜き。長辺を SEND_MAX_SIDE までに縮小する（拡大すると行がまとまりやすいので拡大はしない） */
+function tableCrop(b) {
+    const PAD = 8;
+    const sx = Math.max(0, Math.floor(b.x1 * O.img.w - PAD)), sy = Math.max(0, Math.floor(b.y1 * O.img.h - PAD));
+    const sw = Math.max(1, Math.min(O.img.w, Math.ceil(b.x2 * O.img.w + PAD)) - sx), sh = Math.max(1, Math.min(O.img.h, Math.ceil(b.y2 * O.img.h + PAD)) - sy);
+    const k = Math.min(1, SEND_MAX_SIDE / Math.max(sw, sh));
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(sw * k)); cv.height = Math.max(1, Math.round(sh * k));
+    const cx = cv.getContext('2d');
+    cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+    cx.imageSmoothingQuality = 'high';
+    cx.drawImage(O.img.el, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+    return cv.toDataURL('image/png');
+}
+
+function openTable(b) {
+    openOcrTableModal({
+        table: b.table || emptyTable(), alt: b.tableAlt, state: b.table ? (b.tableState || 'manual') : 'manual', rows: b.tableRows || [], shift: !!b.tableShift, crop: tableCrop(b),
+        onSave: (r) => { b.table = r.table; b.tableAlt = r.alt; b.tableRows = r.rows; b.tableState = 'manual'; renderList(); },   // 人が確認したので印を消す
+    });
+}
+
+/**
+ * 表の枠を読む。文字は OCR モデル（LightOnOCR）、行・列の構造は表モデル（PaddleOCR-VL）から取り、食い違いを記録する。
+ * fresh=true か、OCR の読み取りが無い枠（手で描いた枠）は、切り抜きを OCR モデルでも読み直す。
+ * 戻り値: 表モデルが失敗した理由（成功・未使用なら ''）。OCR モデルの読み取りがあれば、失敗しても表は作る。
+ */
+async function readTable(b, fresh = false) {
+    const b64 = tableCrop(b).split(',')[1];
+    let light = fresh ? null : b.tableLight || null, paddle = null, error = null, modelError = '';
+    if (!light && $('ocr-model').value) {
+        try { light = parseHtmlTable(await ollamaChat($('ocr-model').value, OCR_PROMPT, b64, 4096)); } catch (e) { error = e; }
+    }
+    if ($('ocr-table-model').value) {
+        try { paddle = parseAnyTable(await ollamaChat($('ocr-table-model').value, TABLE_PROMPT, b64, 4096)); if (!paddle) modelError = t('ocr.errTable'); }
+        catch (e) { error = e; modelError = e.message || String(e); }
+    }
+    const r = resolveTable(light, paddle);
+    if (!r) throw error || new Error(t('ocr.errTable'));
+    if (error) console.warn('[ocr] table read partly failed', error);
+    Object.assign(b, { table: r.table, tableAlt: r.alt, tableState: r.state, tableRows: r.rows, tableShift: r.shift, tableLight: light });
+    return modelError;
+}
+
+/** 検出した表をすべて読む。戻り値: { count, warn, error } warn は確認が必要な表の数、error は表モデルが失敗した理由 */
+async function readAllTables(prog) {
+    const targets = O.boxes.filter(b => b.cls === 'table');
+    let done = 0, error = '';
+    for (const b of targets) {
+        prog.textContent = t('ocr.progressTable', ++done, targets.length);
+        try { error = await readTable(b) || error; } catch (e) { error = e.message || String(e); console.warn('[ocr] table read failed', e); }   // OCR の読み取りは残る
+    }
+    return { count: targets.length, warn: targets.filter(b => b.tableState !== 'ok').length, error };
+}
+
 function renderList() {
     const list = $('ocr-list');
     list.innerHTML = '';
@@ -232,8 +320,10 @@ function renderList() {
         ta.value = b[field()] || '';
         ta.placeholder = TEXTY.has(b.cls) ? t('ocr.textPlaceholder') : t('ocr.captionPlaceholder');
         ta.addEventListener('input', () => { b[field()] = ta.value; saveSettings(); });
+        ta.style.display = b.cls === 'table' ? 'none' : '';
         ta.addEventListener('focus', () => { if (O.selId !== b.id || O.multi.size) { O.selId = b.id; O.multi.clear(); markSelected(); } });
         row.append(no, sel, ta);
+        if (b.cls === 'table') row.append(tableSummary(b));
         row.addEventListener('pointerdown', (e) => {
             if (e.target !== row && e.target !== no) return;
             if (e.shiftKey) toggleMulti(b.id); else { O.selId = b.id; O.multi.clear(); }
@@ -654,6 +744,7 @@ async function onRereadSelected() {
     const prog = $('ocr-progress');
     try {
         prog.textContent = t('ocr.progressReread', 1, 1);
+        if (b.cls === 'table') { prog.textContent = t('ocr.progressTable', 1, 1); const err = await readTable(b, true); renderList(); prog.textContent = err ? t('ocr.errTableModel', err) : t('ocr.rereadDone'); return; }
         const text = await rereadBox(b, $('ocr-reread-model').value);
         if (text) { b.textOrig = b.text; b.text = text; renderList(); }
         prog.textContent = t('ocr.rereadDone');
@@ -785,6 +876,8 @@ async function onRun() {
             const r = OCR_MODE_PRESETS[mode]?.tile ? await ocrTiles(prog) : await ocrOne(() => O.img.b64, grayB64, prog);
             ocrBoxes = r.boxes; grayRetry = r.retried ? t('ocr.grayRetried') : '';
         }
+        // LightOnOCR 以外の多くの OCR モデルは位置を返さず、枠が0件になる
+        const noBoxMsg = $('ocr-use-ocr').checked && !ocrBoxes.length && !/lighton/i.test($('ocr-model').value) ? ` ${t('ocr.noBoxModel', $('ocr-model').value)}` : '';
         let vlmBoxes = [];
         const classes = selectedLayoutClasses();
         if ($('ocr-use-layout').checked && classes.length) {
@@ -800,6 +893,9 @@ async function onRun() {
         clearUndo();   // 検出し直した後に前回の枠が戻ると混ざるため
         O.selId = null; O.multi.clear();
         renderAll();
+        const tables = await readAllTables(prog);
+        if (tables.count) renderAll();
+        const tableMsg = tables.count ? t(tables.warn ? 'ocr.tablesWarn' : 'ocr.tablesDone', tables.count, tables.warn) + (tables.error ? ` ${t('ocr.errTableModel', tables.error)}` : '') : '';
         let rereadError = '';
         if ($('ocr-use-reread').checked && $('ocr-reread-model').value) {
             try { await rereadAll(prog); } catch (e) { rereadError = e.message || String(e); }   // 検出結果は残し、元のOCR文字のまま
@@ -819,7 +915,7 @@ async function onRun() {
             try { const r = await decideAll(prog); decideMsg = t('ocr.decideDone', r.changed, r.dropped); } catch (e) { rereadError = rereadError || e.message || String(e); }
             renderAll();
         }
-        prog.textContent = rereadError || (t('ocr.done', O.boxes.length, ((Date.now() - started) / 1000).toFixed(1)) + (decideMsg ? ` ${decideMsg}` : '') + (chatteMsg ? ` ${chatteMsg}` : '') + (grayRetry ? ` ${grayRetry}` : '') + (autoMsg ? ` ${autoMsg}` : ''));
+        prog.textContent = rereadError || (t('ocr.done', O.boxes.length, ((Date.now() - started) / 1000).toFixed(1)) + (decideMsg ? ` ${decideMsg}` : '') + noBoxMsg + (tableMsg ? ` ${tableMsg}` : '') + (chatteMsg ? ` ${chatteMsg}` : '') + (grayRetry ? ` ${grayRetry}` : '') + (autoMsg ? ` ${autoMsg}` : ''));
     } catch (e) {
         console.warn('[ocr] run failed', e);
         prog.textContent = t('ocr.errRun', e.message || String(e));
@@ -840,6 +936,7 @@ function boxesAsJson() {
         image: { width: w, height: h },
         boxes: sortReading(O.boxes).map(b => ({
             class: b.cls, text: b.text || undefined, caption: b.caption || undefined,
+            table: b.cls === 'table' && b.table ? { rows: b.table.rows, cols: b.table.cols, cells: b.table.cells.map(({ r, c, rs, cs, text }) => ({ r, c, rs, cs, text })), check: b.tableState } : undefined,
             bbox: [Math.round(b.x1 * w), Math.round(b.y1 * h), Math.round(b.x2 * w), Math.round(b.y2 * h)],
             bbox_norm: [b.x1, b.y1, b.x2, b.y2].map(v => Math.round(v * 1000) / 1000),
         })),
@@ -910,7 +1007,7 @@ async function initOcrTabOnce() {
     $('ocr-copy-text-btn').addEventListener('click', () => copyText(collectText(O.boxes), 'ocr.copied'));
     $('ocr-copy-json-btn').addEventListener('click', () => copyText(boxesAsJson(), 'ocr.copied'));
     $('ocr-send-moss-btn').addEventListener('click', onSendMoss);
-    for (const id of ['ocr-url', 'ocr-model', 'ocr-layout-model', 'ocr-use-layout', 'ocr-merge-containers', 'ocr-use-reread', 'ocr-reread-model', 'ocr-use-decide', 'ocr-decide-model', 'ocr-use-overall', 'ocr-preprocess', 'ocr-use-ocr', 'ocr-mode', 'ocr-use-chatte', 'ocr-chatte-url', 'ocr-chatte-model', 'ocr-layout-engine', 'ocr-wevis-model']) $(id).addEventListener('change', saveSettings);
+    for (const id of ['ocr-url', 'ocr-model', 'ocr-layout-model', 'ocr-use-layout', 'ocr-merge-containers', 'ocr-use-reread', 'ocr-reread-model', 'ocr-table-model', 'ocr-use-decide', 'ocr-decide-model', 'ocr-use-overall', 'ocr-preprocess', 'ocr-use-ocr', 'ocr-mode', 'ocr-use-chatte', 'ocr-chatte-url', 'ocr-chatte-model', 'ocr-layout-engine', 'ocr-wevis-model']) $(id).addEventListener('change', saveSettings);
     $('ocr-chatte-url').addEventListener('change', () => loadChatteModels(loadSettings()));
     // 個別設定を手で変えたらモードは「カスタム」へ（プリセット適用中は除く）
     const toCustom = () => { if (!O.applyingPreset && $('ocr-mode').value !== 'custom') { $('ocr-mode').value = 'custom'; updateModeHint(); saveSettings(); } };

@@ -127,6 +127,7 @@ A manga page creation SPA (single-page application) that runs on top of ComfyUI.
 - The model settings section is collapsible (the open/closed state is remembered)
 - **Whole-image read (Chat TE)** — for covers with many large vertical headlines, the ComfyUI custom node [Chat TE](https://github.com/ketle-man/comfyui-chat-te) (Qwen3-VL-8B) reads the whole image and replaces the OCR box text (it gives no positions, so only the text is matched to the boxes; on automatically in the magazine cover and text-only modes). On four magazine covers it read more vertical text than LightOnOCR. Because ComfyUI can crash when Chat TE and an image-generation model such as MOSS-Image are both in VRAM, the models in ComfyUI are unloaded automatically when switching between them
 - **Re-reading crops** — each detected text box is cropped from the original image and read again by another model (default: manga-tuned PaddleOCR-VL, `ollama pull hf.co/LunarOilRig/PaddleOCR-VL-manga-GGUF:Q4_K_M`), which improves vertical and stylized text. "…", "!" and "?" are converted to full-width automatically. A single selected box can also be re-read
+- **Reading tables** — Reads tables in the image as rows, columns and merged cells. Text comes from the OCR model and structure from PaddleOCR-VL (`ollama pull hf.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF`); tables where the two disagree are marked "Check". Fix them next to the original image and copy as TSV, CSV or Markdown
 - **Modes** — the collapsible Mode at the top of the settings switches all individual settings at once: Auto (recommended, experimental) / Manga page / Magazine cover or poster / Text only / Illustration (no text) / Tall page (read in tiles) / Custom. Changing an individual setting switches to Custom automatically
 - **Multi-select and move** — Shift+click boxes to add or remove them from the selection, then move or delete them together (OCR and MOSS-Image tabs)
 - **Select mode and undo delete** — in Select mode, dragging never draws a box; you can only select, move and resize (prevents accidental drawing). Boxes removed by Delete or Clear can be restored to their original position and stacking order with the Undo button or Ctrl+Z (OCR and MOSS-Image tabs)
@@ -398,6 +399,8 @@ comfyui-comic-creator/
 │   │   ├── nanobanana.js        # Nanobanana (Gemini API) integration
 │   │   ├── moss.js              # MOSS-Image (local generation, layout editor)
 │   │   ├── ocr-core.js       # OCR tab logic (detection parsing, MOSS conversion; DOM-free)
+│   │   ├── ocr-table-core.js # OCR tab tables (parse, compare, edit, export; DOM-free)
+│   │   ├── ocr-table-modal.js # OCR tab: check / edit table modal
 │   │   ├── auto-ai-client.js    # Auto tab LLM client (local LLM / Gemini)
 │   │   ├── auto-story-core.js   # Auto tab script prompts and parsing (DOM-free)
 │   │   ├── auto-decision.js     # Auto tab balloon shape / panel importance estimation with a decision model
