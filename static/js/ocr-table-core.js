@@ -360,13 +360,15 @@ const quote = (s, re) => (re.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 export const toTsv = (t, repeat = true) => tableRows(t, repeat).map(r => r.map(s => quote(escapeFormula(s), /["\t\r\n]/)).join('\t')).join('\n');
 export const toCsv = (t, repeat = true) => tableRows(t, repeat).map(r => r.map(s => quote(escapeFormula(s), /[",\r\n]/)).join(',')).join('\r\n');
 
+/** = と @ で始まる文字、+ と - で始まり英字・括弧・| ・! を含む文字（関数やセル参照になりうる）。+81-90-1111 や -5 は含めない */
+const FORMULA_LIKE = /^(?:[=@＝＠]|[+\-＋－][^]*[A-Za-zＡ-Ｚａ-ｚ(（|｜!！])/;
 const escHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 /** Excel が数値として扱ってよい文字列（先頭0の番号・16桁以上・日付や分数に見えるもの・(20) などは含めない） */
 const isPlainNumber = (s) => /^[-+]?[¥$€£]?(0|[1-9]\d{0,2}(,\d{3})+|[1-9]\d*)(\.\d+)?%?$/.test(s) && s.replace(/\D/g, '').length <= 15;
 /**
  * Excel などへ結合セルと罫線ごと貼り付けるための HTML。
  * 普通の数値以外は文字列の書式（mso-number-format）にして、001→1、1-2→日付、(20)→-20 のような自動変換と数式の実行を防ぐ。
- * 文字列の書式を解釈しない表計算ソフトのため、= と @ で始まる文字には ' も付ける。
+ * 文字列の書式を解釈しない表計算ソフトのため、式になりうる文字には ' も付ける（FORMULA_LIKE）。
  */
 export function toHtml(t) {
     let out = '';
@@ -374,7 +376,7 @@ export function toHtml(t) {
         out += '<tr>';
         for (const c of t.cells.filter(x => x.r === r).sort((a, b) => a.c - b.c)) {
             const s = c.text.trim();
-            const text = escHtml(/^[=@＝＠]/.test(s) ? `'${s}` : s).replace(/\r?\n/g, '<br style="mso-data-placement:same-cell">');
+            const text = escHtml(FORMULA_LIKE.test(s) ? `'${s}` : s).replace(/\r?\n/g, '<br style="mso-data-placement:same-cell">');
             const span = (c.rs > 1 ? ` rowspan="${c.rs}"` : '') + (c.cs > 1 ? ` colspan="${c.cs}"` : '');
             out += `<td${span} style="border:0.5pt solid #000;vertical-align:middle${isPlainNumber(s) ? '' : ";mso-number-format:'\\@'"}">${text}</td>`;
         }
