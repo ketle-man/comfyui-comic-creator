@@ -127,7 +127,7 @@
 - 模型设置区可折叠（会记住展开/折叠状态）
 - **整图识读（Chat TE）** — 对于竖排大标题很多的杂志封面等，用 ComfyUI 自定义节点 [Chat TE](https://github.com/ketle-man/comfyui-chat-te)（Qwen3-VL-8B）读取整张图像并替换 OCR 文字框中的文字（无法给出位置，因此只将文字与文字框匹配；在杂志封面・仅文字模式下自动开启）。在 4 张杂志封面上的实测中，比 LightOnOCR 读到更多的竖排文字。Chat TE 与 MOSS-Image 等图像生成模型同时载入显存时 ComfyUI 可能崩溃，因此在两者切换时会自动卸载 ComfyUI 中的模型
 - **裁剪重新识别** — 将检测到的文字框从原图中裁剪出来，用另一个模型（默认为面向漫画的 PaddleOCR-VL，`ollama pull hf.co/LunarOilRig/PaddleOCR-VL-manga-GGUF:Q4_K_M`）重新读取文字，可提升竖排・装饰文字的精度。"…""!""?"会自动转为全角。也可只重新识别所选的框
-- **读取表格** — 将图像中的表格读取为包含行、列和合并单元格的数据。文字取自 OCR 模型，结构取自 PaddleOCR-VL（`ollama pull hf.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF`），两者不一致的表格会标记“需确认”。可与原图并排修改，并复制为 TSV、CSV 或 Markdown
+- **读取表格** — 将图像中的表格读取为包含行、列和合并单元格的数据。文字取自 OCR 模型，结构取自 PaddleOCR-VL（`ollama pull hf.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF`），两者不一致的表格会标记“需确认”。可与原图并排修改，并在保留合并单元格和边框的情况下粘贴到 Excel（也可复制为 TSV、CSV 或 Markdown）
 - **模式** — 设置栏最上方可折叠的“模式”可一次性切换各项设置：自动（推荐，实验性）/ 漫画页面 / 杂志封面・海报 / 仅文字 / 插画（无文字）/ 长页面（分块读取）/ 自定义。手动修改某项设置会自动切换为自定义
 - **多选与批量移动** — Shift+点击框可添加/取消选择，并一起移动或删除（OCR 与 MOSS-Image 标签页）
 - **选择模式・撤销删除** — 切换到"选择"后拖动不会绘制框，只能选择、移动和缩放（防止误绘）。通过删除或清除删掉的框，可用"撤销"按钮或 Ctrl+Z 恢复到原来的位置和层叠顺序（OCR 与 MOSS-Image 标签页）

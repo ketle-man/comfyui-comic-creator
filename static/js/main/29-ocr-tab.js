@@ -22,8 +22,8 @@ import {
     CHATTE_PROMPT, pickChatTeModel, chatTeThinking, parseChatTeLines, applyChatTeLines,
     wevisLayoutJobs, wevisToBoxes,
 } from '../ocr-core.js';
-import { TABLE_PROMPT, parseAnyTable, parseHtmlTable, resolveTable, emptyTable, pickTableModel, toTsv } from '../ocr-table-core.js';
-import { openOcrTableModal, tableRepeat, tableStatusText } from '../ocr-table-modal.js';
+import { TABLE_PROMPT, parseAnyTable, parseHtmlTable, resolveTable, emptyTable, pickTableModel } from '../ocr-table-core.js';
+import { openOcrTableModal, copyTableForExcel, tableStatusText } from '../ocr-table-modal.js';
 import { wevisoneStatus, pickWevisoneModel, runWevisone, parseWevisone } from '../wevisone-client.js';
 
 const $ = (id) => document.getElementById(id);
@@ -240,7 +240,7 @@ function tableSummary(b) {
     const mk = (key, fn) => { const e = document.createElement('button'); e.type = 'button'; e.className = 'btn small secondary'; e.textContent = t(key); e.addEventListener('click', fn); return e; };
     const btns = document.createElement('div'); btns.className = 'ocr-actions';
     btns.append(mk('ocr.tableOpen', () => openTable(b)));
-    if (b.table) btns.append(mk('ocr.tblCopyTsv', () => copyText(toTsv(b.table, tableRepeat()), 'ocr.copied')));
+    if (b.table) btns.append(mk('ocr.tblCopyExcel', () => { $('ocr-progress').textContent = t(copyTableForExcel(b.table) ? 'ocr.copied' : 'ocr.copyFailed'); }));
     box.append(info, btns);
     return box;
 }

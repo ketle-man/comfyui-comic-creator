@@ -1,6 +1,6 @@
 // ============================================================
 //  OCRタブ: 表の確認・修正モーダル
-//  左に元画像の切り抜き、右に表を並べ、文字・行・列・結合セルを直して TSV / CSV / Markdown でコピーする。
+//  左に元画像の切り抜き、右に表を並べ、文字・行・列・結合セルを直して Excel 用（結合・罫線つき）/ TSV / CSV / Markdown でコピーする。
 //  公開API: openOcrTableModal({ table, alt, state, rows, crop, onSave })
 //    table / alt : ocr-table-core.js の表データ（alt は別モデルの読み取り。無ければ null）
 //    state / rows: resolveTable の判定（'ok' | 'differs' | 'single' | 'truncated' | 'manual'）と要確認の行番号
@@ -11,10 +11,28 @@
 // ============================================================
 
 import { t } from './i18n.js';
-import { insertRow, deleteRow, insertCol, deleteCol, splitCell, mergeCell, cellMap, compareTables, countOther, toTsv, toCsv, toMarkdown } from './ocr-table-core.js';
+import { insertRow, deleteRow, insertCol, deleteCol, splitCell, mergeCell, cellMap, compareTables, countOther, toTsv, toCsv, toHtml, toMarkdown } from './ocr-table-core.js';
 
 const REPEAT_KEY = 'ccc_ocr_table_repeat';
 export function tableRepeat() { try { return localStorage.getItem(REPEAT_KEY) !== '0'; } catch (_) { return true; } }
+
+/**
+ * Excel に結合セル・罫線ごと貼り付けられる形でコピーする（HTML とタブ区切りの両方を入れる）。
+ * navigator.clipboard は HTML を整形して Excel 用の書式を落とすことがあり、http の LAN 接続では使えないため copy イベントで書き込む。
+ */
+export function copyTableForExcel(table) {
+    let done = false;
+    const onCopy = (e) => {
+        e.clipboardData.setData('text/html', toHtml(table));
+        e.clipboardData.setData('text/plain', toTsv(table, tableRepeat()));
+        e.preventDefault(); e.stopImmediatePropagation();
+        done = true;
+    };
+    window.addEventListener('copy', onCopy, true);
+    try { document.execCommand('copy'); } catch (_) { /* done のまま false */ }
+    window.removeEventListener('copy', onCopy, true);
+    return done;
+}
 
 const UNDO_MAX = 50;
 
@@ -54,6 +72,7 @@ export function openOcrTableModal({ table, alt = null, state = 'manual', rows = 
         </div>
         <div class="ocr-table-body"><div class="ocr-table-crop"><img alt=""></div><div class="ocr-table-edit"></div></div>
         <div class="ocr-table-foot">
+            <button type="button" class="btn small primary" data-act="excel" data-t="ocr.tblCopyExcel"></button>
             <label><input type="checkbox" data-el="repeat"> <span data-t="ocr.tblRepeat"></span></label>
             <button type="button" class="btn small secondary" data-act="tsv" data-t="ocr.tblCopyTsv"></button>
             <button type="button" class="btn small secondary" data-act="csv" data-t="ocr.tblCopyCsv"></button>
@@ -64,6 +83,7 @@ export function openOcrTableModal({ table, alt = null, state = 'manual', rows = 
         </div>`;
     dialog.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
     const $q = (s) => dialog.querySelector(s);
+    $q('[data-act="excel"]').title = t('ocr.tblCopyExcelTitle');
     if (crop) $q('.ocr-table-crop img').src = crop; else $q('.ocr-table-crop').remove();
     $q('[data-el="repeat"]').checked = tableRepeat();
     overlay.appendChild(dialog);
@@ -159,6 +179,7 @@ export function openOcrTableModal({ table, alt = null, state = 'manual', rows = 
         },
         undo: () => { const u = undo.pop(); if (!u) return; other = u.other; suspect = u.suspect; edit(u.cur); },
         swap: () => { if (!other) return; push(); const prev = cur; const next = other; other = prev; suspect = new Set(compareTables(next, prev).rows); edit(next); },
+        excel: () => { msg.textContent = t(copyTableForExcel(cur) ? 'ocr.copied' : 'ocr.copyFailed'); },
         tsv: () => copy(toTsv(cur, repeat())),
         csv: () => copy(toCsv(cur, repeat())),
         md: () => copy(toMarkdown(cur, repeat())),
