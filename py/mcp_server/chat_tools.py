@@ -94,6 +94,17 @@ def _take_char_ref(d):
     return ref
 
 
+def _take_panel_art(page, refs):
+    """panel_art: [{prompt, ref?}] = how to draw each panel of a page; ref is an index into the char_refs of the request."""
+    art = page.pop("panel_art", None)
+    if art is None:
+        return None
+    try:
+        return [{"prompt": str(p["prompt"]), **({"char_ref": refs[p["ref"]]} if p.get("ref") is not None else {})} for p in art]
+    except (KeyError, IndexError, TypeError, AttributeError):
+        raise T.ToolError("panel_art must be a list of {prompt, ref}")
+
+
 async def call_app(name, args, api):
     """Run one of APP_TOOL_NAMES for the panel itself. -> {ok, data} or {ok, text}"""
     if name not in APP_TOOL_NAMES:
@@ -106,6 +117,8 @@ async def call_app(name, args, api):
             args["pages"] = pages = [dict(p) if isinstance(p, dict) else p for p in pages]
         ref = _take_char_ref(args)
         refs = [_take_char_ref(p) if isinstance(p, dict) else None for p in pages or []]
+        shared = args.pop("char_refs", None) or []
+        arts = [_take_panel_art(p, shared) if isinstance(p, dict) else None for p in pages or []]
         if name != "compose_page_layout" and "preview" in tool["inputSchema"]["properties"]:
             args["preview"] = False
         problem = T.validate(tool["inputSchema"], args)
@@ -116,6 +129,9 @@ async def call_app(name, args, api):
         for p, r in zip(pages or [], refs):
             if r:
                 p["char_ref"] = r
+        for p, art in zip(pages or [], arts):
+            if art:
+                p["panel_art"] = art
         return {"ok": True, "data": await tool["handler"](api, args)}
     except (T.ToolError, TypeError) as e:
         return {"ok": False, "text": str(e)}
