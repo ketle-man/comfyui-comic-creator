@@ -279,7 +279,7 @@ From an Auto script, you can draw page pictures complete with panels, artwork, b
 | "Draw the finished pages in color" | Draws in color. Without a style, pages are black and white |
 | "Draw the finished pages, with a PSD" | Also saves a PSD with artwork, balloons, and text on separate layers |
 
-You can draw up to 8 pages per request. The panels follow your Auto Layout settings (11-6). If Character Reference (Chapter 10, 10-6) has a character with the same name as a speaker, that look is used.
+You can draw up to 8 pages per request. The panels follow your Auto Layout settings (11-6). The artwork is drawn one panel at a time. If Character Reference (Chapter 10, 10-6) has a character with the name of a speaker, or a name in the scene description, of that panel, that look is used.
 
 Each page gets a number such as `m1` or `m2`. You can then ask for corrections in the Auto tab or the MOSS-Image tab.
 
@@ -292,10 +292,11 @@ Each page gets a number such as `m1` or `m2`. You can then ask for corrections i
 Pictures are saved in the `output/cc_moss` folder of ComfyUI.
 
 > **Caution**
-> Write the scene descriptions of the script in English. If they reach MOSS-Image in Japanese, for example, the description itself can be drawn into the picture as balloon text, which makes the page unusable. If you write in another language, first turn on "Prompt Translation" in the Settings tab, including automatic translation when generating (Chapter 13; Workflow Studio is required). Dialogue can stay in your own language.
+> Drawing one panel at a time takes a while: expect roughly 30 seconds to a minute per page, depending on your computer and the number of panels. Press "Stop" to stop partway.
+> Scene descriptions can be in your own language. They are translated into English before drawing. When Prompt Translation (Chapter 13) is not available, the AI selected for the chat translates them. If the translation fails, nothing is drawn and an error is shown.
 
 > **Tip**
-> Dialogue is drawn over the artwork with a font on your computer, so the letters do not break. The artwork itself may still contain sound effects or balloons you did not ask for. Redraw that panel.
+> Dialogue is drawn over the artwork with a font on your computer, so the letters do not break. Now and then the artwork itself contains letters or sound effects you did not ask for, or one panel is split in two. Redraw that panel.
 > If a character changes its look from panel to panel, register it in Character Reference, or write the look in the description of every panel, such as "Pochi, a Shiba Inu astronaut".
 > A finished page is a single picture. To adjust pictures and balloons yourself in the Layout tab, ask "Create pages from the script" instead, or make the pages as described in 11-6.
 
@@ -419,4 +420,4 @@ Undo changes in the Layout tab with "Undo" on the panel, and changes to the Auto
 > - Choose the AI with "⚙" in Auto's Chat. Even without AI, try the flow with "Sample"
 > - Auto goes story → script → Auto Layout → "Detailed edit (transfer to Layout tab)". Transferring creates a new work
 > - In any tab, ask the AI to do work with "💬 AI Chat". Check the 🔧 lines to see what was really done
-> - "Draw finished pages" turns a script into page pictures with dialogue. Scene descriptions must reach MOSS-Image in English
+> - "Draw finished pages" turns a script into page pictures with dialogue. Scene descriptions are translated into English automatically
