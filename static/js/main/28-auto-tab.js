@@ -871,7 +871,7 @@ export const autoChat = {
     onAction: onChatAction,
     quick: () => AUTO_TOOLS.map((tool) => ({ id: tool.id, label: t(tool.labelKey), prompt: getToolPrompt(tool.id, getLang()) })),
     quickProblem(id) {
-        if (id === 'dialogue-polish') return auto.work.script.pages.length ? '' : t('auto.errScriptEmpty');
+        if (id === 'dialogue-polish' || id === 'draw-manga') return auto.work.script.pages.length ? '' : t('auto.errScriptEmpty');
         return auto.work.story.trim() ? '' : t('auto.errStoryEmpty');
     },
     system(includeContext, useTools) {

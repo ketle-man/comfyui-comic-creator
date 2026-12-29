@@ -26,6 +26,7 @@ import { getHelpData } from './22-help-tab.js';
 import { autoTools, getAutoWork } from './28-auto-tab.js';
 import { generateAutoImage } from './28a-auto-image.js';
 import { pagePanels, pagePicture, canvasPicture } from './31b-ai-panel-pictures.js';
+import { drawPages, editPageText, redrawPagePanel, savePagePsd, hasDrawnPages } from './31d-ai-panel-manga.js';
 import { initAutoLayoutSubtab, transferAllPages, forgetAutoLayout } from './28b-auto-layout-tab.js';
 
 const TABS = ['output', 'layout', 'image', 'fontmgr', 'wfmgallery', 'nanobanana', 'moss', 'ocr', 'auto', 'project', 'settings', 'help'];
@@ -142,6 +143,22 @@ async function freeComfyModels() {
     } catch { /* 外せなくても会話は続けられる */ }
 }
 
+// 画像をこのPCで生成する間だけ、LLM を外す
+async function withVram(settings, onThisPc, run) {
+    const release = settings.engine === 'local' && settings.releaseLlm !== false && onThisPc && (await releaseLlm(settings));
+    try {
+        return await run();
+    } finally {
+        if (release) await freeComfyModels();
+    }
+}
+
+// 完成ページのツール（31d-ai-panel-manga.js）に渡すもの
+const mangaTool = (run) => (args, signal, ctx) => {
+    const settings = loadAiSettings();
+    return run(args, signal, ctx, { ok, fail, declined, listArg, settings, withVram: (work) => withVram(settings, true, work) });
+};
+
 async function generateImage(args, signal, ctx) {
     const prompt = String(args.prompt || '').trim();
     if (!prompt) return fail('prompt is empty.');
@@ -168,8 +185,7 @@ async function generateImage(args, signal, ctx) {
     signal?.throwIfAborted();
 
     ctx.status(t('aiPanel.generating'));
-    const release = settings.engine === 'local' && settings.releaseLlm !== false && settings.imageEngine !== 'gemini' && (await releaseLlm(settings));
-    try {
+    return withVram(settings, settings.imageEngine !== 'gemini', async () => {
         const image = await generateAutoImage(settings, prompt);
         const id = registerImage(image.url);
         if (ctx.emptyOnly && args.panel != null) ctx.pending = { id, panel: Number(args.panel) };
@@ -178,9 +194,7 @@ async function generateImage(args, signal, ctx) {
             image_id: id,
             ...(args.panel != null && ctx.tab === 'layout' ? { panel: args.panel, next: 'It is not on the page yet. Call insert_image.' } : {}),
         }, { image: image.url });
-    } finally {
-        if (release) await freeComfyModels();
-    }
+    });
 }
 
 // ============================================================
@@ -755,18 +769,39 @@ export const CLIENT_TOOLS = Object.fromEntries([
             const res = await transferAllPages({ ask: false });
             return res.ok ? ok({ pages: res.pages }) : fail(res.message);
         }, { maxCalls: 1 }),
+    def('draw_manga_pages', 'Draw finished manga pages from the script: pictures with panels, art, balloons and lettering, made with MOSS-Image on this PC. Use it when the user wants the manga or pages drawn or finished. The app asks the user to confirm.',
+        schema({
+            pages: str('Script pages to draw, e.g. "1" or "2-4". Omit it for all pages'),
+            look: str('Art style in English, only when the user asked for one, e.g. "black and white shonen manga"'),
+            psd: { type: 'boolean', description: 'true only when the user asks for PSD files' },
+        }), mangaTool(drawPages), { maxCalls: 1 }),
+    def('edit_page_text', 'Change the lettering on a finished manga page. The art stays the same.',
+        schema({
+            page_id: str('page_id of the finished page, e.g. m1. Omit it for the newest page'),
+            changes: { type: 'array', description: 'The lines to change', items: schema({ line: int('line number, exactly as listed for the page'), text: str('New text') }, ['line', 'text']) },
+        }, ['page_id', 'changes']), mangaTool(editPageText), { available: hasDrawnPages }),
+    def('redraw_page_panel', 'Draw the picture of one panel of a finished manga page again. The other panels and all lettering stay.',
+        schema({
+            page_id: str('page_id of the finished page, e.g. m1. Omit it for the newest page'), panel: int('Panel number on that page'),
+            picture: str('What the panel should show now, a complete description in English. Omit it to try the same picture again'),
+        }, ['panel']), mangaTool(redrawPagePanel), { available: hasDrawnPages, repeat: true, maxCalls: 4 }),
+    def('save_page_psd', 'Save a finished manga page as a PSD with art, balloons and letters on separate layers.',
+        schema({ page_id: str('page_id of the finished page, e.g. m1. Omit it for the newest page') }, []), mangaTool(savePagePsd), { available: hasDrawnPages }),
 ]);
+
+// 描いた完成ページを直すツール。ページがあるときだけ渡す（available）
+const PAGE_TOOLS = ['edit_page_text', 'redraw_page_panel', 'save_page_psd'];
 
 // タブごとに足すツール（共通のものは 31-ai-panel.js）
 export const TAB_TOOLS = {
     layout: ['get_page', 'insert_image', 'add_balloon', 'edit_balloon', 'look_at_page', 'replace_lines'],
     image: ['look_at_canvas'],
-    auto: ['get_story', 'set_story', 'create_script', 'edit_dialogue', 'create_pages', 'replace_lines', 'write_four_panels'],
-    moss: ['list_moss_models'],
+    auto: ['get_story', 'set_story', 'create_script', 'edit_dialogue', 'create_pages', 'replace_lines', 'write_four_panels', 'draw_manga_pages', ...PAGE_TOOLS],
+    moss: ['list_moss_models', ...PAGE_TOOLS],
 };
 
 // 作品やページを変えるツール。先に相談するスキル（ask-first）では、一度相談するまで渡さない
-export const CHANGE_TOOLS = ['generate_image', 'insert_image', 'add_balloon', 'edit_balloon', 'set_story', 'create_script', 'edit_dialogue', 'create_pages', 'replace_lines', 'write_four_panels'];
+export const CHANGE_TOOLS = ['generate_image', 'insert_image', 'add_balloon', 'edit_balloon', 'set_story', 'create_script', 'edit_dialogue', 'create_pages', 'replace_lines', 'write_four_panels', 'draw_manga_pages', ...PAGE_TOOLS];
 
 // スキルが名指ししたときだけ渡すツール。ふつうの会話でツールが増えると、小型モデルが選び間違えるため
 export const SKILL_ONLY_TOOLS = ['search_help', 'replace_lines', 'write_four_panels'];
@@ -776,7 +811,8 @@ export const VISION_TOOLS = ['look_at_page', 'look_at_canvas'];
 
 // タブごとの規則。文面は PLAN_ai_chat_tools.md §8 の実測による
 // askFirst: 先に相談するスキルでは、すぐに書き換えさせる規則を外す
-export function tabRules(tab, canSee = true, askFirst = false) {
+// drawn: 描いた完成ページがある
+export function tabRules(tab, canSee = true, askFirst = false, drawn = false) {
     const rules = [
         'When the user asks to open, show or go to a screen or tab, call open_tab at once ("設定" / "settings" is the settings tab).',
         canSee ? 'Write picture prompts in English. Describe only pictures attached to the messages or shown by a look_at tool; a picture you generated is not shown to you.'
@@ -796,7 +832,9 @@ export function tabRules(tab, canSee = true, askFirst = false) {
             askFirst ? 'The current story and script are given below. set_story replaces the whole story; do not write the complete story in your reply.'
                 : 'The current story and script are given below. When the user wants the story changed in any way, decide the details yourself and call set_story with the complete new text; do not write the story in your reply.',
             'edit_dialogue changes the script directly; page, panel and line are the numbers the user said (line 1 if not given).',
+            'When the user wants the manga or its pages drawn, call draw_manga_pages at once without asking which pages or which style: it draws the whole script. create_pages only makes empty panels and balloons to edit in the Layout tab.',
         );
     }
+    if (drawn) rules.push('Finished manga pages are listed below. When the user wants something changed on a drawn or finished page, use edit_page_text for its words and redraw_page_panel for its art. Do not ask what to draw: without a description the same scene is drawn again. If no page is named, it is the newest one; edit_dialogue and generate_image do not change them.');
     return rules;
 }

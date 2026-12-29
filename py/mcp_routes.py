@@ -9,6 +9,7 @@ POST /api/ccc/mcp/token    {action: "show" | "regenerate"} -> {token}
 AI chat panel (works with the MCP server switched off, see mcp_server/chat_tools.py):
 GET  /api/ccc/chat-tools        {tools: [{name, title, description, inputSchema}]}
 POST /api/ccc/chat-tools/call   {name, arguments} -> {ok, text, count}
+POST /api/ccc/chat-tools/app    {name, arguments} -> {ok, data | text}   (called by the panel's code, not by the model)
 """
 
 import asyncio
@@ -37,8 +38,10 @@ def setup_routes(app):
     app.router.add_post("/api/ccc/mcp/token", handle_token)
     app.router.add_get("/api/ccc/chat-tools", handle_chat_tools)
     app.router.add_post("/api/ccc/chat-tools/call", handle_chat_tool_call)
+    app.router.add_post("/api/ccc/chat-tools/app", handle_chat_app_call)
     return ({"mcp/status": handle_status, "chat-tools": handle_chat_tools},
-            {"mcp/config": handle_config, "mcp/token": handle_token, "chat-tools/call": handle_chat_tool_call})
+            {"mcp/config": handle_config, "mcp/token": handle_token, "chat-tools/call": handle_chat_tool_call,
+             "chat-tools/app": handle_chat_app_call})
 
 
 def _rpc_error(status, code, message, headers=None):
@@ -191,3 +194,17 @@ async def handle_chat_tool_call(request):
     args = body.get("arguments")
     return web.json_response(await chat_tools.call(body["name"], {} if args is None else args,
                                                    Api(_loopback_base(request))))
+
+
+async def handle_chat_app_call(request):
+    denied = _management_denied(request)
+    if denied:
+        return denied
+    body, err = await _read_json_object(request)
+    if err:
+        return err
+    if body.get("name") not in chat_tools.APP_TOOL_NAMES:
+        return web.json_response({"error": f"Unknown tool: {body.get('name')}"}, status=404)
+    if not isinstance(body.get("arguments") or {}, dict):
+        return web.json_response({"error": "arguments must be an object"}, status=400)
+    return web.json_response(await chat_tools.call_app(body["name"], body.get("arguments"), Api(_loopback_base(request))))

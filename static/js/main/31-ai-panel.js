@@ -20,6 +20,7 @@ import { loadSkills, customSkills, findSkillBlock, skillText, skillFitsTab, CUST
 import { insertSvgToPanel } from '../nanobanana.js';
 import { autoChat, initAiSettings, onAiSettingsShown, settingsProblemMessage, withHostHint } from './28-auto-tab.js';
 import { pagePanels, initPictures, renderPictureTray, takePictures, hasPictures, messagePictures } from './31b-ai-panel-pictures.js';
+import { mentionedPage, requestedMangaTool, drawnPagesContext } from './31d-ai-panel-manga.js';
 import { CLIENT_TOOLS, TAB_TOOLS, VISION_TOOLS, CHANGE_TOOLS, tabRules, pageContext, scriptContext, engineContext, emptyPanelsContext, linesContext, helpContext, unfinishedWork, asksTranslation, SKILL_ONLY_TOOLS } from './31a-ai-panel-tools.js';
 import { initSkillDialog, openSkillManager, openSkillDraft } from './31c-ai-panel-skills.js';
 import { state } from './01-state.js';
@@ -37,6 +38,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 // タブごとの違い。width: 初期の幅、quick: クイック操作（aiPanel.quick.<id> / aiPanel.quickPrompt.<id>）
 const COMMON_TOOLS = ['get_status', 'get_queue_status', 'list_assets', 'open_tab', 'generate_image', 'search_help'];
+const DRAWING_TOOLS = ['generate_image', 'draw_manga_pages', 'redraw_page_panel'];   // 停止しても、描いている1枚は続くもの
 const TAB_MODES = {
     layout: { width: 320, quick: ['pageCheck', 'emptyPanels', 'assets'] },
     image: { quick: ['assets', 'vram'] },
@@ -161,11 +163,19 @@ function inlineHtml(text) {
         .replace(/`([^`\n]+)`/g, '<code>$1</code>');
 }
 
+// 完成ページの画像と、PSD・ZIP のダウンロード
+function pageImagesHtml({ images, links }) {
+    const pics = (images || []).map((p) => `<a class="ai-page" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(t('auto.imgOpen'))}"><img src="${esc(p.url)}" alt="${esc(p.label)}" /><span>${esc(p.label)}</span></a>`).join('');
+    const files = (links || []).map((l) => `<a class="btn small secondary" href="${esc(l.url)}" download>⬇ ${esc(l.label)}</a>`).join('');
+    return `${pics ? `<div class="ai-page-row">${pics}</div>` : ''}${files ? `<div class="auto-chat-actions">${files}</div>` : ''}`;
+}
+
 function stepsHtml(steps) {
     return (steps || []).map((s) => {
         const note = !s.ok ? t('aiPanel.stepFailed') : (s.count != null ? t('aiPanel.stepCount', s.count) : '');
         return `<details class="auto-chat-code ai-step${s.ok ? '' : ' failed'}"><summary>🔧 ${esc(s.name)}${note ? ` — ${esc(note)}` : ''}</summary><pre>${esc(JSON.stringify(s.args))}\n\n${esc(s.text)}</pre></details>`
-            + (s.image?.startsWith('data:') ? `<img class="ai-step-image" src="${esc(s.image)}" alt="" />` : s.image ? `<a href="${esc(s.image)}" target="_blank" rel="noopener"><img class="ai-step-image" src="${esc(s.image)}" alt="${esc(t('auto.imgOpen'))}" /></a>` : '');
+            + (s.image?.startsWith('data:') ? `<img class="ai-step-image" src="${esc(s.image)}" alt="" />` : s.image ? `<a href="${esc(s.image)}" target="_blank" rel="noopener"><img class="ai-step-image" src="${esc(s.image)}" alt="${esc(t('auto.imgOpen'))}" /></a>` : '')
+            + pageImagesHtml(s);
     }).join('');
 }
 
@@ -274,7 +284,7 @@ function quickItems() {
 }
 
 function tabQuickItems() {
-    return isAuto() ? autoChat.quick()
+    return isAuto() ? [...autoChat.quick(), { id: 'draw-manga', label: t('aiPanel.quick.drawManga'), prompt: t('aiPanel.quickPrompt.drawManga'), expect: 'draw_manga_pages' }]
         : modeOf(panel.tab).quick.map((id) => ({ id, label: t(`aiPanel.quick.${id}`), prompt: t(`aiPanel.quickPrompt.${id}`) }));
 }
 
@@ -381,7 +391,7 @@ function setOpen(open) {
 // ============================================================
 
 async function buildTools(tab, ctx, canSee, allow = () => true) {
-    const names = [...COMMON_TOOLS, ...(TAB_TOOLS[tab] || [])].filter((n) => (canSee || !VISION_TOOLS.includes(n)) && allow(n));
+    const names = [...COMMON_TOOLS, ...(TAB_TOOLS[tab] || [])].filter((n) => (canSee || !VISION_TOOLS.includes(n)) && allow(n) && CLIENT_TOOLS[n]?.available?.(ctx) !== false);
     const server = (await loadServerTools()).filter((d) => names.includes(d.name));
     const handlers = {};
     server.forEach((d) => { handlers[d.name] = { run: (args, signal) => callServerTool(d.name, args, signal) }; });
@@ -408,8 +418,8 @@ const SVG_RULE = 'You can draw in SVG: SVG is plain text that you write yourself
     + 'The chat shows it as a picture with a save button, so do not explain how to save it.';
 const talksAboutSvg = (messages) => messages.slice(-4).some((m) => /svg/i.test(m.content || ''));
 
-// skill: null ならスキルなし。fresh: スキルの最初の依頼（前の提案の続きとして扱わない）
-async function send(text, { forceContext = false, noTools = false, skill = activeSkill(), fresh = false } = {}) {
+// expect: このボタンが使うツール（ツールを切っていても使い、呼ばずに答えたら促す）。skill: null ならスキルなし。fresh: スキルの最初の依頼（前の提案の続きとして扱わない）
+async function send(text, { forceContext = false, noTools = false, skill = activeSkill(), fresh = false, expect = '' } = {}) {
     const content = (text || '').trim() || (hasPictures() ? t('aiPanel.picDefaultPrompt') : '');
     const auto = isAuto();
     if (!content || panel.busy || (auto && autoChat.busy())) return;
@@ -440,7 +450,7 @@ async function send(text, { forceContext = false, noTools = false, skill = activ
     const abort = new AbortController();
     const steps = [];
     const key = chatKey();
-    const useTools = !noTools && prefs().tools;
+    const useTools = !!expect || (!noTools && prefs().tools);
     const gemini = settings.engine === 'gemini';
     const backend = gemini ? 'gemini' : settings.backend;
     panel.busy = abort;
@@ -461,11 +471,13 @@ async function send(text, { forceContext = false, noTools = false, skill = activ
             status: (message) => setStatus('busy', message),
         };
         const { tools, handlers } = useTools ? await buildTools(tab, ctx, canSee, (n) => (skill?.tools ? skill.tools.includes(n) : !SKILL_ONLY_TOOLS.includes(n)) && (mayChange || !CHANGE_TOOLS.includes(n))) : { tools: undefined, handlers: {} };
+        const drawn = handlers.edit_page_text ? drawnPagesContext(tab) : '';
         const system = [
-            useTools ? buildToolRules(tab, tabRules(tab, canSee, askFirst), detectLanguage(content, getLang()), askFirst)
+            useTools ? buildToolRules(tab, tabRules(tab, canSee, askFirst, !!drawn), detectLanguage(content, getLang()), askFirst)
                 : (auto ? '' : t('aiPanel.systemNoTools')),
             auto ? autoChat.system(forceContext || askFirst || $('ai-panel-context').checked, useTools) : '',
             tab === 'layout' ? pageContext() : '',
+            drawn,
             talksAboutSvg(chat.messages()) ? SVG_RULE : '',
             skill ? skillPrompt(skill, useTools, ctx, { text: content, before }) : '',
             skill && detectLanguage(content, getLang()) ? `Write your whole reply in ${detectLanguage(content, getLang())}, including the headings and lists.` : '',
@@ -473,13 +485,16 @@ async function send(text, { forceContext = false, noTools = false, skill = activ
                 : 'You cannot change anything yet: only propose now. You can change things after the user answers.') : '',
         ].filter(Boolean).join('\n\n');
         const base = [{ role: 'system', content: system }, ...stepsToMessages(messagePictures(chat.messages(), canSee), backend, useTools)];
+        const requested = expect || (skill ? '' : requestedMangaTool(content, handlers));
+        const pageId = requested && requested !== 'draw_manga_pages' ? mentionedPage(content, tab) : '';
         const reply = await runToolLoop({
             backend,
             handlers,
             signal: abort.signal,
             language: detectLanguage(content, getLang()),
             maxRounds: skill?.maxRounds,
-            expected: askFirst && mayChange && agreed(content) ? CHANGE_TOOLS : skill?.context.includes('lines') && asksTranslation(content) ? ['replace_lines'] : [],
+            expected: askFirst && mayChange && agreed(content) ? CHANGE_TOOLS : skill?.context.includes('lines') && asksTranslation(content) ? ['replace_lines'] : requested ? [requested] : [],
+            nudge: requested ? `Yes, do it. Call ${requested} now${pageId ? ` with page_id ${pageId}` : ''}. ${requested === 'redraw_page_panel' ? 'If my message says what the panel should show, describe that in English in picture. ' : ''}Leave out every argument I did not mention. Do not ask again.` : '',
             unfinished: () => (useTools ? unfinishedWork(ctx) : ''),
             // Gemini は、ツールを使わせない往復でも定義を送る（会話に呼び出しの記録が入っているため）
             ask: (extra, withTools) => aiChat(skill?.temperature == null ? settings : { ...settings, temperature: skill.temperature }, [...base, ...extra], {
@@ -499,7 +514,7 @@ async function send(text, { forceContext = false, noTools = false, skill = activ
     } catch (e) {
         // 実行済みのツールは、返答がなくても会話に残す
         if (steps.length && chat.alive()) add({ role: 'assistant', content: '', steps });
-        if (abort.signal.aborted) setStatus('', t(panel.running === 'generate_image' ? 'aiPanel.stoppedGenerating' : 'aiPanel.stopped'));
+        if (abort.signal.aborted) setStatus('', t(DRAWING_TOOLS.includes(panel.running) ? 'aiPanel.stoppedGenerating' : 'aiPanel.stopped'));
         else {
             console.error('[AI panel]', e);
             setStatus('error', errorMessage(e, settings, useTools));
@@ -578,6 +593,7 @@ function initAiPanel() {
         if (item.skill) { send(item.prompt, { fresh: true }); return; }
         const problem = isAuto() ? autoChat.quickProblem(id) : '';
         if (problem) setStatus('error', problem);
+        else if (item.expect) send(item.prompt, { skill: null, expect: item.expect });
         // Autoのクイック操作は今のストーリー・脚本が前提。結果は返答の下のボタンで確かめてから反映するので、ツールは使わない
         else send(item.prompt, { forceContext: true, noTools: isAuto(), skill: null });
     });

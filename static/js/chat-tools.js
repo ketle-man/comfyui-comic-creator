@@ -35,6 +35,19 @@ export async function callServerTool(name, args, signal) {
     return data;
 }
 
+// パネルのコードが使うサーバー側の処理（LLM には見せない）。結果のデータを返し、失敗は例外にする
+export async function callPanelTool(name, args, signal) {
+    const res = await fetch('/api/ccc/chat-tools/app', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, arguments: args }),
+        signal,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) throw new Error(data.text || data.error || `HTTP ${res.status}`);
+    return data.data;
+}
+
 export const toFunctionTool = (def) => ({
     type: 'function',
     function: { name: def.name, description: def.description, parameters: def.inputSchema },
@@ -151,10 +164,11 @@ function stable(v) {
  *                        結果に stop（文）があれば、LLMへ聞き直さず、その文を返答にして終える
  *                        repeat: 同じ引数での呼び直しを許す（間の操作で結果が変わるツール）
  * expected             … 利用者が変更を認めた・頼んだときの、変更するツールの名前。どれも呼ばずに答えたら1回だけ促す
+ * nudge                … expected を促す文（なければ、変更に同意済みと伝える文）
  * unfinished()         … 仕事が残っているのに終えようとしたときに、続けさせる文を返す（なければ ''）
  * onStart(name) / onStep(step) … 表示用
  */
-export async function runToolLoop({ ask, backend, handlers, signal, language, onStart, onStep, maxRounds = MAX_TOOL_ROUNDS, expected = [], unfinished = () => '' }) {
+export async function runToolLoop({ ask, backend, handlers, signal, language, onStart, onStep, maxRounds = MAX_TOOL_ROUNDS, expected = [], nudge = '', unfinished = () => '' }) {
     const extra = [];
     const seen = new Set();
     const used = {};
@@ -191,7 +205,7 @@ export async function runToolLoop({ ask, backend, handlers, signal, language, on
         if (!named && !waiting) return first;
         nudged = true;
         extra.push({ role: 'assistant', content: first.content }, { role: 'user', content: named ? 'You only wrote about the tool. Call it now with the complete arguments.'
-            : 'I already agreed. Make the change now with a tool call, with the complete arguments. Do not ask again.' });
+            : nudge || 'I already agreed. Make the change now with a tool call, with the complete arguments. Do not ask again.' });
         const next = await askWithTools(true);
         return next.toolCalls?.length ? next : first;
     };
@@ -227,7 +241,7 @@ export async function runToolLoop({ ask, backend, handlers, signal, language, on
                     out = { ok: false, text: `Error: ${e.message}` };
                 }
             }
-            const step = { name, args: args || {}, ok: !!out.ok, text: String(out.text ?? ''), count: out.count ?? null, ...(out.image ? { image: out.image } : {}) };
+            const step = { name, args: args || {}, ok: !!out.ok, text: String(out.text ?? ''), count: out.count ?? null, ...(out.image ? { image: out.image } : {}), ...(out.images ? { images: out.images } : {}), ...(out.links ? { links: out.links } : {}) };
             steps.push(step);
             if (out.picture) pictures.push(out.picture);
             if (shown) onStep?.(step);
