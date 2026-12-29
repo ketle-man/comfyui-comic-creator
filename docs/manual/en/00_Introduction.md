@@ -30,7 +30,7 @@ Many integration features require another custom node or external software. For 
 
 ## Target Version
 
-This book is based on **Comic Creator v1.94.2**.
+This book is based on **Comic Creator v1.96.0**.
 Comic Creator is updated frequently, so in other versions button positions or names may differ. In that case, also check the in-app "Help" tab (Chapter 3).
 
 ## Notation
@@ -66,6 +66,6 @@ There are two kinds of boxes:
 - **Make pages from a script with AI**
   The "Auto" tab creates a story and script from a theme, and even generates the panel layout automatically (AI setup required).
 - **Export in many formats**
-  Export as JPEG, PNG, WebP, SVG, PDF, or EPUB. The export libraries are bundled with the app, so you can export without an internet connection.
+  Export as JPEG, PNG, WebP, SVG, PSD, PDF, or EPUB. The export libraries are bundled with the app, so you can export without an internet connection.
 
 Let's start with Chapter 1, which covers the basic terms of manga making and the workflow in Comic Creator.

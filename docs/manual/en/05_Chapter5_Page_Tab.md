@@ -9,7 +9,7 @@ The "Page" tab has four sub-tabs at the top.
 | Works | Create, open, and delete works; reorder, duplicate, move, and delete pages; trash |
 | Templates | Create, import, rename, and delete templates; group them |
 | Layouts | List, rename, and delete layouts saved in the MOSS-Image tab; group them (5-4) |
-| Export | Export pages as images, SVG, PDF, or EPUB |
+| Export | Export pages as images, SVG, PSD, PDF, or EPUB |
 
 ## 5-1 Works
 
@@ -178,6 +178,7 @@ Choose a group in the drop-down above the list to show only that group's templat
 | PNG | Saving without losing quality |
 | WebP | Small files while keeping quality |
 | SVG | Editing text and shapes later in Inkscape, etc. |
+| PSD | Handing over a Photoshop file with artwork, balloons, and text on separate layers (from v1.95.0) |
 | PDF | Printing, or sending several pages as one file |
 | EPUB | Reading as an e-book |
 
@@ -203,20 +204,20 @@ Choose 72–600 dpi in "Resolution:" and the pixel size of exported images is ca
 | Pages: | The range of pages to export (from which page to which page) |
 | Filename: | If blank, the page name is used as the file name |
 | Numbering | When exporting two or more pages, `01_`, `02_`, … is added to the start of each file name |
-| Save as zip | Bundle all pages into one zip (for JPEG, PNG, WebP, and SVG; grayed out and unavailable for PDF and EPUB) |
+| Save as zip | Bundle all pages into one zip (for JPEG, PNG, WebP, SVG, and PSD; grayed out and unavailable for PDF and EPUB) |
 
 > **Caution**
 > "Pages:" is filled in automatically as "1 to the last page" to match the number of pages in the list. To export only some of the pages, change the range. If you are working on a work, only that work's pages are listed even when you open the "Export" sub-tab directly (to list all pages, press "Remove" in the filter display).
 
 ### Metadata
 
-Enter a title, author, subject, and keywords in "Metadata:" to embed them in the exported files (except SVG). Separate multiple keywords with commas. Your entries are kept for next time.
+Enter a title, author, subject, and keywords in "Metadata:" to embed them in the exported files (except SVG and PSD). Separate multiple keywords with commas. Your entries are kept for next time.
 
 ### Other items
 
 | Item | Description |
 | --- | --- |
-| Background only | Export only the page base, such as panel frames, without images, balloons, or text (for JPEG, PNG, WebP, and SVG; grayed out and unavailable for PDF and EPUB) |
+| Background only | Export only the page base, such as panel frames, without images, balloons, or text (for JPEG, PNG, WebP, and SVG; grayed out and unavailable for PSD, PDF, and EPUB) |
 | + Import Images | Import images from your PC as pages |
 | Sort | Reorder by the numbers typed in the page list (when not filtered by a work) |
 
@@ -232,6 +233,18 @@ The SVG format exports the page as shapes and text data instead of a picture. Te
 
 > **Tip**
 > The export libraries are built into the app, so every format can be exported without an internet connection. However, pages using web fonts such as Google Fonts may be exported with a substitute font if the font has not been loaded yet.
+
+### Exporting PSD to edit layer by layer
+
+The PSD format puts the artwork, balloons, and text of a page on separate layers, so you can remove just a balloon or move just the text.
+
+- Text layers are pictures. You cannot retype the text in the software that opens the PSD. To edit text, choose SVG
+- Layers are always stacked in the order artwork, balloons, text, from bottom to top. A page with a picture placed over a balloon may look different
+- Up to 60 texts get a layer of their own
+- The `psd-tools` package is required (Chapter 2, 2-3)
+
+> **Caution**
+> A PSD can look different depending on the software. Before you hand it over, open it in the software that will be used and check it.
 
 ## 5-4 Layouts (MOSS-Image layouts)
 

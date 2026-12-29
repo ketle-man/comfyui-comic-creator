@@ -73,9 +73,11 @@ The main things the AI can do:
 
 | Group | What it can do |
 | --- | --- |
-| Make images | Generate with MOSS-Image and Nanobanana. MOSS-Image can also use character reference (Chapter 10, 10-6), taking reference pictures from the input or output folder of ComfyUI. Nanobanana can also use mask edit of Nano Banana 3 (Chapter 10, 10-4), so you can ask for things like "change only the rock at the lower right into a treasure chest". The AI looks at a small version of each image to check it. Images are saved to the same folders as each tab (such as `output/cc_moss`) |
+| Make images | Generate with MOSS-Image and Nanobanana. MOSS-Image can also use character reference (Chapter 10, 10-6), taking reference pictures from the input or output folder of ComfyUI, or by name from the asset library. Nanobanana can also use mask edit of Nano Banana 3 (Chapter 10, 10-4), so you can ask for things like "change only the rock at the lower right into a treasure chest". The AI looks at a small version of each image to check it. Images are saved to the same folders as each tab (such as `output/cc_moss`) |
 | Write stories | Write stories and scripts (with the same prompts as the Auto tab; Gemini or an LLM on your own PC) |
 | Lay out pages | Make a panel layout template (SVG) from a script, and work out balloon positions, sizes, and line breaks. The SVG can be loaded with "Create Template from SVG" in the Page tab (Chapter 5) |
+| Draw whole pages | Go from a script to the panel layout and the pictures of several pages, and save numbered images and a zip. The text can be drawn by MOSS-Image, or added over the artwork with a font on your computer. With a font, the letters do not break, and you can later replace only the dialogue or save a PSD with artwork, borders, balloons, and text on separate layers (from v1.95.0) |
+| Correct drawn pages | Redraw only one panel, or have an OCR model in Ollama read the text back and redraw wrong panels. OCR can miss malformed letters, so take a last look yourself (from v1.95.0) |
 | Convert | Turn OCR results into a MOSS-Image layout |
 | Look up and tidy | List assets and models, Nanobanana history, and the generation queue. Free up VRAM |
 | Write | Save and delete assets, and send to Eagle (only when "Allow write tools" is on) |
