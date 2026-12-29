@@ -14,6 +14,12 @@ from . import comic_logic as L
 from . import fonts
 
 SS = 3                 # supersampling of balloons and borders
+MARGIN = 0.5           # boxes may stick out of the picture by this part of its size
+MAX_FONT = 1000
+WORD_SHRINK = 0.7      # letters may get this much smaller to keep words in one line
+MAX_LAYER_PIXELS = 120_000_000
+MAX_TOTAL_PIXELS = 300_000_000   # all balloons and letters of one picture together
+MAX_SS_PIXELS = 60_000_000   # above this a balloon is drawn with less supersampling
 LINE_HEIGHT = 1.35
 MIN_FONT = 8
 SHAPES = L.BALLOON_SHAPES + ["none"]
@@ -42,6 +48,27 @@ class Result:
     image: object
     layers: list
     report: list = field(default_factory=list)
+
+
+def check_geometry(items, size):
+    """Reject boxes far outside the picture (wrong units, NaN): a layer is as large as its box, so they would eat the memory."""
+    def bad(v, length):
+        return not -length * MARGIN <= v <= length * (1 + MARGIN)       # also true for NaN
+    W, H = size
+    for n, it in enumerate(items):
+        pts = [(it["x"], it["y"]), (it["x"] + it["w"], it["y"] + it["h"])]
+        if it.get("tail"):
+            pts.append((it["tail"]["x"], it["tail"]["y"]))
+        pts += parse_points(it.get("points")) or []
+        for x, y in pts:
+            if bad(x, W) or bad(y, H):
+                raise ValueError(f"layout.items[{n}] lies far outside the {W}x{H} picture (point {x:.0f},{y:.0f}). Boxes are in "
+                                 "pixels of that picture; set layout.width/height when they were made for another size")
+
+
+def _check_pixels(w, h, what):
+    if w * h > MAX_LAYER_PIXELS:
+        raise ValueError(f"{what} would be {w}x{h} px, which is too large. Use a smaller box, font_size or a shorter text")
 
 
 def color(value, default):
@@ -174,9 +201,11 @@ def _balloon_layer(it, shape, index, size):
     pad = math.ceil(line * 2) + 2
     left, top = math.floor(min(xs)) - pad, math.floor(min(ys)) - pad
     W, H = math.ceil(max(xs)) + pad - left, math.ceil(max(ys)) + pad - top
-    mask = Image.new("L", (W * SS, H * SS), 0)
+    _check_pixels(W, H, f"Balloon {index}")
+    ss = next((n for n in range(SS, 1, -1) if W * H * n * n <= MAX_SS_PIXELS), 1)
+    mask = Image.new("L", (W * ss, H * ss), 0)
     d = ImageDraw.Draw(mask)
-    P = lambda px, py: ((px - left) * SS, (py - top) * SS)
+    P = lambda px, py: ((px - left) * ss, (py - top) * ss)
     cx, cy = x + w / 2, y + h / 2
     inset = line / 2
     pts = _outline(shape, cx, cy, max(1, w / 2 - inset), max(1, h / 2 - inset), f"{index}:{it.get('text')}")
@@ -192,7 +221,7 @@ def _balloon_layer(it, shape, index, size):
                 if dist > edge:
                     r = max(line * 1.5, min(w, h) * r)
                     qx, qy = P(cx + dx / dist * s, cy + dy / dist * s)
-                    d.ellipse([qx - r * SS, qy - r * SS, qx + r * SS, qy + r * SS], fill=255)
+                    d.ellipse([qx - r * ss, qy - r * ss, qx + r * ss, qy + r * ss], fill=255)
         else:
             b = min(w, h) * 0.13
             nx, ny = -dy / dist * b, dx / dist * b
@@ -201,7 +230,7 @@ def _balloon_layer(it, shape, index, size):
             d.polygon([P(bx + nx, by + ny), P(tx, ty), P(bx - nx, by - ny)], fill=255)
     # outer line: the shape minus itself shrunk by the line width
     from PIL import ImageFilter
-    k = max(1, round(line * SS / 2)) * 2 + 1
+    k = max(1, round(line * ss / 2)) * 2 + 1
     inner = mask.filter(ImageFilter.MinFilter(k)) if k <= 9 else _erode(mask, k // 2)
     im = Image.new("RGBA", mask.size, (*color(it.get("balloon_line_color"), "#000000"), 255))
     im.paste((*color(it.get("balloon_color"), "#ffffff"), 255), (0, 0), inner)
@@ -253,25 +282,102 @@ def _fits(lines, path, fs, vertical, rx, ry, oval, safety, stroke):
 _PHRASE = re.compile(r"[^、。，．！？!?…‥]*[、。，．！？!?…‥]+[」』）]*|[^、。，．！？!?…‥]+")
 
 
+def _script(c):
+    if c.isspace():
+        return "space"
+    if "ぁ" <= c <= "ゟ":
+        return "hira"
+    if "ァ" <= c <= "ヺ" or c in "ー・ヽヾ" or "ｦ" <= c <= "ﾟ":
+        return "kata"
+    if "一" <= c <= "鿿" or "㐀" <= c <= "䶿" or c in "々〆ヶ":
+        return "han"
+    return "word" if c.isalnum() or c in "'’-_." else "mark"
+
+
+def words(text):
+    """Split one line where a break reads well. There is no dictionary: a change of script (三毛猫の|ローカル|動画日記),
+    the particle を and punctuation decide, so a long run of kanji or hiragana stays in one piece."""
+    kinds = [_script(c) for c in text]
+    runs = [1] * len(text)                      # length of the run of the same script around each character
+    i = 0
+    while i < len(text):
+        j = i
+        while j < len(text) and kinds[j] == kinds[i]:
+            j += 1
+        runs[i:j] = [j - i] * (j - i)
+        i = j
+
+    def can_break(i):                           # between text[i - 1] and text[i]
+        a, b, ka, kb = text[i - 1], text[i], kinds[i - 1], kinds[i]
+        if b in L.NO_LINE_START or a in L.NO_LINE_END or kb == "space":
+            return False
+        if ka in ("space", "mark") or kb == "mark":
+            return not (ka == kb == "mark") or b in L.NO_LINE_END
+        if ka == "hira":
+            if kb == "hira":                    # を|つくる, 猫は|お茶
+                return a == "を" or (b in "おご" and a in "はがでにともの" and kinds[i + 1:i + 2] == ["han"])
+            return a not in "おご"               # お茶
+        if ka == kb or kb == "hira" or a.isdigit():
+            return False                        # 動画, 作り, 3時
+        return not (ka == "han" and runs[i - 1] == 1 or kb == "han" and runs[i] == 1)      # 新アプリ, アプリ内
+
+    out = [text[:1]]
+    for i in range(1, len(text)):
+        if can_break(i):
+            out.append(text[i])
+        else:
+            out[-1] += text[i]
+    return out
+
+
+def _wrap_words(text, extent_of, max_extent):
+    lines = []
+    for para in text.split("\n"):
+        line = ""
+        for word in words(para):
+            if line and extent_of((line + word).rstrip()) > max_extent:
+                lines.append(line.rstrip())
+                line = word
+            else:
+                line += word
+        lines.append(line.rstrip())
+    return lines
+
+
+def _splits_words(text, lines):
+    """True when a line ends inside a word."""
+    def ends(parts):
+        n, out = 0, set()
+        for part in parts:
+            n += len("".join(part.split()))
+            out.add(n)
+        return out
+    return not ends(lines) <= ends(w for para in text.split("\n") for w in words(para))
+
+
 def fit_text(text, w, h, shape, path, vertical, size=None, stroke=0):
-    """-> (font px, lines, overflow). Breaks after punctuation when that costs little size, else as large as fits."""
+    """-> (font px, lines, overflow). Breaks after punctuation or between words when that costs little size, else as large as fits."""
     best = _fit(text, w, h, shape, path, vertical, size, stroke)
     parts = _PHRASE.findall(text)
     if len(best[1]) > 1 and "\n" not in text and 2 <= len(parts) <= 5 and "".join(parts) == text and not re.search("[A-Za-z]", text):
         fs, lines, overflow = _fit("\n".join(parts), w, h, shape, path, vertical, size, stroke)
         if lines == parts and not overflow and fs >= best[0] * 0.8:
             return fs, lines, overflow
+    if not best[2] and _splits_words(text, best[1]):
+        whole = _fit(text, w, h, shape, path, vertical, best[0], stroke, _wrap_words)
+        if not whole[2] and whole[0] >= best[0] * WORD_SHRINK:
+            return whole
     return best
 
 
-def _fit(text, w, h, shape, path, vertical, size=None, stroke=0):
+def _fit(text, w, h, shape, path, vertical, size=None, stroke=0, wrap=L.wrap_text_kinsoku):
     """size is the largest size to try; it shrinks until the text fits the box."""
     oval = shape in L._OVAL_SHAPES
     safety = {"bomb": 0.82, "thought": 0.9, "cloudpuffy": 0.9, "cloudwavy": 0.93}.get(shape, 1.0)
     if shape == "none":
         safety = 1.08                       # no balloon line to stay away from
     rx, ry = max(1, w / 2), max(1, h / 2)
-    top = int(size or min(max(w, h), min(w, h) * 1.2))
+    top = int(min(MAX_FONT, size or min(max(w, h), min(w, h) * 1.2)))
     smallest = min(MIN_FONT, top)
     best = orphan = None
     for fs in range(top, smallest - 1, -1):
@@ -280,7 +386,7 @@ def _fit(text, w, h, shape, path, vertical, size=None, stroke=0):
         whole = 2 * (ry if vertical else rx)
         seen = set()
         for frac in (1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2):
-            lines = L.wrap_text_kinsoku(text, lambda s: _extent(s, path, fs, vertical), max(fs, whole * frac))
+            lines = wrap(text, lambda s: _extent(s, path, fs, vertical), max(fs, whole * frac))
             key = tuple(lines)
             if key in seen:
                 continue
@@ -378,6 +484,7 @@ def _text_layer(it, index, lines, fs, path, vertical, stroke, bold):
     tw, th = (across, ext) if vertical else (ext, across)
     W, H = math.ceil(max(w, tw)) + m * 2, math.ceil(max(h, th)) + m * 2
     left, top = round(x + w / 2 - W / 2), round(y + h / 2 - H / 2)
+    _check_pixels(W, H, f"Text {index}")
     fill = Image.new("L", (W, H), 0)
     line_mask = Image.new("L", (W, H), 0) if stroke else None
     if vertical:
@@ -417,6 +524,8 @@ def render(art, items, frame=None, draw_text=True, vertical_default=False):
     report, top = [], []
     if draw_text:
         for n, it in enumerate(texts, 1):
+            if sum(ly.image.width * ly.image.height for ly in layers[1:] + top) > MAX_TOTAL_PIXELS:
+                raise ValueError("the balloons and texts are too large in total. Use smaller boxes or fewer texts")
             shape = it.get("balloon") or "normal"
             path, synth, note = fonts.resolve(it.get("font_family") or "", bool(it.get("bold")))
             missing = sorted({c for c in it["text"] if not fonts.has_glyph(path, c)})
