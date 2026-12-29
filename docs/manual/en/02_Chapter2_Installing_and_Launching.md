@@ -72,7 +72,7 @@ ComfyUI/
 
 The basic features need no additional Python packages.
 
-Only opening and saving PSD (Photoshop) files in the "Image" tab uses a package called `psd-tools`. It is installed automatically when you install with the Nodes Manager. If you installed manually, run the following command with the Python that ComfyUI uses:
+Only the features that handle PSD (Photoshop) files use a package called `psd-tools`: opening and saving PSD in the Image tab, exporting pages as PSD (Chapter 5, 5-3), and saving finished pages drawn from the AI Chat as PSD (Chapter 11, 11-7). It is installed automatically when you install with the Nodes Manager. If you installed manually, run the following command with the Python that ComfyUI uses:
 
 ```
 pip install -r requirements.txt

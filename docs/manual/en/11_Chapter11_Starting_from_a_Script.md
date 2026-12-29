@@ -181,7 +181,7 @@ In the "Chat" tab of the right pane, you can ask the AI about the story and scri
 | Feature | Description |
 | --- | --- |
 | Include the current story and script as context | When on, the AI answers based on what you are editing |
-| Buttons at the top | Script from story / polish dialogue / tidy up the story / create character profiles |
+| Buttons at the top | Script from story / polish dialogue / tidy up the story / create character profiles / draw finished pages (11-7) |
 | Buttons below a reply | "Apply to story", "Apply to script", "To image prompt", "Copy" |
 | Undo apply | Return to the state before applying (up to 10 times) |
 
@@ -260,9 +260,44 @@ In the Layout tab, open a page first.
 | --- | --- | --- |
 | Any tab | Find assets, check the queue and status, open a tab, make one image | "Do I have any dog assets?" |
 | Layout | Read the panels and dialogue, put an image or asset into a panel, add a balloon, change the text of a balloon | "Draw a dog standing on the moon and put it in panel 3" |
-| Auto | Rewrite the story, create the script, change one line of dialogue, create pages from the script | "Change the story so that Mike comes to the moon too" |
+| Auto | Rewrite the story, create the script, change one line of dialogue, create pages from the script, draw finished manga pages | "Change the story so that Mike comes to the moon too" |
+| MOSS-Image | Change the dialogue of a finished page, redraw a panel, save as PSD | "Redraw panel 3 of m1" |
 
 You can also send common requests with the buttons at the top of the panel.
+
+### Drawing finished pages
+
+From an Auto script, you can draw page pictures complete with panels, artwork, balloons, and dialogue in one go (from v1.96.0). MOSS-Image draws the artwork, so set it up first (Chapter 10, 10-6).
+
+1. Prepare a script in the Auto tab.
+2. Press "Draw finished pages" at the top of "Chat". Asking "Draw this script as finished manga pages" does the same.
+3. When the confirmation shows the number of pages and the style, press "Run".
+
+| Example request | Result |
+| --- | --- |
+| "Draw only page 2 as a finished page" | Draws only that page |
+| "Draw the finished pages in color" | Draws in color. Without a style, pages are black and white |
+| "Draw the finished pages, with a PSD" | Also saves a PSD with artwork, balloons, and text on separate layers |
+
+You can draw up to 8 pages per request. The panels follow your Auto Layout settings (11-6). If Character Reference (Chapter 10, 10-6) has a character with the same name as a speaker, that look is used.
+
+Each page gets a number such as `m1` or `m2`. You can then ask for corrections in the Auto tab or the MOSS-Image tab.
+
+| Example request | Result |
+| --- | --- |
+| "Change the second line of m1 to ..." | Changes only the dialogue and keeps the artwork |
+| "Redraw panel 3 of m1" | Redraws only that panel |
+| "Save m1 as PSD" | Saves a PSD |
+
+Pictures are saved in the `output/cc_moss` folder of ComfyUI.
+
+> **Caution**
+> Write the scene descriptions of the script in English. If they reach MOSS-Image in Japanese, for example, the description itself can be drawn into the picture as balloon text, which makes the page unusable. If you write in another language, first turn on "Prompt Translation" in the Settings tab, including automatic translation when generating (Chapter 13; Workflow Studio is required). Dialogue can stay in your own language.
+
+> **Tip**
+> Dialogue is drawn over the artwork with a font on your computer, so the letters do not break. The artwork itself may still contain sound effects or balloons you did not ask for. Redraw that panel.
+> If a character changes its look from panel to panel, register it in Character Reference, or write the look in the description of every panel, such as "Pochi, a Shiba Inu astronaut".
+> A finished page is a single picture. To adjust pictures and balloons yourself in the Layout tab, ask "Create pages from the script" instead, or make the pages as described in 11-6.
 
 ### Showing pictures
 
@@ -364,6 +399,7 @@ A confirmation appears in the conversation for the following work. Nothing happe
 
 - Image generation that costs money (such as Nanobanana), and image generation that may cost money
 - Creating pages from the Auto script
+- Drawing finished pages
 
 Undo changes in the Layout tab with "Undo" on the panel, and changes to the Auto story and script with "Undo apply". Press "Stop" to stop the AI (an image generation that has already started runs to the end).
 
@@ -383,3 +419,4 @@ Undo changes in the Layout tab with "Undo" on the panel, and changes to the Auto
 > - Choose the AI with "⚙" in Auto's Chat. Even without AI, try the flow with "Sample"
 > - Auto goes story → script → Auto Layout → "Detailed edit (transfer to Layout tab)". Transferring creates a new work
 > - In any tab, ask the AI to do work with "💬 AI Chat". Check the 🔧 lines to see what was really done
+> - "Draw finished pages" turns a script into page pictures with dialogue. Scene descriptions must reach MOSS-Image in English
