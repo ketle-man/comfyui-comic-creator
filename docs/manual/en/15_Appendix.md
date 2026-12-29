@@ -65,8 +65,9 @@
 | Double-click (image) | Open in the Image tab |
 | Esc (Polygon, Vector Curve) | Remove the last point |
 | Enter (Vector Curve) | Finish without closing |
+| Ctrl+Z (⌘+Z on Mac) | Undo the last operation (same as "↶" in the control bar; from v1.97.0) |
 
-In the Layout tab, use the "↶" (Undo) button in the control bar to undo.
+Pressing Ctrl+Z inside a text input box undoes the typing in that box, not the page.
 
 ### MOSS-Image tab (layout editor)
 

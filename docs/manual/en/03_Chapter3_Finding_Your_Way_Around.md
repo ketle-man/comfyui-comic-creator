@@ -105,7 +105,7 @@ The control bar fits on one row, and most buttons are shown as icons. Hover over
 | Panel: | Choose the panel to work on (you can also click a panel in the preview) |
 | ▣ (Panel border) | Thickness of panel borders. Enter a number in the box to its right |
 | ✕ (Delete) | Delete the selected image, balloon, etc. |
-| ↶ (Undo) | Undo the last operation |
+| ↶ (Undo) | Undo the last operation (Ctrl+Z also works from v1.97.0) |
 | 🖼 (Insert Image) | Add a chosen image file to the panel |
 | 🖌 (Edit in Image tab) | Open the selected image in the Image tab |
 | ⊕ (OC) | Move the selected object to the center of the panel (or of the page, for the overlay) |
@@ -157,7 +157,7 @@ The "Help" tab is a manual built into Comic Creator. It covers features in even 
 Help is available in Japanese, English, and Chinese, and follows the language chosen in the "Settings" tab.
 
 > **Tip**
-> This book is based on v1.96.1. If button names or positions differ from this book, search the Help tab to find the explanation for your current version.
+> This book is based on v1.97.2. If button names or positions differ from this book, search the Help tab to find the explanation for your current version.
 
 > **Chapter summary**
 > - The twelve tabs fall into three groups: "Create", "Create with AI", and "Support". The ones you use most are "Page" and "Layout"

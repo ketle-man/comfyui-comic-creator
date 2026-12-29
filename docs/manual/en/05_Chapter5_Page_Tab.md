@@ -242,6 +242,7 @@ The PSD format puts the artwork, balloons, and text of a page on separate layers
 - Layers are always stacked in the order artwork, balloons, text, from bottom to top. A page with a picture placed over a balloon may look different
 - Up to 60 texts get a layer of their own
 - The `psd-tools` package is required (Chapter 2, 2-3)
+- You can open an exported PSD again with "Open PSD" in the Image tab (Chapter 9), up to 250 MB (from v1.97.2)
 
 > **Caution**
 > A PSD can look different depending on the software. Before you hand it over, open it in the software that will be used and check it.

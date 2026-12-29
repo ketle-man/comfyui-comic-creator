@@ -67,7 +67,18 @@ Select a balloon and press "Embed Text". The far-right area switches to the "Pro
 
 Dialogue wraps automatically to fit the balloon. The balloon itself does not grow, so if text overflows, enlarge the balloon with its handles. If lines break too early, increase "Wrap width". To edit the dialogue, double-click the balloon, or select it and open the "Properties" tab.
 
-Line breaks follow Japanese line-breaking rules (kinsoku). Marks such as 、 。 ！ ？, closing brackets, small kana, and the long-vowel mark ー are kept from starting a line, and opening brackets are kept from ending one. Two-character pairs such as ……, ——, and ！？ are never split. Usually the last character of the previous line is moved down to the next line; when that would make the previous line too short, a mark such as ！ is placed slightly past the end of the previous line instead. Dialogue in English and similar languages wraps between words, so words are not cut in the middle.
+Line breaks follow Japanese line-breaking rules (kinsoku). Marks such as 、 。 ！ ？, closing brackets, small kana, and the long-vowel mark ー are kept from starting a line, and opening brackets are kept from ending one. Two-character pairs such as ……, ——, and ！？ are never split. An ellipsis (…) is also kept from starting a line, except at the start of a paragraph or right after a mark such as 。 or ！ (from v1.97.0). Usually the last character of the previous line is moved down to the next line; when that would make the previous line too short, a mark such as ！ is placed slightly past the end of the previous line instead. Dialogue in English and similar languages wraps between words, so words are not cut in the middle.
+
+### When an overflow warning appears
+
+If text sticks out of a balloon, a warning such as "⚠ Text sticks out of 2 balloon(s):" appears above the preview (from v1.97.0). Click a line of dialogue in the warning to select its balloon.
+
+| What is wrong | How to fix it |
+| --- | --- |
+| The text does not fit the balloon | Use smaller letters or a larger balloon |
+| The text is cut off at the panel edge | Move the balloon inward, into the panel |
+
+The warning only appears on the screen. It is not included in exported pages.
 
 ### Moving the dialogue by dragging
 
@@ -371,7 +382,7 @@ Both are saved per balloon.
 > If lines break too early at a comfortable font size, increase "Wrap width" little by little. If text sticks out of the outline, enlarge the balloon with its handles or reduce "Wrap width" again.
 
 > **Caution**
-> Changes are saved automatically once you stop typing. Pressing "↶" (Undo) returns the selected text or balloon to its state before you started editing, in one step.
+> Changes are saved automatically once you stop typing. Pressing "↶" (Undo) returns the selected text or balloon to its state before you started editing, in one step. Pressing Ctrl+Z inside an input box undoes only the typing in that box.
 
 > **Chapter summary**
 > - There are seven balloon types. Add dialogue with "Embed Text", and split long dialogue with "Add Extension"
