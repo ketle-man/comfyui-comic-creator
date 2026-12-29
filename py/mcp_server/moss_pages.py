@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 
 SUBFOLDER = "cc_moss"
 EXPORT_SUBFOLDER = "cc_export"
+PAGE_ARTWORK = "Wordless picture story, artwork only: every panel shows just the scene."
 OVERLAY_NEGATIVE = "text, letters, speech bubble, caption box, watermark"
 # Same phrases as BALLOON_PHRASE in static/js/moss.js
 BALLOON_PHRASE = {
@@ -347,6 +348,13 @@ def panel_of(it, panels):
     return next((i for i in range(len(panels) - 1, -1, -1) if _inside(it, panels[i])), None)
 
 
+def _is_mono(im):
+    """True for a black-and-white page, so that a panel drawn again does not come back in color."""
+    from PIL import ImageChops, ImageStat
+    r, g, b = im.convert("RGB").resize((96, 96)).split()
+    return max(ImageStat.Stat(ImageChops.difference(x, y)).mean[0] for x, y in ((r, g), (g, b))) < 3
+
+
 async def redraw_panel(api, art, lay, index, a, seed):
     """Draw one panel again as a picture of its own and paste it into the page. -> new page picture"""
     from PIL import Image, ImageDraw
@@ -361,7 +369,8 @@ async def redraw_panel(api, art, lay, index, a, seed):
         s = 256 / min(w, h)
     W, H = (min(4096, max(256, round(v * s / 16) * 16)) for v in (w, h))
     sx, sy = W / w, H / h
-    items = []
+    # the panel itself as a full-size box: without a layout the model tends to invent balloons and lettering
+    items = [{"type": "panel", "x": 0, "y": 0, "w": W, "h": H, "caption": str(p.get("caption") or "").strip()}]
     for it in lay["items"]:
         if it is p or it["type"] == "panel" or not _inside(it, p, 0.6 if it["type"] != "text" else 0.1):
             continue
@@ -372,8 +381,10 @@ async def redraw_panel(api, art, lay, index, a, seed):
             it["font_size"] = it["font_size"] * sx
         items.append(it)
     overlay = a.get("text_mode") == "overlay"
-    prompt = " ".join(t for t in ("A single manga panel, full bleed, no border.", a.get("prompt", "").strip(),
-                                  str(p.get("caption") or "").strip()) if t)
+    prompt = " ".join(t for t in ("A single manga panel, full bleed, no border.", a.get("prompt", "").strip()) if t)
+    if _is_mono(art) and not re.search(r"\bcolou?r", prompt, re.I):
+        prompt += " Black and white manga with screentone, no color."
+        lay = {**lay, "meta": list(dict.fromkeys([*(lay.get("meta") or []), "monochrome"]))[-12:]}
     args = {**a, "prompt": prompt, "width": W, "height": H, "num_images": 1, "seed": seed}
     r = await _generate_raw(api, args, {**lay, "items": items}, W, H, overlay)
     ref = r["refs"][0]
@@ -404,7 +415,9 @@ async def _generate_raw(api, a, lay, w, h, overlay):
         body["layout"] = ml
     if overlay:
         body["negative_prompt"] = ", ".join(t for t in (a.get("negative_prompt", "").strip(), OVERLAY_NEGATIVE) if t)
-        body["prompt"] = (body["prompt"].strip() + " No text, no letters, no speech bubbles.").strip()
+        # On a page, naming balloons (even to forbid them) makes the model draw them: say what to draw instead
+        tail = PAGE_ARTWORK if lay and len(_panels(lay)) > 1 else "No text, no letters, no speech bubbles."
+        body["prompt"] = (body["prompt"].strip() + " " + tail).strip()
     if not all(body.get(k) for k in ("unet", "clip", "vae")):
         d = (await T._moss_models(api))["defaults"]
         for k in ("unet", "clip", "vae"):
@@ -413,6 +426,8 @@ async def _generate_raw(api, a, lay, w, h, overlay):
             _fail("No MOSS-Image model found. Check list_moss_models.")
     if a.get("character_reference"):
         body["char_ref"] = await T._char_ref_body(api, a["character_reference"])
+    elif a.get("char_ref"):             # from the AI chat panel (chat_tools.call_app), already in the final form
+        body["char_ref"] = a["char_ref"]
     r = await api.post("/api/ccc/moss/generate", body, timeout=T.MOSS_TIMEOUT_PER_IMAGE * body["num_images"] + 60)
     refs = [{"filename": im["filename"], "subfolder": im.get("subfolder", ""), "type": im.get("type", "output")}
             for im in r.get("images") or []]
@@ -683,7 +698,8 @@ async def _run_job(job, api, specs, common):
             job["zip"] = await asyncio.to_thread(_write, job["folder"], f"{job['name']}.zip", await asyncio.to_thread(_zip, entries))
         # the layouts, so that a page can be lettered or redrawn later
         await asyncio.to_thread(_write, job["folder"], "pages.json", json.dumps(
-            {"common": common, "pages": [{**s, "result": p} for s, p in zip(specs, job["pages"])]}, ensure_ascii=False, indent=1).encode())
+            {"common": common, "pages": [{**{k: v for k, v in s.items() if k != "char_ref"}, "result": p}      # char_ref holds pictures
+                                         for s, p in zip(specs, job["pages"])]}, ensure_ascii=False, indent=1).encode())
         job["status"] = "done" if len(done) == len(specs) else "partly_failed" if done else "failed"
     except asyncio.CancelledError:
         for p in job["pages"]:

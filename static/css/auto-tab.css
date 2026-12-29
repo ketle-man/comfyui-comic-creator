@@ -772,6 +772,23 @@ input[type="number"].auto-size-input {
   font-size: 12px;
 }
 
+.ai-page-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 6px;
+  margin: 4px 0;
+}
+.ai-page {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  font-size: 11px;
+}
+.ai-page img {
+  display: block;
+  width: 100%;
+  border-radius: 4px;
+}
 .ai-step-image {
   display: block;
   max-width: 100%;

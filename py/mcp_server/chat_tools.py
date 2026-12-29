@@ -3,7 +3,7 @@
 The panel runs the same handlers as the MCP server (and works with the server switched off), but
 local LLMs need fewer tools and much smaller results. Adding a tool to tools.py does not expose it
 here; it has to be listed in CHAT_TOOL_NAMES. Only read tools are allowed: pictures and page edits
-are made by the browser side of the panel, which can ask the user first.
+are made by the browser side of the panel, which can ask the user first (it uses call_app for finished manga pages).
 """
 
 import asyncio
@@ -32,6 +32,10 @@ def _build():
 
 
 CHAT_TOOLS = _build()
+
+# Tools the panel's own code calls after it asked the user (static/js/main/31d-ai-panel-manga.js). The model never sees
+# these definitions and cannot call them by name; it gets small tools of its own instead.
+APP_TOOL_NAMES = ("compose_page_layout", "moss_generate_pages", "get_moss_job", "cancel_moss_job", "letter_page", "moss_redraw_panel")
 
 
 def descriptors():
@@ -80,3 +84,41 @@ async def call(name, args, api):
     if len(text) > MAX_CHAT_TEXT:
         text = text[:MAX_CHAT_TEXT] + f"\n... [truncated: {len(text) - MAX_CHAT_TEXT} more characters]"
     return {"ok": True, "text": text, "count": count}
+
+
+def _take_char_ref(d):
+    """char_ref: the character reference of the MOSS-Image tab, already in the form of /api/ccc/moss/generate."""
+    ref = d.pop("char_ref", None)
+    if ref is not None and not isinstance(ref, dict):
+        raise T.ToolError("char_ref must be an object")
+    return ref
+
+
+async def call_app(name, args, api):
+    """Run one of APP_TOOL_NAMES for the panel itself. -> {ok, data} or {ok, text}"""
+    if name not in APP_TOOL_NAMES:
+        return {"ok": False, "text": f"Unknown tool: {name}"}
+    tool = T.TOOL_MAP[name]
+    try:
+        args = dict(args or {})
+        pages = args.get("pages")
+        if isinstance(pages, list):
+            args["pages"] = pages = [dict(p) if isinstance(p, dict) else p for p in pages]
+        ref = _take_char_ref(args)
+        refs = [_take_char_ref(p) if isinstance(p, dict) else None for p in pages or []]
+        if name != "compose_page_layout" and "preview" in tool["inputSchema"]["properties"]:
+            args["preview"] = False
+        problem = T.validate(tool["inputSchema"], args)
+        if problem:
+            return {"ok": False, "text": f"Invalid arguments: {problem}"}
+        if ref:
+            args["char_ref"] = ref
+        for p, r in zip(pages or [], refs):
+            if r:
+                p["char_ref"] = r
+        return {"ok": True, "data": await tool["handler"](api, args)}
+    except (T.ToolError, TypeError) as e:
+        return {"ok": False, "text": str(e)}
+    except Exception as e:
+        logger.exception("[CCC Chat] %s crashed", name)
+        return {"ok": False, "text": f"Internal error: {e}"}
