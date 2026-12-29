@@ -113,13 +113,13 @@ export async function translateTexts(texts, { targetLang = 'en', protectQuotes =
  * 送る文だけを訳す（入力欄の文は書き換えない）。失敗したら throw する（訳さずに生成しない。WFS と同じ方針）。
  * onStart: 実際に訳すときに一度だけ呼ばれる（進行表示用）
  */
-export async function autoTranslateTexts(texts, { targetLang = 'en', onStart } = {}) {
+export async function autoTranslateTexts(texts, { targetLang = 'en', onStart, protectQuotes = true } = {}) {
     if (!texts.some(needsTranslation)) return texts.slice();
     await loadTranslateInfo();
     if (!isTranslateOn() || !getTranslateSettings().auto) return texts.slice();
     onStart?.();
     try {
-        return await translateTexts(texts, { targetLang });
+        return await translateTexts(texts, { targetLang, protectQuotes });
     } catch (e) {
         throw new Error(t('pt.failed', e.message || String(e)));
     }

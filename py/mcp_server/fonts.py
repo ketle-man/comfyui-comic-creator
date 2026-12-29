@@ -24,7 +24,10 @@ PRESETS = {
     "pop": [r"MochiyPop", r"GenEiPOPle", r"DelaGothic", r"PottaOne", r"HGRPP1", r"RocknRoll"],
     "brush": [r"YujiSyuku|YujiBoku", r"HGRGY", r"GEKIFUDE", r"KsoTouryu"],
 }
-_BOLD = re.compile(r"(bold|heavy|black|[-_ ](b|eb|bk)$|w[6-9]\b|gothicb$|minchob$|yugothb|meiryob)", re.I)
+# Fonts for text that the Japanese fonts cannot show (simplified / traditional Chinese, Korean), best first
+OTHER_CJK = [r"NotoSansSC", r"SourceHanSans(SC|CN)", r"msyh", r"PingFang", r"NotoSansCJK", r"Hiragino ?Sans ?GB", r"wqy", r"simhei", r"simsun\b",
+             r"NotoSansTC", r"msjh", r"NotoSansKR", r"malgun", r"AppleSDGothicNeo", r"NanumGothic"]
+_BOLD = re.compile(r"(bold|heavy|black|(msyh|msjh|malgun)bd|[-_ ](b|eb|bk)$|w[6-9]\b|gothicb$|minchob$|yugothb|meiryob)", re.I)
 
 
 class FontError(ValueError):
@@ -127,6 +130,31 @@ def resolve(family: str = "", bold: bool = False):
         path = next((h[2] for h in hits if bool(_BOLD.search(h[1] or Path(h[2]).stem)) == bold), hits[0][2])
     is_bold = bool(_BOLD.search(Path(path).stem) or _BOLD.search(load(path, 16).getname()[1] or ""))
     return path, bold and not is_bold, note
+
+
+def missing(path, text):
+    return sorted({c for c in text if not has_glyph(path, c)})
+
+
+@functools.lru_cache(maxsize=256)
+def covering(chars: str, bold: bool = False):
+    """-> (path, synthetic_bold) of a font that has every character (gothic first, then Chinese / Korean fonts), or None."""
+    path, synth, _ = resolve("gothic", bold)
+    if not missing(path, chars):
+        return path, synth
+    for rx in OTHER_CJK:
+        hits = []
+        for p in _files():
+            if re.search(rx, p.stem, re.I):
+                try:
+                    if not missing(str(p), chars):
+                        hits.append(str(p))
+                except OSError:
+                    continue
+        if hits:
+            path = next((h for h in hits if bool(_BOLD.search(Path(h).stem)) == bold), hits[0])
+            return path, bold and not _BOLD.search(Path(path).stem)
+    return None
 
 
 def catalog(search="", japanese_only=True, limit=200):

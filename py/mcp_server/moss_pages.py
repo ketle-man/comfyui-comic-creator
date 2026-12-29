@@ -27,6 +27,8 @@ logger = logging.getLogger(__name__)
 SUBFOLDER = "cc_moss"
 EXPORT_SUBFOLDER = "cc_export"
 PAGE_ARTWORK = "Wordless picture story, artwork only: every panel shows just the scene."
+# The same for one panel. "manga" and "No text" both bring balloons and sound effects back, so neither is used
+PANEL_ARTWORK = "Wordless picture, artwork only: it shows just the scene."
 OVERLAY_NEGATIVE = "text, letters, speech bubble, caption box, watermark"
 # Same phrases as BALLOON_PHRASE in static/js/moss.js
 BALLOON_PHRASE = {
@@ -355,8 +357,9 @@ def _is_mono(im):
     return max(ImageStat.Stat(ImageChops.difference(x, y)).mean[0] for x, y in ((r, g), (g, b))) < 3
 
 
-async def redraw_panel(api, art, lay, index, a, seed):
-    """Draw one panel again as a picture of its own and paste it into the page. -> new page picture"""
+async def redraw_panel(api, art, lay, index, a, seed, mono=None, pixels=900_000):
+    """Draw one panel again as a picture of its own and paste it into the page. -> new page picture
+    mono: the panel must be black and white (None: like the rest of the page)."""
     from PIL import Image, ImageDraw
     p = _panels(lay)[index]
     x0, y0 = max(0, round(p["x"])), max(0, round(p["y"]))
@@ -364,7 +367,7 @@ async def redraw_panel(api, art, lay, index, a, seed):
     w, h = x1 - x0, y1 - y0
     if w < 32 or h < 32:
         _fail(f"Panel {index + 1} is too small to redraw")
-    s = min(4.0, max(1.0, (900_000 / (w * h)) ** 0.5))
+    s = min(4.0, max(1.0, (pixels / (w * h)) ** 0.5))
     if min(w, h) * s < 256:
         s = 256 / min(w, h)
     W, H = (min(4096, max(256, round(v * s / 16) * 16)) for v in (w, h))
@@ -381,20 +384,29 @@ async def redraw_panel(api, art, lay, index, a, seed):
             it["font_size"] = it["font_size"] * sx
         items.append(it)
     overlay = a.get("text_mode") == "overlay"
-    prompt = " ".join(t for t in ("A single manga panel, full bleed, no border.", a.get("prompt", "").strip()) if t)
-    if _is_mono(art) and not re.search(r"\bcolou?r", prompt, re.I):
-        prompt += " Black and white manga with screentone, no color."
+    kind = "illustration" if overlay else "manga"
+    prompt = " ".join(t for t in ("One full-bleed scene." if overlay else "A single manga panel, full bleed, no border.",
+                                  a.get("prompt", "").strip()) if t)
+    if overlay:
+        lay = {**lay, "meta": [kind, *(m for m in lay.get("meta") or [] if not re.search("manga|comic", str(m), re.I))][:12]}
+    if mono is None:
+        mono = _is_mono(art) and not re.search(r"(?<!no )\bcolou?r", prompt, re.I)
+        if mono and not re.search(r"no colou?r", prompt, re.I):
+            prompt += f" Black and white {kind} with screentone, no color."
+    if mono:
         lay = {**lay, "meta": list(dict.fromkeys([*(lay.get("meta") or []), "monochrome"]))[-12:]}
     args = {**a, "prompt": prompt, "width": W, "height": H, "num_images": 1, "seed": seed}
     r = await _generate_raw(api, args, {**lay, "items": items}, W, H, overlay)
     ref = r["refs"][0]
     new = (await asyncio.to_thread(_open, await api.view(ref))).convert("RGB").resize((w, h), Image.LANCZOS)
+    if mono:                            # the model likes to leave one thing (the earth, an eye) in color
+        new = new.convert("L").convert("RGB")
     mask = Image.new("L", art.size, 0)
     ImageDraw.Draw(mask).polygon(lettering.panel_polygon(p), fill=255)
     out = art.convert("RGB")
     out.info.update({k: v for k, v in art.info.items() if k in ("prompt", "workflow")})
     out.paste(new, (x0, y0), mask.crop((x0, y0, x1, y1)))
-    return out, ref
+    return out, r
 
 
 # ── generation ─────────────────────────────────────────────────────────────
@@ -416,7 +428,7 @@ async def _generate_raw(api, a, lay, w, h, overlay):
     if overlay:
         body["negative_prompt"] = ", ".join(t for t in (a.get("negative_prompt", "").strip(), OVERLAY_NEGATIVE) if t)
         # On a page, naming balloons (even to forbid them) makes the model draw them: say what to draw instead
-        tail = PAGE_ARTWORK if lay and len(_panels(lay)) > 1 else "No text, no letters, no speech bubbles."
+        tail = PAGE_ARTWORK if lay and len(_panels(lay)) > 1 else PANEL_ARTWORK
         body["prompt"] = (body["prompt"].strip() + " " + tail).strip()
     if not all(body.get(k) for k in ("unet", "clip", "vae")):
         d = (await T._moss_models(api))["defaults"]
@@ -432,6 +444,22 @@ async def _generate_raw(api, a, lay, w, h, overlay):
     refs = [{"filename": im["filename"], "subfolder": im.get("subfolder", ""), "type": im.get("type", "output")}
             for im in r.get("images") or []]
     return {"refs": refs, "raw": r, "models": {k: body[k] for k in ("unet", "clip", "vae")}}
+
+
+async def _generate_by_panel(api, a, lay, w, h):
+    """The page drawn one panel at a time, each with its own prompt and characters (a["panel_art"], from the AI chat panel).
+    A page drawn in one go often gets extra panels, a character in the wrong panel and balloons with made-up letters.
+    -> like _generate_raw"""
+    from PIL import Image
+    art = Image.new("RGB", (w, h), "white")
+    seed = a["seed"] if a.get("seed") is not None else uuid.uuid4().int % 2 ** 32
+    mono = "monochrome" in (lay.get("meta") or [])
+    g = None
+    for i, one in enumerate(a["panel_art"]):
+        art, g = await redraw_panel(api, art, lay, i, {**a, **one, "text_mode": "overlay"}, seed + i, mono, 500_000)
+    ref = await asyncio.to_thread(_write, SUBFOLDER, f"page_{uuid.uuid4().hex[:10]}.png", await asyncio.to_thread(_png, art, art))
+    raw = {**g["raw"], "images": [{**ref, "seed": seed}], "seed": seed, "width": w, "height": h}
+    return {"refs": [ref], "raw": raw, "models": g["models"]}
 
 
 async def _verify(api, art, lay, a, seed, model):
@@ -511,7 +539,7 @@ async def generate(api, a, subfolder=None, name=None):
     overlay = a.get("text_mode") == "overlay"
     await asyncio.to_thread(check_args, a, lay)
     model = await pick_ocr_model(api, a) if a.get("verify_text") else None
-    g = await _generate_raw(api, a, lay, w, h, overlay)
+    g = await (_generate_by_panel(api, a, lay, w, h) if a.get("panel_art") else _generate_raw(api, a, lay, w, h, overlay))
     r = g["raw"]
     images, previews = [], []
     for ref, im in zip(g["refs"], r.get("images") or []):
@@ -612,6 +640,7 @@ async def t_redraw_panel(api, a):
     seed = a["seed"] if a.get("seed") is not None else uuid.uuid4().int % 2 ** 32
     new, part = await redraw_panel(api, art, lay, a["panel"] - 1, a, seed)
     stem = Path(a["image"]["filename"]).stem.rstrip("_")
+    part = part["refs"][0]
     ref = await asyncio.to_thread(_write, SUBFOLDER, f"{stem}_p{a['panel']}.png", await asyncio.to_thread(_png, new, new))
     out = {"artwork": with_location(api, ref), "panel_picture": part, "seed": seed}
     show = ref
@@ -698,7 +727,7 @@ async def _run_job(job, api, specs, common):
             job["zip"] = await asyncio.to_thread(_write, job["folder"], f"{job['name']}.zip", await asyncio.to_thread(_zip, entries))
         # the layouts, so that a page can be lettered or redrawn later
         await asyncio.to_thread(_write, job["folder"], "pages.json", json.dumps(
-            {"common": common, "pages": [{**{k: v for k, v in s.items() if k != "char_ref"}, "result": p}      # char_ref holds pictures
+            {"common": common, "pages": [{**{k: v for k, v in s.items() if k not in ("char_ref", "panel_art")}, "result": p}      # these hold pictures
                                          for s, p in zip(specs, job["pages"])]}, ensure_ascii=False, indent=1).encode())
         job["status"] = "done" if len(done) == len(specs) else "partly_failed" if done else "failed"
     except asyncio.CancelledError:
@@ -742,6 +771,8 @@ async def t_generate_pages(api, a):
             lay, _, _ = normalize(merged.get("layout"), merged.get("width"), merged.get("height"))
             if not merged.get("prompt", "").strip() and not lay["items"]:
                 _fail("prompt and layout are both empty")
+            if merged.get("panel_art") and len(merged["panel_art"]) != len(_panels(lay)):
+                _fail("panel_art needs one entry per panel")
             await asyncio.to_thread(check_args, merged, lay)
         except T.ToolError as e:
             _fail(f"pages[{i}]: {e}")

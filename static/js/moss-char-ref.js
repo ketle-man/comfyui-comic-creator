@@ -339,10 +339,10 @@ function resolveAutoPanelChars(names, charId) {
     return { refs, described: matched.filter((c) => !refs.includes(c) && c.appearance.trim()) };
 }
 
-async function getCharRefRequestForAutoPanel({ names = [], charId = '', mono: wantMono = null } = {}) {
+async function getCharRefRequestForAutoPanel({ names = [], charId = '', mono: wantMono = null, appearance = false } = {}) {
     const prefs = loadPrefs();
     const { refs, described } = _inited ? resolveAutoPanelChars(names, charId) : { refs: [], described: [] };
-    const texts = refAppearances(refs, prefs);
+    const texts = refAppearances(refs, appearance ? { useAppearance: true } : prefs);   // appearance: 設定によらず説明も加える
     for (const c of described) texts.push(c.appearance.trim());
     const mono = wantMono ?? !!prefs.mono;   // 指定があれば、キャラ参照の設定より優先する（AIチャットの完成ページ）
     const charRef = _inited ? buildCharRef(refs, mono) : null;

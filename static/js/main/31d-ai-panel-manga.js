@@ -10,14 +10,14 @@
 
 import { t } from '../i18n.js';
 import { callPanelTool } from '../chat-tools.js';
-import { autoTranslateTexts } from '../prompt-translate.js';
 import { getMossParams } from '../moss.js';
-import { getCharRefRequestForAutoPanel, toMonoDescription } from '../moss-char-ref.js';
+import { getCharChoices, getCharRefRequestForAutoPanel, toMonoDescription } from '../moss-char-ref.js';
 import { prepareVramForGeneration } from '../vram-prepare.js';
 import { state } from './01-state.js';
 import { autoTools, getAutoWork } from './28-auto-tab.js';
+import { scenesToEnglish } from './31e-scene-english.js';
 
-const PAGES_KEY = 'ccc_ai_panel_manga_pages';   // { next, items: [{ id, work, page, image, artwork, layout, look, names }] }
+const PAGES_KEY = 'ccc_ai_panel_manga_pages';   // { next, items: [{ id, work, page, image, artwork, layout, look, names, cast }] }
 const PAGES_MAX = 40;
 const PAGES_SHOWN = 10;        // LLM に見せるページ数
 const PAGES_PER_CALL = 8;
@@ -144,17 +144,33 @@ async function genParams() {
 }
 
 // 話者の名前と、キャラ参照の名前が合うキャラを使う（オートレイアウトのコマごとの生成と同じ）
-async function withCharacters(names, prompt, gen) {
+// 1コマずつ「1枚の絵」として描く。manga という語があると、モデルが偽のフキダシや擬音を描き込む
+async function withCharacters(names, style, gen, toEnglish) {
+    const prompt = style.replace(/\b(manga|comic)s?( (page|panel|book|strip)s?)?\b/gi, 'illustration');
     // 白黒のページで参照画像の色が移らないように、参照も白黒にそろえる
-    const mono = IS_MONO.test(prompt) ? true : prompt === COLOR_LOOK ? false : null;
-    const cr = await getCharRefRequestForAutoPanel({ names, mono });
-    const [looks, look, negative] = await autoTranslateTexts([cr.promptAddition || '', prompt, gen.negative_prompt || '']);
+    const mono = IS_MONO.test(style) ? true : style === COLOR_LOOK ? false : null;
+    const cr = await getCharRefRequestForAutoPanel({ names, mono, appearance: true });
+    const [looks, look, negative] = await toEnglish([cr.promptAddition || '', prompt, gen.negative_prompt || '']);
     return {
         prompt: [look, cr.mono ? toMonoDescription(looks) : looks, cr.mono ? cr.monoPrompt : ''].filter(Boolean).join(' '),
         negative_prompt: [negative.trim(), cr.mono ? cr.monoNegative : ''].filter(Boolean).join(', '),
         ...(cr.charRef ? { char_ref: cr.charRef } : {}),
     };
 }
+
+// コマに出るキャラ: セリフの話者と、場面の説明に名前があるキャラ。ほかのキャラまで渡すと、いないはずのコマにも描かれる
+function namedIn(text, names) {
+    const said = String(text || '').normalize('NFKC').toLowerCase();
+    return names.filter((name) => {
+        const key = String(name).normalize('NFKC').trim().toLowerCase();
+        if (!key) return false;
+        return /^[\x20-\x7e]+$/.test(key) ? new RegExp(`(^|[^a-z0-9])${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`).test(said) : said.includes(key);
+    });
+}
+const knownNames = (names) => [...new Set([...names, ...getCharChoices().chars.map((c) => c.name)])];
+const castOf = (panel, names) => [...new Set([...namesOf({ panels: [panel] }), ...namedIn(panel.action, names)])];
+
+const translator = (signal, ctx, env) => (texts) => scenesToEnglish(texts, { settings: env.settings, status: ctx.status, signal });
 
 function pageWidth(layout, settings) {
     const area = Math.max(PAGE_PIXELS, (settings.imgMossWidth || 1024) * (settings.imgMossHeight || 1024));
@@ -210,22 +226,38 @@ export async function drawPages({ pages, look, psd }, signal, ctx, env) {
     const work = getAutoWork().id;
     const gen = await genParams();
     const width = pageWidth(getAutoWork().layout, env.settings);
+    const toEnglish = translator(signal, ctx, env);
+    const everyone = knownNames(namesOf({ panels: script.flatMap((p) => p.panels) }));
+    const requests = new Map();   // キャラの組み合わせごとに1回だけ用意する
+    const charRefs = [];
+    const requestFor = async (cast) => {
+        const key = cast.join('\n');
+        if (!requests.has(key)) {
+            const { char_ref: ref, ...rest } = await withCharacters(cast, style, gen, toEnglish);
+            requests.set(key, { ...rest, ...(ref ? { ref: charRefs.push(ref) - 1 } : {}) });
+        }
+        return requests.get(key);
+    };
     const specs = [];
     for (const n of numbers) {
-        // コマの説明は英語のほうが安定する（設定タブの自動翻訳がオンのときだけ訳す）
         const page = script[n - 1];
-        const actions = await autoTranslateTexts(page.panels.map((p) => p.action || ''));
+        const actions = await toEnglish(page.panels.map((p) => p.action || ''));
         const layout = await composeLayout({ panels: page.panels.map((p, i) => ({ ...p, action: actions[i] })) }, width, signal);
         if (IS_MONO.test(style)) layout.meta = [...layout.meta, 'monochrome'];
-        specs.push({ n, layout, names: namesOf(page), request: await withCharacters(namesOf(page), style, gen) });
+        const cast = page.panels.map((p) => castOf(p, everyone));
+        const art = [];
+        for (const c of cast) art.push(await requestFor(c));
+        specs.push({ n, layout, names: namesOf(page), cast, art });
     }
+    ctx.status(t('aiPanel.drawingPages', 0, numbers.length));
 
     return env.withVram(async () => {
         await prepareVramForGeneration();
         let job = await callPanelTool('moss_generate_pages', {
-            ...gen, negative_prompt: specs[0].request.negative_prompt, text_mode: 'overlay', psd: psd === true && specs.every((s) => textItems(s.layout).length > 0),
+            ...gen, negative_prompt: specs[0].art[0].negative_prompt, text_mode: 'overlay', psd: psd === true && specs.every((s) => textItems(s.layout).length > 0),
             name: getAutoWork().name || 'manga', zip: numbers.length > 1,
-            pages: specs.map(({ layout, request: { prompt: text, char_ref: ref } }) => ({ prompt: text, layout, ...(ref ? { char_ref: ref } : {}) })),
+            char_refs: charRefs,
+            pages: specs.map(({ layout, art }) => ({ prompt: style, layout, panel_art: art.map(({ prompt, ref }) => ({ prompt, ...(ref != null ? { ref } : {}) })) })),
         });   // signal は渡さない: 開始と同時に停止されると、ジョブの番号が分からず止められなくなる
         try {
             while (job.status === 'running') {
@@ -240,9 +272,9 @@ export async function drawPages({ pages, look, psd }, signal, ctx, env) {
         const made = [];
         const failed = [];
         job.pages.forEach((p, i) => {
-            const { n, layout, names } = specs[i];
+            const { n, layout, names, cast } = specs[i];
             if (p.status !== 'done') { failed.push({ script_page: n, error: p.error || p.status }); return; }
-            made.push({ ...addPage({ work, page: n, image: imageRef(p.image), artwork: imageRef(p.artwork || p.image), layout, look: style, names }), psd: p.psd, issues: p.lettering_issues });
+            made.push({ ...addPage({ work, page: n, image: imageRef(p.image), artwork: imageRef(p.artwork || p.image), layout, look: style, names, cast }), psd: p.psd, issues: p.lettering_issues });
         });
         if (!made.length) return env.fail(`No page was drawn. ${failed.map((f) => `Page ${f.script_page}: ${f.error}`).join(' / ')}`);
         const small = made.filter((p) => p.issues?.some((x) => x.overflow)).map((p) => p.id);
@@ -292,20 +324,25 @@ export async function redrawPagePanel({ page_id: id, panel, picture }, signal, c
     let { layout } = page;
     const caption = String(picture || '').trim();
     if (!caption && SAYS_WHAT.test(ctx.userText || '')) return env.fail('The user said what this panel should show. Call redraw_page_panel again with picture: a complete English description of the new scene, based on the user\'s message.');
-    if (caption) {
-        const [text] = await autoTranslateTexts([caption]);
-        let n = 0;
-        layout = { ...layout, items: layout.items.map((it) => (it.type === 'panel' && ++n === number ? { ...it, caption: text } : it)) };
-    }
+    const toEnglish = translator(signal, ctx, env);
+    // v1.96.0 で描いたページは、説明が日本語のまま残っていることがある
+    const captions = await toEnglish(panelItems(layout).map((it, i) => (caption && i + 1 === number ? caption : it.caption || '')));
+    let n = 0;
+    layout = { ...layout, items: layout.items.map((it) => (it.type === 'panel' ? { ...it, caption: captions[n++] } : it)) };
     const gen = await genParams();
-    const { names } = page;
+    // 新しい場面の指定があれば、そこに名前が出るキャラ（なければ今のコマのキャラ）。v1.96.0 のページはページ全体のキャラ
+    let cast = page.cast?.[number - 1] || page.names || [];
+    const asked = caption ? namedIn(`${caption}\n${ctx.userText || ''}`, knownNames(page.names || [])) : [];
+    if (asked.length) cast = asked;
+    const request = await withCharacters(cast, page.look || MONO_LOOK, gen, toEnglish);
+    ctx.status(t('aiPanel.generating'));
     return env.withVram(async () => {
         await prepareVramForGeneration();
         const res = await callPanelTool('moss_redraw_panel', {
-            ...gen, ...(await withCharacters(names, page.look || '', gen)), image: page.artwork, layout, panel: number, text_mode: 'overlay',
+            ...gen, ...request, image: page.artwork, layout, panel: number, text_mode: 'overlay',
         }, signal);
         const image = imageRef(res);
-        updatePage(page.id, { layout, image, artwork: imageRef(res.artwork) });
+        updatePage(page.id, { layout, image, artwork: imageRef(res.artwork), ...(page.cast ? { cast: page.cast.map((c, i) => (i + 1 === number ? cast : c)) } : {}) });
         return env.ok({ page_id: page.id, panel: number, next: 'The user sees the new page. Stop here.' }, { images: [pageImage({ ...page, image })] });
     });
 }

@@ -515,6 +515,24 @@ def _text_layer(it, index, lines, fs, path, vertical, stroke, bold):
 
 # ── page ───────────────────────────────────────────────────────────────────
 
+def _font_key(it):
+    return it.get("font_family") or "", bool(it.get("bold"))
+
+
+def _page_fonts(texts):
+    """Chinese or Korean pages: {font key: (path, synthetic bold)}, one font for all texts, so that balloons whose
+    characters happen to be in the Japanese font too do not look different. Japanese pages are not in the result."""
+    out = {}
+    for key in {_font_key(it) for it in texts}:
+        chars = "".join(sorted({c for it in texts if _font_key(it) == key for c in it["text"]}))
+        letters = [c for c in fonts.missing(fonts.resolve(*key)[0], chars) if c.isalpha()]
+        if letters and fonts.missing(fonts.resolve("gothic", key[1])[0], "".join(letters)):
+            alt = fonts.covering(chars, key[1])
+            if alt:
+                out[key] = alt
+    return out
+
+
 def render(art, items, frame=None, draw_text=True, vertical_default=False):
     """Letter one picture. draw_text=False draws only the panel frame (the model drew the text itself)."""
     art = art.convert("RGBA")
@@ -523,18 +541,20 @@ def render(art, items, frame=None, draw_text=True, vertical_default=False):
     layers += _frame_layers(art.size, items, frame, [] if draw_text else texts)
     report, top = [], []
     if draw_text:
+        page_font = _page_fonts(texts)
         for n, it in enumerate(texts, 1):
             if sum(ly.image.width * ly.image.height for ly in layers[1:] + top) > MAX_TOTAL_PIXELS:
                 raise ValueError("the balloons and texts are too large in total. Use smaller boxes or fewer texts")
             shape = it.get("balloon") or "normal"
             path, synth, note = fonts.resolve(it.get("font_family") or "", bool(it.get("bold")))
-            missing = sorted({c for c in it["text"] if not fonts.has_glyph(path, c)})
-            if missing:
-                alt = fonts.resolve("gothic", bool(it.get("bold")))
-                if all(fonts.has_glyph(alt[0], c) for c in it["text"]):
-                    path, synth, note = alt[0], alt[1], f"The font has no {''.join(missing)}; a gothic font was used"
-                else:
-                    note = f"No glyph for {''.join(missing)}"
+            missing = fonts.missing(path, it["text"])
+            alt = page_font.get(_font_key(it)) or (missing and fonts.covering("".join(sorted(set(it["text"]))), bool(it.get("bold"))))
+            if alt:
+                path, synth = alt
+                why = f"The font has no {''.join(missing)}" if missing else "Same font as the other texts of the page"
+                note = f"{why}; {fonts.load(path, 16).getname()[0]} was used"
+            elif missing:
+                note = f"No installed font has {''.join(missing)}"
             vertical = bool(it.get("vertical", vertical_default))
             stroke = round(it.get("outline_width", 0))
             fs, lines, overflow = fit_text(str(it["text"]).strip(), it["w"], it["h"], shape, path, vertical, it.get("font_size"), stroke)
