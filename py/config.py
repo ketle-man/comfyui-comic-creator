@@ -37,5 +37,11 @@ MAX_JSON_IMAGE_UPLOAD_BYTES = 64 * 1024 * 1024  # 64MB
 MAX_PSD_UPLOAD_BYTES = 50 * 1024 * 1024  # 50MB
 # PSD書き出し（multipart、レイヤーのPNG）の合計の上限。A4 600dpi の絵2枚＋フキダシ・文字で百数十MBになり得る。
 MAX_PSD_EXPORT_BYTES = 1024 * 1024 * 1024  # 1GB
+# PSDの書き出し・読み込みで扱う画素数の上限（PNGやPSDは、小さなファイルでも展開すると巨大になり得る）。
+# 1枚の上限は、PIL が画像を開くのを拒む大きさ（既定値の2倍）と同じ。A4 600dpi（5657×8000）は約4,500万画素。
+MAX_PSD_SIDE = 30000
+MAX_PSD_CANVAS_PIXELS = 178_956_970
+MAX_PSD_TOTAL_PIXELS = 3_000_000_000  # 全レイヤーの合計（A4 600dpi の全面レイヤーで約66枚分）
+MAX_PSD_LAYERS = 1000
 
 GMIC_SERVER_URL = 'http://127.0.0.1:8005'

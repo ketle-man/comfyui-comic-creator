@@ -30,6 +30,7 @@ from .config import (
     VALID_EXTENSIONS, GMIC_SERVER_URL,
     VALID_VIDEO_EXTENSIONS, MAX_VIDEO_UPLOAD_BYTES,
     MAX_JSON_IMAGE_UPLOAD_BYTES, MAX_PSD_UPLOAD_BYTES, MAX_PSD_EXPORT_BYTES,
+    MAX_PSD_SIDE, MAX_PSD_CANVAS_PIXELS, MAX_PSD_TOTAL_PIXELS, MAX_PSD_LAYERS,
 )
 
 from . import net_guard
@@ -300,6 +301,21 @@ _PSD_BLEND_MODE_MAP = {
 # CSSに対応物が無いPSD側のブレンドモード（Dissolve, Linear Burn/Dodge等）は "source-over" にフォールバックする。
 _CSS_BLEND_MODE_REVERSE = {v: k for k, v in _PSD_BLEND_MODE_MAP.items()}
 
+def _psd_too_big() -> CCCError:
+    return CCCError('psd_too_many_pixels', 'PSDのサイズが大きすぎるか、レイヤーが多すぎます')
+
+class _PsdPixelBudget:
+    """展開する前に画素数を確かめる。小さなファイルから巨大な画像を展開させて、メモリを使い切るのを防ぐ。"""
+    def __init__(self, width: int, height: int, layer_count: int):
+        if max(width, height) > MAX_PSD_SIDE or width * height > MAX_PSD_CANVAS_PIXELS or layer_count > MAX_PSD_LAYERS:
+            raise _psd_too_big()
+        self.total = 0
+
+    def add(self, width: int, height: int):
+        self.total += width * height
+        if max(width, height) > MAX_PSD_SIDE or width * height > MAX_PSD_CANVAS_PIXELS or self.total > MAX_PSD_TOTAL_PIXELS:
+            raise _psd_too_big()
+
 def _build_psd_from_layers(width: int, height: int, layers: list, composite=None) -> bytes:
     """Imageタブのレイヤー配列(dataURL+メタデータ)から1つのPSDを組み立て、バイナリを返す。
     各レイヤー画像はフロントエンド側で回転・反転・拡縮をベイクしたキャンバス全体サイズの
@@ -321,13 +337,20 @@ def _build_psd_from_layers(width: int, height: int, layers: list, composite=None
         raise ValueError("書き出すレイヤーがありません")
     if width <= 0 or height <= 0:
         raise ValueError("キャンバスサイズが不正です")
+    budget = _PsdPixelBudget(width, height, len(layers))
 
     def open_image(v):
         """PNGのbytes（multipart）または dataURL（JSON）を開く。画像でなければ None"""
         if isinstance(v, str):
             m = re.match(r"^data:image/\w+;base64,(.+)$", v)
             v = base64.b64decode(m.group(1)) if m else None
-        return Image.open(io.BytesIO(v)).convert("RGBA") if v else None
+        if not v:
+            return None
+        im = Image.open(io.BytesIO(v))      # ここではヘッダーだけを読む。展開は convert() のとき
+        if im.width > width or im.height > height:
+            raise ValueError("画像がキャンバスより大きいです")
+        budget.add(im.width, im.height)
+        return im.convert("RGBA")
 
     base = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     # composite: 全レイヤーを合成した絵（任意）。レイヤーを読まないビューアーやサムネイルで表示される
@@ -341,6 +364,8 @@ def _build_psd_from_layers(width: int, height: int, layers: list, composite=None
     for layer_data in layers:
         try:
             im = open_image(layer_data.get("imageData"))
+        except CCCError:
+            raise
         except Exception as e:
             print(f"[ccc] PSD書き出し: レイヤー画像のデコードに失敗しました: {e}")
             continue
@@ -375,10 +400,11 @@ def _extract_psd_layers(psd) -> dict:
     from psd_tools.constants import BlendMode
     import io
 
+    layers = [layer for layer in psd.descendants() if not layer.is_group()]
+    budget = _PsdPixelBudget(psd.width, psd.height, len(layers))
     layers_out = []
-    for layer in psd.descendants():
-        if layer.is_group():
-            continue
+    for layer in layers:
+        budget.add(max(0, layer.width), max(0, layer.height))
         try:
             im = layer.topil()
         except Exception as e:
@@ -617,6 +643,8 @@ async def handle_save_image_project(request):
     except Exception as e:
         return web.json_response({'status': 'error', 'message': str(e)}, status=500)
 
+_psd_lock = asyncio.Lock()
+
 async def handle_psd_import_layers(request):
     """POST /api/ccc/psd/import-layers - アップロードされたPSDをレイヤー配列(JSON)に分解して返す"""
     try:
@@ -641,8 +669,11 @@ async def handle_psd_import_layers(request):
         # PSDのラスタ化はCPU負荷が高く同期実行するとイベントループ全体をブロックするため
         # executorで実行する
         loop = asyncio.get_event_loop()
-        result = await loop.run_in_executor(None, _import_psd_bytes, psd_bytes)
+        async with _psd_lock:
+            result = await loop.run_in_executor(None, _import_psd_bytes, psd_bytes)
         return web.json_response({'status': 'ok', **result})
+    except CCCError as e:
+        return _error_response(e, status=413)
     except RuntimeError as e:
         return _error_response(CCCError('psd_dependency_missing', str(e)), status=500)
     except ValueError as e:
@@ -656,6 +687,10 @@ async def _read_psd_export_form(request) -> dict:
     reader = await request.multipart()
     parts, size = {}, 0
     while (field := await reader.next()) is not None:
+        if len(parts) >= MAX_PSD_LAYERS + 2:
+            raise _psd_too_big()
+        if not re.fullmatch(r'meta|composite|layer\d{1,4}', field.name or '') or field.name in parts:
+            raise ValueError('不正な項目が含まれています')
         chunks = []
         while chunk := await field.read_chunk(1024 * 1024):
             size += len(chunk)
@@ -684,7 +719,8 @@ async def handle_psd_export_layers(request):
         # PSD組み立て(PIL合成・保存)はCPU負荷が高く同期実行するとイベントループ全体を
         # ブロックするためexecutorで実行する
         loop = asyncio.get_event_loop()
-        psd_bytes = await loop.run_in_executor(None, _build_psd_from_layers, width, height, layers, data.get('composite'))
+        async with _psd_lock:       # 同時に何枚も展開しない
+            psd_bytes = await loop.run_in_executor(None, _build_psd_from_layers, width, height, layers, data.get('composite'))
 
         return web.Response(
             body=psd_bytes,
