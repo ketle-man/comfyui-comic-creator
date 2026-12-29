@@ -4236,7 +4236,7 @@ class ImageTab {
         try {
             const r = await fetch("/api/ccc/psd/import-layers", { method: "POST", body: form });
             data = await r.json();
-            if (data.status !== "ok") throw new Error(data.message || "unknown error");
+            if (data.status !== "ok") throw new Error(resolveBackendError(data.error_code, data.error_params) || data.message || "unknown error");
         } catch (err) {
             this._toast(window.t("image.msg.openPsdFailed") + err.message, "error");
             return;
