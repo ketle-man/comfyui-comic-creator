@@ -454,6 +454,7 @@ SAMPLE_SCRIPT = {
 
 PT_TO_SVG = 3.528  # same as BUBBLE_TEXT_PT_TO_SVG in main/09f-bubble-text.js (1 unit = 0.01 mm)
 _SHAPE_FONT_SCALE = {"bomb": 1.25, "thought": 0.95, "caption": 0.9}
+_SHOUT_MAX_AREA, _SHOUT_MIN_SCALE = 0.22, 0.8      # SHOUT_MAX_AREA, SHOUT_MIN_SCALE in balloon-fit-core.js
 _OVAL_SHAPES = {"normal", "thought", "bomb", "cloudpuffy", "cloudwavy", "textbox-oval"}
 _ROUGH_SHAPES = {"bomb", "cloudpuffy", "cloudwavy"}
 _CHARS_PER_LINE = [2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 20, 24]
@@ -495,16 +496,18 @@ NO_LINE_START = frozenset(
 NO_LINE_END = frozenset("（(［[｛{「『【〔〈《〘〖〝‘“｟«")
 _PAIR_SAME = frozenset("…‥—―")
 _PAIR_MARKS = frozenset("！？!?")
+_ELLIPSIS = frozenset("…‥")
+_SENTENCE_END = frozenset("。．！？!?♪♡♥」』）) \u3000")     # an ellipsis after these begins a new sentence
 
 
 def kinsoku_units(para):
     """Split a paragraph into units that must not be broken: one character, or a pair such as
-    '……', '‥‥', '——', '！？'."""
+    '……', '‥‥', '——', '！？', '…！'."""
     units, i = [], 0
     while i < len(para):
         ch = para[i]
         nxt = para[i + 1] if i + 1 < len(para) else None
-        if nxt is not None and ((ch in _PAIR_SAME and nxt == ch) or (ch in _PAIR_MARKS and nxt in _PAIR_MARKS)):
+        if nxt is not None and ((ch in _PAIR_SAME and nxt == ch) or (ch in _PAIR_MARKS | _ELLIPSIS and nxt in _PAIR_MARKS)):
             units.append(ch + nxt)
             i += 2
         else:
@@ -513,9 +516,14 @@ def kinsoku_units(para):
     return units
 
 
+def starts_no_start(ch, prev):
+    """ch must not begin a line. An ellipsis may only do so at the start of a sentence (prev = the character before it)."""
+    return ch in NO_LINE_START or (ch in _ELLIPSIS and prev not in _SENTENCE_END)
+
+
 def _push_out_index(units):
     k = len(units) - 1
-    while k > 0 and (units[k][0] in NO_LINE_START or units[k - 1][-1] in NO_LINE_END):
+    while k > 0 and (starts_no_start(units[k][0], units[k - 1][-1]) or units[k - 1][-1] in NO_LINE_END):
         k -= 1
     return k if k > 0 else -1
 
@@ -574,7 +582,7 @@ def wrap_text_kinsoku(text, extent_of, max_extent):
             if not line or extent_of("".join(line) + u) <= max_extent:
                 line.append(u)
                 continue
-            no_start = u[0] in NO_LINE_START
+            no_start = starts_no_start(u[0], line[-1][-1])
             if not no_start and line[-1][-1] not in NO_LINE_END:
                 lines.append("".join(line))
                 line = [u]
@@ -655,8 +663,24 @@ def _least_overflow(text, pt, shape_type, vertical, measure, lh_mult, slot_w, sl
     return best
 
 
+def _start_pt(item, slot_w, slot_h, o):
+    """The largest letters to try. Shouting is lettered larger, but the balloon must not cover the picture: the letters
+    shrink (to _SHOUT_MIN_SCALE of the normal size at most) until it takes _SHOUT_MAX_AREA of the panel."""
+    pt = o["maxFontPt"] * shape_font_scale(item["shapeType"])
+    if item["shapeType"] != "bomb":
+        return pt
+    floor = o["maxFontPt"] * _SHOUT_MIN_SCALE
+    args = (item["shapeType"], o["vertical"], o["measure"], o["lineHeightMult"], slot_w, slot_h)
+    while pt > floor:
+        b = _best_fitting(item["text"], pt, *args) or _least_overflow(item["text"], pt, *args)
+        if 4 * b["rx"] * b["ry"] <= o["panelArea"] * _SHOUT_MAX_AREA:
+            return pt
+        pt *= 0.92
+    return floor
+
+
 def _fit_one(item, slot_w, slot_h, o):
-    desired = o["maxFontPt"] * shape_font_scale(item["shapeType"])
+    desired = _start_pt(item, slot_w, slot_h, o)
     min_pt = min(desired, o["minFontPt"])
     pts = []
     pt = desired
@@ -687,9 +711,9 @@ def _plan_arrangement(items, inset, mode, o):
     axis_len = (inset["w"] if mode == "row" else inset["h"]) - gap * (n - 1)
     needs = []
     for it in items:
-        pt = o["maxFontPt"] * shape_font_scale(it["shapeType"])
-        args = (it["text"], pt, it["shapeType"], o["vertical"], o["measure"], o["lineHeightMult"])
         slot = (_INF, cross_limit) if mode == "row" else (cross_limit, _INF)
+        pt = _start_pt(it, *slot, o)
+        args = (it["text"], pt, it["shapeType"], o["vertical"], o["measure"], o["lineHeightMult"])
         b = _best_fitting(*args, *slot) or _least_overflow(*args, *slot)
         needs.append(b["rx"] * 2 if mode == "row" else b["ry"] * 2)
     slots = _allocate(needs, max(1, axis_len))
@@ -729,6 +753,7 @@ def plan_panel_balloons(bbox, items, max_font_pt, min_font_pt=None, vertical=Tru
         "readingOrder": reading_order or "rtl",
         "measure": measure or estimate_measure,
         "lineHeightMult": line_height_mult or 1.4,
+        "panelArea": bbox["width"] * bbox["height"],
     }
     margin = min(bbox["width"], bbox["height"]) * 0.04
     inset = {"x": bbox["x"] + margin, "y": bbox["y"] + margin,

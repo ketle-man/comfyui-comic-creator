@@ -306,9 +306,9 @@ claude mcp add --transport http comic-creator http://127.0.0.1:8188/ccc/mcp --he
 ```
 
 - **できること**: MOSS-Image・Nanobanana の画像生成（生成した画像の縮小版を AI が見て確認できる。MOSS-Image はキャラ参照（SnapRef Moss）も使え、参照画像は input・output フォルダの画像か、アセットライブラリの名前で指定する）、生成画像の取得、ストーリー・脚本の作成（Auto タブと同じプロンプト。Gemini またはローカルの OpenAI 互換サーバー）、脚本の読み取り（JSON・行形式）、脚本からのコマ割りテンプレート（SVG）とフキダシの配置・折り返しの計算、OCR 結果の MOSS-Image レイアウトへの変換、アセット・モデル・Nanobanana 履歴・キューの取得、VRAM 調整。アセットの保存・削除と Eagle への送信は「書き込み系のツールを許可する」をオンにしたときだけ使えます。
-- **マンガのページ作り**: `moss_generate_pages` に脚本（またはページごとのレイアウト）を渡すと、複数ページを裏で生成し、連番の画像と zip を保存します。進み具合は `get_moss_job` で確認します。`compose_page_layout` が返す `moss_layout` は、そのまま `moss_generate` の `layout` に渡せます。コマ枠の太さ・色、コマ間隔、余白の色は `layout.frame` で指定します。
+- **マンガのページ作り**: `moss_generate_pages` に脚本（またはページごとのレイアウト）を渡すと、複数ページを裏で生成し、連番の画像と zip を保存します。進み具合は `get_moss_job` で確認します。`compose_page_layout` が返す `moss_layout` は、そのまま `moss_generate` の `layout` に渡せます。コマ枠の太さ・色、コマ間隔、余白の色は `layout.frame` で指定します。`draw_mode=panels` を付けると1コマずつ描き（遅くなる代わりに、別のコマの内容が混ざりにくい）、`characters` でキャラの見た目や参照画像を指定できます。
 - **文字の入れ方**: `text_mode=model`（既定）は MOSS-Image が文字も描きます。`text_mode=overlay` は文字のない絵を生成し、コマ枠・フキダシ（形・しっぽ）・文字（書体・大きさ・太字・縁取り）を ComfyUI のあるPCのフォントで描きます。文字が崩れず、`letter_page` でセリフだけを差し替えられ、`psd` で絵・枠・フキダシ・文字を分けた PSD も保存できます（文字は画像のレイヤー）。書体は `list_fonts` で確認できます。
-- **確認と修正**: `verify_text` は、Ollama の OCR モデル（PaddleOCR-VL、GLM-OCR、LightOnOCR）で文字を読み返し、間違ったコマだけを描き直します。`moss_redraw_panel` は指定した1コマだけを描き直します。`get_output_image` の `original` は原寸の画像、`bundle_images` は画像をまとめた zip を返します。
+- **確認と修正**: `verify_text` は、Ollama の OCR モデル（PaddleOCR-VL、GLM-OCR、LightOnOCR）で文字を読み返し、間違ったコマだけを描き直します。`moss_redraw_panel` は指定した1コマだけを描き直します。フキダシが顔にかかったら、顔の位置を `layout.avoid` に入れて `letter_page` を呼ぶと、フキダシだけが移動します。`get_output_image` の `original` は原寸の画像、`bundle_images` は画像をまとめた zip を返します。
 - **接続**: Streamable HTTP（`POST /ccc/mcp`、JSON 応答のみ）。URL を登録できないアプリ（Claude Desktop など）は、同梱の stdio ブリッジ `tools/ccc_mcp_stdio.py`（標準ライブラリのみ、Python 3.9 以上）を使います。設定タブに設定例が表示されます。
 - **安全のための制限**: 接続には常にトークン（Bearer）が必要です。ブラウザで開いた他のサイトからの接続（Origin が localhost 以外）は拒否します。トークンと設定はプラグインフォルダの `mcp_token.txt`・`mcp_config.json` に保存され、git には含まれません。ComfyUI を `--listen` で LAN に公開している場合は、同じ LAN の機器からもトークンがあれば接続できます。localhost・IP アドレス以外のホスト名で開いて設定する場合は、環境変数 `CCC_MCP_ALLOWED_HOSTS`（カンマ区切り）にホスト名を書いてください。
 

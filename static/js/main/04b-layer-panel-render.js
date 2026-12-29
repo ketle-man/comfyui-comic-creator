@@ -41,6 +41,7 @@ import { saveGroupAsAsset, ungroupLayer } from './05-groups-move.js';
 import { _isSubPanelFrameMode, deleteSubPanel, renderSubPanelHandles, toggleSubPanelFrameMode } from './24-sub-panels.js';
 import { deletePanel } from './24b-panel-deform.js';
 import { refreshPropertiesPanel } from './30-properties-panel.js';
+import { refreshTextOverflowWarning } from './09h-text-overflow.js';
 
 // ── Alt+クリックで「同じ種類のオブジェクトをページ全体で一括表示/非表示切替」 ──
 // ページ（=getPanelLayerSvg()が返す統合SVG。全コマ+オーバーレイ+下書きを含む）内から、
@@ -87,6 +88,7 @@ function renderLayerPanel() {
     if (!container || !state.activePage) {
         listEl.innerHTML = `<p class="empty-message" style="font-size:12px;">${t('layer.noObjects')}</p>`;
         refreshPropertiesPanel();
+        refreshTextOverflowWarning();
         return;
     }
 
@@ -904,6 +906,7 @@ function renderLayerPanel() {
 
     // 右ペインの「プロパティ」タブを選択中のテキスト／フキダシに合わせる
     refreshPropertiesPanel();
+    refreshTextOverflowWarning();
 }
 
 // ── 選択中オブジェクトの不透明度スライダー同期 ──

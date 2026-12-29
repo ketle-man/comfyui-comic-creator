@@ -21,14 +21,14 @@ import { loadAiSettings, validateAiSettings } from '../auto-ai-client.js';
 import { attachTranslateButton, refreshTranslateButtons } from '../prompt-translate.js';
 import { state, switchTab } from './01-state.js';
 import { dbGet, dbPut } from './00-db.js';
-import { loadPages, renderLayoutTab, renderPageSelector, updateLayoutPageNav, pushHistory } from './07-pages.js';
+import { loadPages, renderLayoutTab, renderPageSelector, selectInitialLayer, updateLayoutPageNav, pushHistory } from './07-pages.js';
 import { getPanelLayerSvg } from './04b-layer-panel-render.js';
 import { placePanelBalloons } from './09g-balloon-autofit.js';
 import { getBoundingBoxFromPoints, insertImage } from './08-panels-images.js';
 import { mapScriptPageToPanels } from '../auto-comic-core.js';
 import { _tmplAutoStage, loadTemplates, savePageAsTemplate } from './06b-template-manager.js';
-import { _pageMgrGroups } from './11b-page-manager-tab.js';
-import { _workMeta, _workSetActive, renderWorkList, _workSizePresetList, _workSizePresets } from './11a-work-manager.js';
+import { _pageMgrGroups, renderPageMgrGrid } from './11b-page-manager-tab.js';
+import { _setWorkSelected, _workMeta, _workSetActive, renderWorkList, _workSizePresetList, _workSizePresets } from './11a-work-manager.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -800,9 +800,12 @@ export async function transferAllPages({ ask = true } = {}) {
         if (groupCreated) {
             const meta = _workMeta.get(workGroupName);
             _workSetActive({ name: workGroupName, width: meta?.width, height: meta?.height });
+            _setWorkSelected(workGroupName);
             await renderWorkList();
+            await renderPageMgrGrid();
         }
         state.activePage = firstPageRecord;
+        selectInitialLayer();
         await renderLayoutTab();
         renderPageSelector();
         updateLayoutPageNav();

@@ -36,6 +36,7 @@ import { _scriptMangaGetSelectedDialogue } from './main/21a-script-manga.js';
 import { openTextInsertModal } from './text-insert-modal.js';
 import { fitFontSize } from './ocr-core.js';
 import { resolveBackendError } from './i18n.js';
+import { requestPsd } from './psd-client.js';
 import { wevisoneStatus, pickWevisoneModel, runWevisone, parseWevisone } from './wevisone-client.js';
 import { attachTranslateButton, autoTranslateTexts } from './prompt-translate.js';
 
@@ -5402,30 +5403,21 @@ class ImageTab {
             baked.push({ canvas: bakeLayer(layer), name: layer.name || "Layer", visible: layer.visible, opacity: layer.opacity, blendMode: layer.blendMode });
         }
 
-        return baked.map(l => ({
+        return Promise.all(baked.map(async l => ({
             name: l.name, visible: l.visible, opacity: l.opacity, blendMode: l.blendMode,
-            imageData: l.canvas.toDataURL("image/png"),
-        }));
+            image: await new Promise(resolve => l.canvas.toBlob(resolve, "image/png")),
+        })));
     }
 
     // レイヤー編集状態を1枚のPSD(Photoshop)ファイルとして書き出す。
     async _saveAsPsd() {
         if (!this._layerMgr) { this._toast(window.t("image.msg.noImageLoaded2"), "error"); return; }
         this._syncActiveLayerFromCanvas();
-        const exportLayers = this._buildPsdExportLayers();
-        if (exportLayers.length === 0) { this._toast(window.t("image.msg.noLayersToExport"), "error"); return; }
 
         try {
-            const r = await fetch("/api/ccc/psd/export-layers", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ width: this._canvasW, height: this._canvasH, layers: exportLayers }),
-            });
-            if (!r.ok) {
-                const e = await r.json().catch(() => ({}));
-                throw new Error(e.message || r.statusText);
-            }
-            const blob = await r.blob();
+            const exportLayers = await this._buildPsdExportLayers();
+            if (exportLayers.length === 0) { this._toast(window.t("image.msg.noLayersToExport"), "error"); return; }
+            const blob = await requestPsd({ width: this._canvasW, height: this._canvasH, layers: exportLayers });
             const url  = URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.href     = url;

@@ -5,7 +5,8 @@
 // MCP サーバーの Python 版（py/mcp_server/comic_logic.py の wrap_text_kinsoku）も同じ動きにしてある。
 //
 // ・行頭禁則: 「、」「。」「！」「」」「ー」小さい仮名などを行の先頭に置かない。
-//   「…」「‥」は行頭に置いてよい（「……そうか」はふつうの書き方）。
+//   「…」「‥」も行頭に置かない（「かわいい／…！」にしない）。ただし文の始まりの「……」は行頭に置いてよい
+//   （「待て。／……そうか」はふつうの書き方）。
 // ・行末禁則: 「「」「（」などの開き括弧を行の末尾に置かない。
 // ・分離禁止: 「……」「‥‥」「——」「――」と「！？」「！！」などの2文字組は分けない。
 // ・直し方:
@@ -26,10 +27,13 @@ export const NO_LINE_START = new Set(Array.from(
 // 行末に置かない文字
 export const NO_LINE_END = new Set(Array.from('（(［[｛{「『【〔〈《〘〖〝‘“｟«'));
 
-// 2文字で1組にして分けない文字（同じ文字の連続は2文字ずつ組にする）
+// 2文字で1組にして分けない文字（同じ文字の連続は2文字ずつ組にする）。「…！」も1組にする
 const PAIR_SAME = new Set(Array.from('…‥—―'));
 // 「！？」などの感嘆符・疑問符の2文字組
 const PAIR_MARKS = new Set(Array.from('！？!?'));
+const ELLIPSIS = new Set(Array.from('…‥'));
+// この文字の後ろの「…」は文の始まりとみなす
+const SENTENCE_END = new Set(Array.from('。．！？!?♪♡♥」』）) \u3000'));
 
 // 段落を「分けない単位」の配列にする（ふつうは1文字、2文字組は2文字で1単位）
 export function kinsokuUnits(para) {
@@ -38,7 +42,7 @@ export function kinsokuUnits(para) {
     for (let i = 0; i < chars.length; i++) {
         const ch = chars[i];
         const next = chars[i + 1];
-        if (next !== undefined && ((PAIR_SAME.has(ch) && next === ch) || (PAIR_MARKS.has(ch) && PAIR_MARKS.has(next)))) {
+        if (next !== undefined && ((PAIR_SAME.has(ch) && next === ch) || ((PAIR_MARKS.has(ch) || ELLIPSIS.has(ch)) && PAIR_MARKS.has(next)))) {
             units.push(ch + next);
             i++;
         } else {
@@ -48,14 +52,19 @@ export function kinsokuUnits(para) {
     return units;
 }
 
-const startsNoStart = (u) => NO_LINE_START.has(Array.from(u)[0]);
-const endsNoEnd = (u) => { const a = Array.from(u); return NO_LINE_END.has(a[a.length - 1]); };
+const lastChar = (u) => { const a = Array.from(u); return a[a.length - 1]; };
+// 単位 u を行頭に置けないか。prev は u の直前の単位
+const startsNoStart = (u, prev) => {
+    const c = Array.from(u)[0];
+    return NO_LINE_START.has(c) || (ELLIPSIS.has(c) && !SENTENCE_END.has(lastChar(prev)));
+};
+const endsNoEnd = (u) => NO_LINE_END.has(lastChar(u));
 
 // units（単位の配列）の末尾から、次の行へ送る位置 k を探す（units[k] 以降を次の行へ）。
 // units[k] が行頭禁則でなく、units[k-1] が行末禁則でないこと。見つからないときは -1。
 function pushOutIndex(units) {
     let k = units.length - 1;
-    while (k > 0 && (startsNoStart(units[k]) || endsNoEnd(units[k - 1]))) k--;
+    while (k > 0 && (startsNoStart(units[k], units[k - 1]) || endsNoEnd(units[k - 1]))) k--;
     return k > 0 ? k : -1;
 }
 
@@ -95,7 +104,7 @@ export function wrapTextKinsoku(text, extentOf, maxExtent) {
         let line = [];
         for (const u of kinsokuUnits(para)) {
             if (!line.length || extentOf(line.join('') + u) <= maxExtent) { line.push(u); continue; }
-            const noStart = startsNoStart(u);
+            const noStart = startsNoStart(u, line[line.length - 1]);
             if (!noStart && !endsNoEnd(line[line.length - 1])) {
                 lines.push(line.join(''));
                 line = [u];

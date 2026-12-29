@@ -277,6 +277,7 @@ _MOSS_ITEM = _obj({
                   "the scene, e.g. 'Jagged shouting balloon' or 'Rough brush lettering without a balloon': MOSS-Image follows "
                   "it for the balloon shape and lettering style. Not used with text_mode=overlay"),
     "text": _s("Text to draw (type=text only; text items without text are dropped)"),
+    "speaker": _s("type=text: who says it (used by draw_mode=panels to find the characters of a panel; not drawn)"),
     "vertical": _b("Vertical Japanese text (type=text)"),
     "palette": _arr("Up to 5 colors such as #ff0000", maxItems=5),
     "points": _s("type=panel: polygon 'x,y x,y ...' of a slanted panel, used for frame and redraw (MOSS-Image gets the box)"),
@@ -339,6 +340,10 @@ _LAYOUT = _obj({
     "width": _i("Canvas width the item boxes are for. The boxes are scaled when the picture gets another size", minimum=1),
     "height": _i("Canvas height the item boxes are for", minimum=1),
     "frame": _FRAME,
+    "avoid": _arr("text_mode=overlay: boxes to keep free, e.g. faces you see in the finished artwork. Balloons on them are "
+                  "moved within their panel (use it with letter_page)",
+                  _obj({"x": _n("Left edge"), "y": _n("Top edge"), "w": _n("Width", minimum=1), "h": _n("Height", minimum=1)},
+                       ["x", "y", "w", "h"]), maxItems=100),
 }, None, "Box layout; when items are given the prompt becomes the layout summary. moss_layout from compose_page_layout or "
          "parse_ocr_layout can be passed as it is")
 
@@ -606,7 +611,7 @@ def _compose_moss_layout(page, built, w, h, a):
         for d, s, b in zip(dialogues, shapes, plan):
             texts.append({"type": "text", "x": round((b["cx"] - b["rx"]) * sx), "y": round((b["cy"] - b["ry"]) * sy),
                           "w": round(b["rx"] * 2 * sx), "h": round(b["ry"] * 2 * sy), "text": d["text"], "vertical": vertical,
-                          "balloon": s})
+                          "balloon": s, **({"speaker": d["character"]} if d.get("character") else {})})
     return {"width": cw, "height": ch, "items": panels + texts}
 
 
@@ -1122,6 +1127,16 @@ TOOLS = [
                 "layout": _obj({"frame": _same_as(_FRAME, "Same format as layout.frame of moss_generate"),
                                 "meta": _LAYOUT["properties"]["meta"]}, None,
                                "script only: frame and style tags for every page"),
+                "draw_mode": _s("page (default): every page in one go, fastest. panels: one panel at a time with only its own "
+                                "caption and characters, then lettered with real fonts (implies text_mode=overlay). Slower "
+                                "(one generation per panel), but nothing ends up in the wrong panel and there are hardly any "
+                                "made-up balloons. Panels need English captions", enum=["page", "panels"]),
+                "characters": _arr("draw_mode=panels: the people of the story. A panel gets the ones named in its caption or "
+                                   "speaking in it", _obj({
+                                       "name": _s("Name as in the captions and as speaker; other spellings after |, e.g. Mike|ミケ"),
+                                       "look": _s("Looks in English, e.g. a calico cat in a navy uniform with a headset"),
+                                       "image": _obj(_PICTURE_REF["properties"], None, "Reference picture (full body; needs the "
+                                                     "SnapRef Moss adapter, see list_moss_models)")}, ["name"]), maxItems=12),
                 "seed": _i("Seed of the first page; page n uses seed+n (default random)", minimum=0),
                 **_MOSS_COMMON, "character_reference": _CHARREF_REF,
                 "name": _s("Name of the folder and the zip (default pages)"),
@@ -1132,7 +1147,8 @@ TOOLS = [
     _tool("moss_redraw_panel", "Redraw One Panel", "run",
           "Draw one panel of a finished page again with MOSS-Image and paste it in place, keeping the rest of the page. Give "
           "the same layout as for the page (change the panel's caption or texts if needed). With text_mode=overlay pass the "
-          "artwork without text (the 'artwork' of the earlier result); the page is lettered again.",
+          "artwork without text (the 'artwork' of the earlier result); the page is lettered again. Without layout.frame the "
+          "redrawn panel gets a black border; for a page without borders pass frame {border_width: 0}.",
           _obj({"image": _IMAGE_REF, "layout": _LAYOUT_REF, "panel": _i("Panel number: 1 = the first panel item", minimum=1),
                 "prompt": _s("Overall description, as for the page"),
                 "seed": _i("Seed (default random)", minimum=0),
@@ -1144,7 +1160,7 @@ TOOLS = [
     _tool("letter_page", "Letter a Page", "run",
           "Draw panel frames, balloons and text over an existing picture with real fonts, without generating anything (a few "
           "seconds). Use it to correct dialogue: pass the 'artwork' of a text_mode=overlay result and the layout with the new "
-          "text. psd=true also saves a PSD with the artwork, borders, every balloon and every text on separate layers.",
+          "text. To uncover faces, pass their boxes as layout.avoid. psd=true also saves a PSD with the artwork, borders, every balloon and every text on separate layers.",
           _obj({"image": _IMAGE_REF, "layout": _LAYOUT_REF, "psd": _MOSS_COMMON["psd"], "preview": _PREVIEW}, ["image", "layout"]),
           moss_pages.t_letter_page),
     _tool("check_image_text", "Check the Text in a Picture", "run",

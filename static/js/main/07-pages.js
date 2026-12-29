@@ -43,6 +43,8 @@ import { initSubPanelManipulation } from './24-sub-panels.js';
 import { initSplitPanelManipulation } from './24a-panel-split.js';
 import { initDeformPanelManipulation } from './24b-panel-deform.js';
 import { renderLayerPanel } from './04b-layer-panel-render.js';
+import { syncPreviewPointerEvents } from './09b-balloon-shapes.js';
+import { flushPropertiesSave } from './30-properties-panel.js';
 import { _maskAttachOverlay, _maskSetEditing, _maskState, _maskUpdateUI } from './04a-mask-core.js';
 import { _pose3dSyncPosition, _pose3dIsBorrowed } from './23-pose3d-bridge.js';
 import { saveOverlaySvg } from './09b-balloon-shapes.js';
@@ -115,8 +117,9 @@ async function initPageManager() {
 
     const undoBtn = document.getElementById('undo-btn');
     if (undoBtn) {
-        undoBtn.addEventListener('click', undo);
+        undoBtn.addEventListener('click', () => undo());
     }
+    initUndoShortcut();
 
     initDragAndDrop();
 
@@ -343,13 +346,22 @@ function _updatePageThumbGridActive() {
     });
 }
 
+/**
+ * ページを開いた直後の選択: 最初のコマを選ぶ（コマの無いページだけオーバーレイ）。
+ * 以前はオーバーレイ（全面）を選んでいたため、画像やフキダシが狙ったコマではなくページ全体に入っていた。
+ */
+function selectInitialLayer() {
+    const first = (state.activePage?.panels || []).find(p => p.points && !p.parentPanelId);
+    state.selectedPanelId = first ? first.id : null;
+    state.selectedOverlay = !first;
+    state.selectedDraft = false;
+}
+
 async function switchActivePage(pageName) {
     const pageRecord = await dbGet('pages', pageName);
     if (pageRecord) {
         state.activePage = pageRecord;
-        state.selectedPanelId = null;
-        state.selectedOverlay = true;
-        state.selectedDraft = false;
+        selectInitialLayer();
         state.history = [];
         await renderLayoutTab();
         updatePanelSelectDropdown();
@@ -482,9 +494,7 @@ async function createPageFromTemplate() {
         await loadPages();
 
         state.activePage = pageRecord;
-        state.selectedPanelId = null;
-        state.selectedOverlay = true;
-        state.selectedDraft = false;
+        selectInitialLayer();
         state.history = [];
 
         renderPageSelector();
@@ -615,6 +625,7 @@ async function renderLayoutTab() {
             initSubPanelManipulation(svgEl);
             initSplitPanelManipulation(svgEl);
             initDeformPanelManipulation(svgEl);
+            syncPreviewPointerEvents();
         }
     } catch (e) {
         console.error('Preview load error:', e);
@@ -993,9 +1004,44 @@ function pushHistory() {
     }
 }
 
-async function undo() {
+// 元に戻す。続けて押されたときは、前の1回が終わってから次を行う
+let _undoQueue = Promise.resolve();
+function undo({ quiet = false } = {}) {
+    _undoQueue = _undoQueue.then(() => _undoOnce(quiet)).catch(e => console.error('Undo error:', e));
+    return _undoQueue;
+}
+
+// レイアウトタブの Ctrl+Z（Mac は ⌘Z）。文字の入力欄では、その欄の「元に戻す」に任せる
+const _TEXT_INPUT_TYPES = new Set(['text', 'number', 'search', 'url', 'email', 'password', 'tel']);
+function _isTextField(el) {
+    if (!el) return false;
+    if (el.isContentEditable || el.tagName === 'TEXTAREA') return true;
+    return el.tagName === 'INPUT' && _TEXT_INPUT_TYPES.has(el.type);
+}
+// 画面いっぱいに重なっているもの（モーダルなど）が開いているか
+function _isLayoutCovered() {
+    const el = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
+    return !!el && !document.getElementById('layout-tab')?.contains(el);
+}
+function initUndoShortcut() {
+    document.addEventListener('keydown', (e) => {
+        if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return;
+        if (e.defaultPrevented || e.isComposing) return;
+        if (!document.getElementById('layout-tab')?.classList.contains('active')) return;
+        if (_isTextField(e.target) || _isLayoutCovered() || _maskState.editing) return;
+        e.preventDefault();
+        if (!e.repeat) undo({ quiet: true });
+    }, true);   // プロパティ欄はキー入力を外へ伝えないので、先に受け取る
+}
+
+async function _undoOnce(quiet) {
+    // 保存待ちの変更（プロパティ・ドローの間引き保存など）が、戻した後に書き込まれないよう先に済ませる
+    await flushPropertiesSave();
+    await _layerDrawFlushPendingSave();
+    await _waitForActivePageSaveQueue();
+    if (!state.activePage) return;
     if (state.history.length === 0) {
-        alert(t('page.msgNoHistory'));
+        if (!quiet) alert(t('page.msgNoHistory'));
         return;
     }
 
@@ -1015,6 +1061,12 @@ async function undo() {
             state.selectedImageId = null;
             state.selectedImageEl = null;
             state.selectedShapeId = null;
+            state.selectedTextEl = null;
+            state.selectedGroupId = null;
+            state.selectedDrawId = null;
+            state.selectedDrawEl = null;
+            // 選択中のコマが、戻したことで無くなった場合（コマの分割を戻したときなど）
+            if (state.selectedPanelId && !updatedRecord.panels.some(p => p.id === state.selectedPanelId)) selectInitialLayer();
 
             await renderLayoutTab();
         } catch (e) {
@@ -1027,7 +1079,7 @@ export {
     _collectReferencedFilters, _layoutPageDelete, _layoutPageList, _layoutPageNav,
     _updatePageThumbGridActive, buildMergedSvg, createPageFromTemplate, initPageManager,
     loadPages, pushHistory, renderLayoutTab, renderPageSelector, renderPageThumbGrid,
-    saveCurrentSvg, savePanelSvg, saveShapeSvg, saveTextSvg, switchActivePage, undo,
+    saveCurrentSvg, savePanelSvg, saveShapeSvg, saveTextSvg, selectInitialLayer, switchActivePage, undo,
     updateLayoutPageNav,
 };
 

@@ -35,5 +35,7 @@ MAX_VIDEO_UPLOAD_BYTES = 300 * 1024 * 1024  # 300MB（暫定値。実運用の�
 MAX_JSON_IMAGE_UPLOAD_BYTES = 64 * 1024 * 1024  # 64MB
 # PSDインポート（multipart）の上限。レイヤー数の多い実用PSDは数十MBになり得るため画像系より大きめ。
 MAX_PSD_UPLOAD_BYTES = 50 * 1024 * 1024  # 50MB
+# PSD書き出し（multipart、レイヤーのPNG）の合計の上限。A4 600dpi の絵2枚＋フキダシ・文字で百数十MBになり得る。
+MAX_PSD_EXPORT_BYTES = 1024 * 1024 * 1024  # 1GB
 
 GMIC_SERVER_URL = 'http://127.0.0.1:8005'

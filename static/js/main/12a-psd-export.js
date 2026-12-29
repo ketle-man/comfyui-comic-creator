@@ -5,7 +5,8 @@
 // レイヤーの重なりは「絵 → フキダシ → 文字」に固定。フキダシより手前に置いた絵は、PSDではフキダシの後ろになる。
 // ============================================================
 
-import { t, resolveBackendError } from '../i18n.js';
+import { t } from '../i18n.js';
+import { requestPsd } from '../psd-client.js';
 import { buildMergedSvg } from './07-pages.js';
 import { drawSvgOnCanvas, embedFontsInSvg } from './12-text-png-export.js';
 
@@ -56,8 +57,12 @@ function pageTexts(root) {
     return [...root.querySelectorAll('text')].filter(el => !el.closest(DEF_SEL) && !isHidden(el) && el.textContent.trim());
 }
 
-/** 透明でない範囲だけを切り抜いた { imageData, left, top }。何も描かれていなければ null */
-function cropCanvas(canvas) {
+const toPng = (canvas) => new Promise((resolve, reject) => {
+    canvas.toBlob(b => (b ? resolve(b) : reject(new Error(t('page.errBlobGenFailed')))), 'image/png');
+});
+
+/** 透明でない範囲だけを切り抜いた { image, left, top }。何も描かれていなければ null */
+async function cropCanvas(canvas) {
     const { width: w, height: h } = canvas;
     const px = new Uint32Array(canvas.getContext('2d').getImageData(0, 0, w, h).data.buffer);
     let x0 = w, y0 = h, x1 = -1, y1 = -1;
@@ -77,7 +82,7 @@ function cropCanvas(canvas) {
     const out = document.createElement('canvas');
     out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
     out.getContext('2d').drawImage(canvas, -x0, -y0);
-    return { imageData: out.toDataURL('image/png'), left: x0, top: y0 };
+    return { image: await toPng(out), left: x0, top: y0 };
 }
 
 /** ページ1枚をPSDのBlobにする */
@@ -93,14 +98,14 @@ async function buildPagePsd(pageRecord, width, height) {
     };
 
     await draw(svg, true);
-    const composite = canvas.toDataURL('image/png');
+    const composite = await toPng(canvas);
     await draw(variantSvg(svg, 'art'), true);
-    const layers = [{ name: t('page.psdLayerArt'), imageData: canvas.toDataURL('image/png'), left: 0, top: 0 }];
+    const layers = [{ name: t('page.psdLayerArt'), image: await toPng(canvas), left: 0, top: 0 }];
 
     const root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
     if ([...root.querySelectorAll(BALLOON_SEL)].some(el => !el.closest(DEF_SEL))) {
         await draw(variantSvg(svg, 'balloon'));
-        const c = cropCanvas(canvas);
+        const c = await cropCanvas(canvas);
         if (c) layers.push({ name: t('page.psdLayerBalloons'), ...c });
     }
     const texts = pageTexts(root).map(el => el.textContent.replace(/\s+/g, ' ').trim());
@@ -110,19 +115,11 @@ async function buildPagePsd(pageRecord, width, height) {
     }
     for (const g of groups) {
         await draw(variantSvg(svg, 'text', g.idx));
-        const c = cropCanvas(canvas);
+        const c = await cropCanvas(canvas);
         if (c) layers.push({ name: g.name, ...c });
     }
 
-    const res = await fetch('/api/ccc/psd/export-layers', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ width, height, composite, layers }),
-    });
-    if (!res.ok) {
-        const e = await res.json().catch(() => ({}));
-        throw new Error(resolveBackendError(e.error_code, e.error_params) || e.message || `HTTP ${res.status}`);
-    }
-    return new Blob([await res.arrayBuffer()], { type: 'image/vnd.adobe.photoshop' });
+    return requestPsd({ width, height, composite, layers });
 }
 
 export { buildPagePsd, variantSvg };

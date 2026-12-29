@@ -886,6 +886,7 @@
             <p style="color: #888; font-size: 13px; margin: 4px 0 8px" data-i18n="layout.dndHint">
               ※ 画像はプレビューエリアにドラッグ&ドロップでも挿入できます
             </p>
+            <div id="layout-text-overflow" class="text-overflow-warning" hidden></div>
             <div id="layout-preview" class="page-preview-area">
               <p class="empty-message" data-i18n="layout.emptyMessage">ページが選択されていません。ページタブで作品を作成し、左のアセットパネル「テンプレート」から挿入してください。</p>
             </div>
@@ -1355,7 +1356,7 @@
                 <!-- ペイン2: 選択作品のページ一覧 -->
                 <div id="pagemgr-grid-area" style="flex:1; overflow-y:auto; padding:12px;">
                   <div id="pagemgr-toolbar" style="display:flex; align-items:center; gap:6px; margin-bottom:10px; flex-wrap:wrap;">
-                    <span id="pagemgr-work-label" style="font-size:12px; font-weight:bold; color:var(--text-secondary); margin-right:6px;" data-i18n="layout.notSelected">未選択</span>
+                    <span id="pagemgr-work-label" style="font-size:12px; font-weight:bold; color:var(--text-secondary); margin-right:6px;"></span>
                     <button id="pagemgr-select-all-btn" class="btn small secondary" data-i18n="page.selectAll">全選択</button>
                     <button id="pagemgr-deselect-btn" class="btn small secondary" data-i18n="page.deselect">選択解除</button>
                     <button id="pagemgr-move-up-btn" class="btn small secondary" data-i18n-title="page.moveUpTitle" title="選択ページを前へ移動（作品/グループ選択中・単一選択時のみ）" disabled>↑</button>
@@ -3351,6 +3352,7 @@
     <script type="module" src="/ccc_static/js/main/09d-balloon-tools.js"></script>
     <script type="module" src="/ccc_static/js/main/09e-text-tool.js"></script>
     <script type="module" src="/ccc_static/js/main/09f-bubble-text.js"></script>
+    <script type="module" src="/ccc_static/js/main/09h-text-overflow.js"></script>
     <script type="module" src="/ccc_static/js/main/10-output-pages.js"></script>
     <script type="module" src="/ccc_static/js/main/11a-work-manager.js"></script>
     <script type="module" src="/ccc_static/js/main/11b-page-manager-tab.js"></script>

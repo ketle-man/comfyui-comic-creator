@@ -23,6 +23,10 @@ export const PT_TO_SVG = 3.528; // 09f-bubble-text.js の BUBBLE_TEXT_PT_TO_SVG 
 
 // フキダシ形状ごとの文字サイズ倍率（叫び=大きく、ナレーション=小さく）
 const SHAPE_FONT_SCALE = { bomb: 1.25, thought: 0.95, caption: 0.9 };
+// 叫びのフキダシ（外接四角形）がコマに占める面積の上限と、そのために文字を縮める下限（ふつうの文字に対する倍率）。
+// MCP の comic_logic.py の _SHOUT_MAX_AREA / _SHOUT_MIN_SCALE と同じ値にすること
+const SHOUT_MAX_AREA = 0.22;
+const SHOUT_MIN_SCALE = 0.8;
 
 // 09f-bubble-text.js _bubbleTextAreaFor と同じ分類
 const OVAL_SHAPES = new Set(['normal', 'thought', 'bomb', 'cloudpuffy', 'cloudwavy', 'textbox-oval']);
@@ -101,9 +105,22 @@ function leastOverflow(text, pt, shapeType, vertical, measure, lhMult, slotW, sl
     return best;
 }
 
+// 試し始める文字サイズ。叫びは文字を大きくするが、絵を隠さないよう、フキダシの面積が上限に収まるまで縮める
+function startPt(item, slotW, slotH, o) {
+    let pt = o.maxFontPt * shapeFontScale(item.shapeType);
+    if (item.shapeType !== 'bomb') return pt;
+    const floor = o.maxFontPt * SHOUT_MIN_SCALE;
+    const args = [item.shapeType, o.vertical, o.measure, o.lineHeightMult, slotW, slotH];
+    for (; pt > floor; pt *= 0.92) {
+        const b = bestFitting(item.text, pt, ...args) || leastOverflow(item.text, pt, ...args);
+        if (4 * b.rx * b.ry <= o.panelArea * SHOUT_MAX_AREA) return pt;
+    }
+    return floor;
+}
+
 // 1つのフキダシを枠に収める。上限ptから少しずつ縮め、最小ptでも収まらなければ overflow。
 function fitOne(item, slotW, slotH, o) {
-    const desiredPt = o.maxFontPt * shapeFontScale(item.shapeType);
+    const desiredPt = startPt(item, slotW, slotH, o);
     const minPt = Math.min(desiredPt, o.minFontPt);
     // 上限から8%ずつ縮め、最後に最小ptちょうども試す
     const pts = [];
@@ -136,7 +153,7 @@ function planArrangement(items, inset, mode, o) {
     const axisLen = (mode === 'row' ? inset.w : inset.h) - gap * (n - 1);
     // 自然な大きさ: 上限ptで、並べない方向の上限だけを制約にしたときのフキダシ
     const needs = items.map((it) => {
-        const pt = o.maxFontPt * shapeFontScale(it.shapeType);
+        const pt = mode === 'row' ? startPt(it, Infinity, crossLimit, o) : startPt(it, crossLimit, Infinity, o);
         const b = mode === 'row'
             ? (bestFitting(it.text, pt, it.shapeType, o.vertical, o.measure, o.lineHeightMult, Infinity, crossLimit)
                 || leastOverflow(it.text, pt, it.shapeType, o.vertical, o.measure, o.lineHeightMult, Infinity, crossLimit))
@@ -194,6 +211,7 @@ export function planPanelBalloons(bbox, items, opts) {
         readingOrder: opts.readingOrder || 'rtl',
         measure: opts.measure || ((s, fs) => s.length * fs),
         lineHeightMult: opts.lineHeightMult || 1.4,
+        panelArea: bbox.width * bbox.height,
     };
     const margin = Math.min(bbox.width, bbox.height) * 0.04;
     const inset = { x: bbox.x + margin, y: bbox.y + margin, w: bbox.width - margin * 2, h: bbox.height - margin * 2, margin };
