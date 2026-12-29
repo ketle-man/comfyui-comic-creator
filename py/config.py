@@ -33,8 +33,9 @@ MAX_VIDEO_UPLOAD_BYTES = 300 * 1024 * 1024  # 300MB（暫定値。実運用の�
 # Nano Banana 3 の 8K 出力（8192x8192 JPEG、単純な絵でも約10MB→base64で約14MB）を保存できるよう 64MB にした
 # （ComfyUI本体の --max-upload-size 既定 100MB 以内）。
 MAX_JSON_IMAGE_UPLOAD_BYTES = 64 * 1024 * 1024  # 64MB
-# PSDインポート（multipart）の上限。レイヤー数の多い実用PSDは数十MBになり得るため画像系より大きめ。
-MAX_PSD_UPLOAD_BYTES = 50 * 1024 * 1024  # 50MB
+# PSDインポート（multipart）の上限。A4 600dpi のページをPSDで書き出すと140〜180MBになる（実測）。
+# 読み込んだ画像は base64 のJSONで返すので、ブラウザーの文字列の上限（約512MB）を超えない範囲にする。
+MAX_PSD_UPLOAD_BYTES = 250 * 1024 * 1024  # 250MB
 # PSD書き出し（multipart、レイヤーのPNG）の合計の上限。A4 600dpi の絵2枚＋フキダシ・文字で百数十MBになり得る。
 MAX_PSD_EXPORT_BYTES = 1024 * 1024 * 1024  # 1GB
 # PSDの書き出し・読み込みで扱う画素数の上限（PNGやPSDは、小さなファイルでも展開すると巨大になり得る）。

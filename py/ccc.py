@@ -340,7 +340,7 @@ def _build_psd_from_layers(width: int, height: int, layers: list, composite=None
     budget = _PsdPixelBudget(width, height, len(layers))
 
     def open_image(v):
-        """PNGのbytes（multipart）または dataURL（JSON）を開く。画像でなければ None"""
+        """PNGのbytes（multipart）または dataURL（JSON）を開く。空なら None"""
         if isinstance(v, str):
             m = re.match(r"^data:image/\w+;base64,(.+)$", v)
             v = base64.b64decode(m.group(1)) if m else None
@@ -360,19 +360,18 @@ def _build_psd_from_layers(width: int, height: int, layers: list, composite=None
             base = flat
     psd = PSDImage.frompil(base)
 
-    added = 0
     for layer_data in layers:
+        name = str(layer_data.get("name") or "Layer")[:255]
+        # 使えない画像を飛ばすと、レイヤーの欠けたPSDが成功扱いになるので、エラーにする
         try:
             im = open_image(layer_data.get("imageData"))
         except CCCError:
             raise
         except Exception as e:
-            print(f"[ccc] PSD書き出し: レイヤー画像のデコードに失敗しました: {e}")
-            continue
+            raise CCCError('psd_bad_layer', f'レイヤー「{name}」の画像を使えません: {e}', name=name) from e
         if im is None:
-            continue
+            raise CCCError('psd_bad_layer', f'レイヤー「{name}」の画像がありません', name=name)
 
-        name = str(layer_data.get("name") or "Layer")[:255]
         opacity = int(max(0.0, min(1.0, float(layer_data.get("opacity", 1.0)))) * 255)
         visible = bool(layer_data.get("visible", True))
         blend_key = _PSD_BLEND_MODE_MAP.get(layer_data.get("blendMode", "source-over"), "NORMAL")
@@ -384,10 +383,6 @@ def _build_psd_from_layers(width: int, height: int, layers: list, composite=None
         pixel_layer.opacity = opacity
         pixel_layer.blend_mode = blend_mode
         pixel_layer.visible = visible
-        added += 1
-
-    if added == 0:
-        raise ValueError("有効なレイヤー画像がありません")
 
     buf = io.BytesIO()
     psd.save(buf)
@@ -662,7 +657,7 @@ async def handle_psd_import_layers(request):
                 break
             size += len(chunk)
             if size > MAX_PSD_UPLOAD_BYTES:
-                return _error_response(CCCError('psd_too_large', f'PSDファイルが大きすぎます（上限 {MAX_PSD_UPLOAD_BYTES // (1024 * 1024)}MB）'), status=413)
+                return _error_response(CCCError('psd_too_large', f'PSDファイルが大きすぎます（上限 {MAX_PSD_UPLOAD_BYTES // (1024 * 1024)}MB）', max_mb=MAX_PSD_UPLOAD_BYTES // (1024 * 1024)), status=413)
             chunks.append(chunk)
         psd_bytes = b''.join(chunks)
 
@@ -670,8 +665,9 @@ async def handle_psd_import_layers(request):
         # executorで実行する
         loop = asyncio.get_event_loop()
         async with _psd_lock:
-            result = await loop.run_in_executor(None, _import_psd_bytes, psd_bytes)
-        return web.json_response({'status': 'ok', **result})
+            # 返すJSONは数百MBになり得るので、組み立てもexecutorで行う
+            body = await loop.run_in_executor(None, lambda: json.dumps({'status': 'ok', **_import_psd_bytes(psd_bytes)}).encode())
+        return web.Response(body=body, content_type='application/json')
     except CCCError as e:
         return _error_response(e, status=413)
     except RuntimeError as e:
@@ -728,7 +724,7 @@ async def handle_psd_export_layers(request):
             headers={'Content-Disposition': 'attachment; filename="comic-creator-image.psd"'},
         )
     except CCCError as e:
-        return _error_response(e, status=413)
+        return _error_response(e, status=400 if e.code == 'psd_bad_layer' else 413)
     except RuntimeError as e:
         return _error_response(CCCError('psd_dependency_missing', str(e)), status=500)
     except ValueError as e:
