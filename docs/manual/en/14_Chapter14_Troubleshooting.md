@@ -41,7 +41,8 @@ When something does not work, try these three things first. They solve most prob
 | You can no longer grab an image | It went outside the panel | Select it in the layer panel and press "⊕" (OC) (Chapter 6) |
 | An image or balloon cannot be selected or moved | It is locked (🔒) | Unlock it (🔓) in the layer panel |
 | Balloons cannot be moved | "Edit: OFF" | Set "Edit: ON" in "Balloon" |
-| Dialogue overflows a balloon | The balloon is too small | Enlarge the balloon with its handles (Chapter 7) |
+| Dialogue overflows a balloon, or "⚠ Text sticks out of ..." appears | The balloon is too small, or it is partly outside the panel | Click the dialogue in the warning to select the balloon, then use smaller letters, enlarge the balloon, or move it into the panel (Chapter 7) |
+| An image added later hides balloons and dialogue | In v1.96.1 and earlier, new images were placed in front of everything | Move the image back with "↓" in the layer panel. From v1.97.0, new images go below the balloons |
 | Clicking a panel does not place text | Text mode is off | Turn on the "T" button in "Text" |
 | Text is not confirmed in the Image tab | Enter starts a new line there | Press Ctrl+Enter (⌘+Enter on Mac) to confirm (Chapter 9) |
 | The Image tab says "You cannot paint on a vector layer" | You used the brush or bucket fill with a vector layer selected | Add a new layer, or press "Rasterize" in the Vector tool (Chapter 9, 9-8) |
@@ -60,6 +61,8 @@ When something does not work, try these three things first. They solve most prob
 | The font changed in the export | A web font was not loaded yet (e.g., offline) | Connect to the internet, display the page once, then export |
 | The draft is not exported | The draft layer is never exported | Put things you want exported in a panel or the overlay |
 | PSD export fails | The `psd-tools` package is not installed | Install it with the command in Chapter 2, 2-3, and restart ComfyUI |
+| PSD export shows "Request Entity Too Large" | v1.96.1 and earlier could not export large pages as PSD | Update to v1.97.0 or later and restart ComfyUI |
+| "Open PSD" says "The PSD file is too large" | The file is over the limit (250 MB; 50 MB in v1.97.1 and earlier) | Update to v1.97.2 or later. If it still appears, export at a smaller size, or open a PNG instead |
 
 ### AI and integrations
 
@@ -107,6 +110,7 @@ When something does not work, try these three things first. They solve most prob
 | The AI Chat only replies and does no work | "Use CC tools" is off, or the model does not support tool calling or is too small | Turn it on and be specific, such as "in panel 2". If that does not help, choose a larger model (Chapter 11, 11-7) |
 | "Draw finished pages" fills the artwork with balloons of broken text | In v1.96.0, scene descriptions could reach MOSS-Image in Japanese or another language | Update to v1.96.1 or later, restart ComfyUI, and draw the page again |
 | "Draw finished pages" adds letters or sound effects you did not ask for | The AI that draws the artwork sometimes adds them | Ask to redraw the panel, such as "Redraw panel 3 of m1" (Chapter 11, 11-7) |
+| In pages drawn by an AI agent, a character changes its looks, or other panels get mixed in | The page is drawn all at once as one picture | Ask it to "draw panel by panel" and describe the characters (Chapter 13; from v1.97.0) |
 | An AI agent (such as Claude Code) cannot connect to Comic Creator | The MCP server is off, ComfyUI is not running, or the port number in the URL is wrong | Turn on "Enable the MCP server" in the Settings tab and register the address shown in "Endpoint URL" (Chapter 13) |
 | The AI agent gets a connection error (401, authentication required, etc.) | The token is wrong (it was regenerated, or the copy was incomplete) | Register again with "Copy with token" (Chapter 13) |
 | The AI agent cannot save or delete assets | "Allow write tools" is off | Turn it on (Chapter 13) |

@@ -50,7 +50,7 @@ First, let's go through the most common task: adding text to an image and saving
 | Button | What it does |
 | --- | --- |
 | File Open | Open an image from your PC. Dragging and dropping onto the canvas also works. If an image is already open, the new one is added as a new layer (sized to fit the canvas) |
-| Open PSD | Open a PSD (Photoshop) file with its layers (up to 50 MB) |
+| Open PSD | Open a PSD (Photoshop) file with its layers (up to 250 MB; 50 MB in v1.97.1 and earlier) |
 | New | Enter the size as `WxH` (for example, `1024x1024`) to create a blank canvas (max 8192) |
 | Draft | Create a light canvas with the same aspect ratio as the current work (for rough sketches; requires an open work) |
 | Close | Close the current image. You are asked whether to save |

@@ -27,7 +27,7 @@ Choose the place by clicking a panel in the preview, or by clicking the "Overlay
 | Insert Image | Select a panel, press "🖼" (Insert Image) in the control bar, and choose a file |
 | Asset panel | Choose an asset in the asset panel's "A" tab and press "Insert into Panel" (6-5) |
 
-The image is aligned to the top left of the panel and sized to the full width of the panel.
+The image is aligned to the top left of the panel and sized to the full width of the panel. If the panel already has balloons or text, the image goes below them, so the dialogue stays visible (from v1.97.0). You can change the stacking order with "↑" and "↓" in the layer panel (6-2).
 
 ### Moving, resizing, and rotating images
 

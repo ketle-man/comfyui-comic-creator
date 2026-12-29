@@ -85,7 +85,7 @@ The image is aligned to the top left of the panel and sized to the full width of
 | Move it | Drag the image |
 | Resize it | Select the image and drag the handles (round dots) that appear around it |
 | Center it in the panel | Select the image and press "⊕" (OC) in the control bar |
-| Undo a mistake | Press "↶" (Undo) in the control bar |
+| Undo a mistake | Press "↶" (Undo) in the control bar (or Ctrl+Z) |
 | Remove the image | Select the image and press "✕" (Delete) in the control bar (the Delete key also works) |
 
 Put images into the remaining panels in the same way.
