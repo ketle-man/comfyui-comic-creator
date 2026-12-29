@@ -49,9 +49,10 @@ function initOutputManager() {
             ['export-bg-only', 'export-zip'].forEach(id => {
                 const cb = document.getElementById(id);
                 if (!cb) return;
-                cb.disabled = multiPage;
+                // PSD は絵・フキダシ・文字を別レイヤーに分けるため「背景のみ」も無効
+                cb.disabled = multiPage || (id === 'export-bg-only' && formatSel.value === 'psd');
                 const group = cb.closest('.control-group');
-                if (group) group.style.opacity = multiPage ? '0.45' : '';
+                if (group) group.style.opacity = cb.disabled ? '0.45' : '';
             });
         };
         formatSel.addEventListener('change', syncFormatOptions);

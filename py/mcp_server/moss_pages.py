@@ -1,0 +1,763 @@
+"""Manga pages with MOSS-Image for the MCP server: layout normalization, panel frames and lettering, text check by OCR,
+redrawing one panel, and background jobs that draw several pages.
+
+text_mode
+  model    MOSS-Image draws the text. balloon / font settings become English hints in the caption of the item.
+  overlay  MOSS-Image draws a picture without text; frames, balloons and text are drawn over it by lettering.py.
+"""
+
+import asyncio
+import base64
+import difflib
+import io
+import json
+import logging
+import re
+import time
+import unicodedata
+import uuid
+import zipfile
+from pathlib import Path
+
+from . import comic_logic as L
+from . import fonts, lettering
+
+logger = logging.getLogger(__name__)
+
+SUBFOLDER = "cc_moss"
+EXPORT_SUBFOLDER = "cc_export"
+OVERLAY_NEGATIVE = "text, letters, speech bubble, caption box, watermark"
+# Same phrases as BALLOON_PHRASE in static/js/moss.js
+BALLOON_PHRASE = {
+    "normal": "Speech bubble.", "thought": "Thought bubble.", "bomb": "Shouting burst-shaped bubble.",
+    "caption": "Caption box.", "cloudpuffy": "Puffy cloud-shaped bubble.", "cloudwavy": "Wavy cloud-shaped bubble.",
+    "textbox-oval": "Oval text box.", "none": "Lettering drawn directly on the picture, no bubble.",
+}
+FONT_PHRASE = {
+    "manga": "manga lettering", "gothic": "sans-serif gothic lettering", "mincho": "serif mincho lettering",
+    "rounded": "soft rounded lettering", "handwritten": "handwritten lettering", "pop": "playful pop lettering",
+    "brush": "brush calligraphy lettering",
+}
+OCR_MODELS = (r"paddleocr.*manga", r"paddleocr", r"glm-ocr", r"lighton")     # pickRereadModel() in ocr-core.js
+OCR_URL = "http://127.0.0.1:11434"
+JOB_KEEP = 20
+MAX_ORIGINAL_BYTES = 20 * 1024 * 1024
+
+
+def _tools():
+    from . import tools     # tools.py imports this module
+    return tools
+
+
+def _fail(msg):
+    raise _tools().ToolError(msg)
+
+
+# ── files ──────────────────────────────────────────────────────────────────
+
+def output_root() -> Path:
+    import folder_paths
+    return Path(folder_paths.get_output_directory()).resolve()
+
+
+def local_path(ref):
+    """Absolute path of an image reference, or None when it is not inside its ComfyUI folder."""
+    import folder_paths
+    base = folder_paths.get_directory_by_type(ref.get("type") or "output")
+    if not base:
+        return None
+    base = Path(base).resolve()
+    p = (base / (ref.get("subfolder") or "") / Path(ref["filename"]).name).resolve()
+    return p if p.is_relative_to(base) and p.is_file() else None
+
+
+def safe_name(name, default="pages"):
+    s = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "_", str(name or "")).strip(" ._")[:80]
+    return s or default
+
+
+def _write(subfolder, name, data):
+    """Save under the output folder without replacing an existing file. -> image reference"""
+    root = output_root()
+    folder = (root / subfolder).resolve()
+    if not folder.is_relative_to(root):
+        _fail("Invalid folder")
+    folder.mkdir(parents=True, exist_ok=True)
+    stem, ext = Path(name).stem, Path(name).suffix
+    for i in range(1, 10000):
+        p = folder / (name if i == 1 else f"{stem}_{i}{ext}")
+        try:
+            with open(p, "xb") as f:
+                f.write(data)
+        except FileExistsError:
+            continue
+        return {"filename": p.name, "subfolder": subfolder, "type": "output"}
+    _fail("Could not find a free file name")
+
+
+def with_location(api, ref):
+    p = local_path(ref)
+    return {**ref, "url": api.view_url(ref), **({"path": str(p)} if p else {})}
+
+
+def _png(im, like=None):
+    """PNG bytes; keeps the ComfyUI workflow stored in the original picture."""
+    from PIL.PngImagePlugin import PngInfo
+    info = PngInfo()
+    for k, v in (getattr(like, "info", None) or {}).items():
+        if k in ("prompt", "workflow") and isinstance(v, str):
+            info.add_text(k, v)
+    buf = io.BytesIO()
+    im.save(buf, "PNG", pnginfo=info)
+    return buf.getvalue()
+
+
+def _open(data):
+    from PIL import Image
+    im = Image.open(io.BytesIO(data))
+    im.load()
+    return im
+
+
+# ── layout ─────────────────────────────────────────────────────────────────
+
+def _round16(v):
+    return int(min(max(v, 256), 4096)) // 16 * 16
+
+
+def normalize(layout, width=None, height=None):
+    """-> (layout in pixels of the real canvas, width, height). layout.width/height = the canvas its boxes are for."""
+    lay = dict(layout or {})
+    lw, lh = lay.get("width"), lay.get("height")
+    w = _round16(width or lw or 1024)
+    h = _round16(height or lh or 1024)
+    sx, sy = (w / lw if lw else 1), (h / lh if lh else 1)
+    items = []
+    for n, it in enumerate(lay.get("items") or []):
+        it = {**it, "type": it.get("type") or "object"}
+        for k, s in (("x", sx), ("w", sx), ("y", sy), ("h", sy)):
+            it[k] = it[k] * s
+        if it["w"] < 0:
+            it["x"], it["w"] = it["x"] + it["w"], -it["w"]
+        if it["h"] < 0:
+            it["y"], it["h"] = it["y"] + it["h"], -it["h"]
+        if it.get("points"):
+            pts = lettering.parse_points(it["points"])
+            if not pts:
+                _fail(f"layout.items[{n}].points needs at least 3 'x,y' pairs")
+            it["points"] = " ".join(f"{x * sx:.1f},{y * sy:.1f}" for x, y in pts)
+        if it.get("tail"):
+            it["tail"] = {"x": it["tail"]["x"] * sx, "y": it["tail"]["y"] * sy}
+        for k in ("font_size", "outline_width"):
+            if it.get(k):
+                it[k] = max(1, round(it[k] * sx))
+        items.append(it)
+    frame = lay.get("frame")
+    if frame is not None:
+        if not any(it["type"] == "panel" for it in items):
+            _fail("layout.frame needs at least one item of type panel")
+        if "gap" in frame:
+            try:
+                items = lettering.apply_gap(items, frame["gap"])
+            except ValueError as e:
+                _fail(str(e))
+    out = {**lay, "items": items}
+    out.pop("width", None), out.pop("height", None)
+    return out, w, h
+
+
+def text_caption(it):
+    """English caption sent to MOSS-Image for a text item: the caption, the balloon and the lettering style."""
+    parts = [str(it.get("caption") or "").strip()]
+    if it.get("balloon"):
+        parts.append(BALLOON_PHRASE[it["balloon"]])
+    style = []
+    if it.get("bold"):
+        style.append("bold")
+    if it.get("font_family"):
+        style.append(FONT_PHRASE.get(it["font_family"].lower(), f"{it['font_family']} font lettering"))
+    elif style:
+        style.append("lettering")
+    if it.get("color"):
+        style.append(f"in {it['color']}")
+    if it.get("outline_width"):
+        style.append(f"with a {it.get('outline_color') or 'white'} outline")
+    if it.get("font_size"):
+        style.append(f"with characters about {round(it['font_size'])} px tall")
+    if style:
+        s = " ".join(style)
+        parts.append(s[0].upper() + s[1:] + ".")
+    if it.get("tail"):
+        dx, dy = it["tail"]["x"] - it["x"] - it["w"] / 2, it["tail"]["y"] - it["y"] - it["h"] / 2
+        side = ("right" if dx > 0 else "left") if abs(dx) > abs(dy) else ("bottom" if dy > 0 else "top")
+        parts.append(f"The tail points to the {side}.")
+    return " ".join(p for p in parts if p)
+
+
+def model_layout(lay, overlay):
+    """The layout for /api/ccc/moss/generate (only the keys it knows)."""
+    items = []
+    for it in lay.get("items") or []:
+        if it["type"] == "text":
+            if overlay:
+                continue
+            it = {**it, "caption": text_caption(it)}
+        items.append({k: it[k] for k in ("type", "x", "y", "w", "h", "caption", "text", "vertical", "palette") if k in it})
+    return {**{k: lay[k] for k in ("meta", "canvas") if lay.get(k)}, "items": items}
+
+
+def _texts(lay):
+    return [it for it in lay.get("items") or [] if it["type"] == "text" and str(it.get("text") or "").strip()]
+
+
+# ── drawing ────────────────────────────────────────────────────────────────
+
+async def _render(art, lay, overlay):
+    try:
+        return await asyncio.to_thread(lettering.render, art, lay.get("items") or [], lay.get("frame"), overlay)
+    except (fonts.FontError, ValueError) as e:
+        _fail(f"Lettering failed: {e}")
+
+
+async def finish(art, lay, overlay, psd, stem, subfolder=SUBFOLDER, name=None):
+    """Draw frame and lettering over a picture and save it. -> summary dict"""
+    res = await _render(art, lay, overlay)
+    data = await asyncio.to_thread(_png, res.image, art)
+    out = {"image": await asyncio.to_thread(_write, subfolder, name or f"{stem}_lettered.png", data)}
+    if psd:
+        try:
+            raw = await asyncio.to_thread(lettering.to_psd, res)
+        except RuntimeError as e:
+            _fail(str(e))
+        out["psd"] = await asyncio.to_thread(_write, subfolder, Path(name or f"{stem}_lettered.png").stem + ".psd", raw)
+        out["psd_layers"] = [ly.name for ly in res.layers]
+    if res.report:
+        out["lettering"] = res.report
+    return out
+
+
+# ── text check (OCR through Ollama) ────────────────────────────────────────
+
+def _plain(s):
+    """Letters only: OCR models disagree about punctuation, width and line breaks."""
+    s = unicodedata.normalize("NFKC", str(s or "")).lower()
+    return "".join(c for c in s if c == "ー" or unicodedata.category(c)[0] in "LN")
+
+
+def similarity(expected, got):
+    a, b = _plain(expected), _plain(got)
+    return difflib.SequenceMatcher(None, a, b, autojunk=False).ratio() if a or b else 1.0
+
+
+async def _proxy(api, url, path, payload=None, timeout=200):
+    return await api.post("/api/ccc/auto/unsloth-proxy", {"baseUrl": url, "path": path,
+                                                       "method": "POST" if payload else "GET", "payload": payload}, timeout=timeout)
+
+
+async def pick_ocr_model(api, a):
+    if a.get("ocr_model"):
+        return a["ocr_model"]
+    try:
+        r = await _proxy(api, a.get("ocr_url", OCR_URL), "/v1/models", timeout=20)
+    except _tools().ToolError as e:
+        _fail(f"The text check needs Ollama with an OCR model: {e}")
+    names = [m.get("id", "") for m in r.get("data") or []]
+    for rx in OCR_MODELS:
+        hit = next((n for n in names if re.search(rx, n, re.I)), None)
+        if hit:
+            return hit
+    _fail("The text check found no OCR model in Ollama (PaddleOCR-VL, GLM-OCR or LightOnOCR). Install one or pass ocr_model.")
+
+
+def _crop_b64(im, it, model):
+    from PIL import Image
+    pad = round(min(it["w"], it["h"]) * 0.06) + 4
+    box = (max(0, int(it["x"] - pad)), max(0, int(it["y"] - pad)),
+           min(im.width, int(it["x"] + it["w"] + pad)), min(im.height, int(it["y"] + it["h"] + pad)))
+    if box[2] - box[0] < 8 or box[3] - box[1] < 8:
+        return None
+    c = im.convert("RGB").crop(box)
+    if re.search("lighton", model, re.I) and min(c.size) < 96:      # rereadScale() in ocr-core.js
+        c = c.resize((c.width * 2, c.height * 2), Image.LANCZOS)
+    buf = io.BytesIO()
+    c.save(buf, "PNG")
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+async def check_texts(api, im, texts, a, model=None):
+    """Read every text box back. -> [{text, read, score, ok}]"""
+    model = model or await pick_ocr_model(api, a)
+    prompt = "OCR:" if re.search("paddle", model, re.I) else "Text Recognition:" if re.search("glm-ocr", model, re.I) \
+        else "Extract all text from this image."
+    need = a.get("min_score", 0.85)
+    out = []
+    for it in texts:
+        row = {"text": it["text"]}
+        if not _plain(it["text"]):
+            out.append({**row, "ok": True, "note": "only punctuation, not checked"})
+            continue
+        b64 = await asyncio.to_thread(_crop_b64, im, it, model)
+        if not b64:
+            out.append({**row, "ok": False, "score": 0, "note": "the box is outside the picture"})
+            continue
+        r = await _proxy(api, a.get("ocr_url", OCR_URL), "/v1/chat/completions", {
+            "model": model, "stream": False, "temperature": 0, "max_tokens": 512, "messages": [{"role": "user", "content": [
+                {"type": "image_url", "image_url": {"url": "data:image/png;base64," + b64}}, {"type": "text", "text": prompt}]}]})
+        try:
+            read = (r["choices"][0]["message"]["content"] or "").strip()
+        except (KeyError, IndexError, TypeError):
+            _fail(f"Unexpected reply from the OCR model {model}")
+        score = round(similarity(it["text"], read), 2)
+        row = {**row, "read": read[:300], "score": score, "ok": score >= need}
+        if score < 1:
+            x, y = _plain(it["text"]), _plain(read)
+            row["differs"] = [f"{x[i1:i2]} -> {y[j1:j2]}" for tag, i1, i2, j1, j2 in
+                              difflib.SequenceMatcher(None, x, y, autojunk=False).get_opcodes() if tag != "equal"][:10]
+        out.append(row)
+    return out
+
+
+# ── one panel ──────────────────────────────────────────────────────────────
+
+def _panels(lay):
+    return [it for it in lay.get("items") or [] if it["type"] == "panel"]
+
+
+def _inside(it, p, tol=0.1):
+    """The item lies in the panel (its center does, and at most tol of its size sticks out)."""
+    cx, cy = it["x"] + it["w"] / 2, it["y"] + it["h"] / 2
+    if not (p["x"] <= cx <= p["x"] + p["w"] and p["y"] <= cy <= p["y"] + p["h"]):
+        return False
+    return (it["x"] >= p["x"] - it["w"] * tol and it["y"] >= p["y"] - it["h"] * tol
+            and it["x"] + it["w"] <= p["x"] + p["w"] + it["w"] * tol and it["y"] + it["h"] <= p["y"] + p["h"] + it["h"] * tol)
+
+
+def panel_of(it, panels):
+    """Index of the panel a text is in; the last one wins (inset panels come later)."""
+    return next((i for i in range(len(panels) - 1, -1, -1) if _inside(it, panels[i])), None)
+
+
+async def redraw_panel(api, art, lay, index, a, seed):
+    """Draw one panel again as a picture of its own and paste it into the page. -> new page picture"""
+    from PIL import Image, ImageDraw
+    p = _panels(lay)[index]
+    x0, y0 = max(0, round(p["x"])), max(0, round(p["y"]))
+    x1, y1 = min(art.width, round(p["x"] + p["w"])), min(art.height, round(p["y"] + p["h"]))
+    w, h = x1 - x0, y1 - y0
+    if w < 32 or h < 32:
+        _fail(f"Panel {index + 1} is too small to redraw")
+    s = min(4.0, max(1.0, (900_000 / (w * h)) ** 0.5))
+    if min(w, h) * s < 256:
+        s = 256 / min(w, h)
+    W, H = (min(4096, max(256, round(v * s / 16) * 16)) for v in (w, h))
+    sx, sy = W / w, H / h
+    items = []
+    for it in lay["items"]:
+        if it is p or it["type"] == "panel" or not _inside(it, p, 0.6 if it["type"] != "text" else 0.1):
+            continue
+        it = {**it, "x": (it["x"] - x0) * sx, "y": (it["y"] - y0) * sy, "w": it["w"] * sx, "h": it["h"] * sy}
+        if it.get("tail"):
+            it["tail"] = {"x": (it["tail"]["x"] - x0) * sx, "y": (it["tail"]["y"] - y0) * sy}
+        if it.get("font_size"):
+            it["font_size"] = it["font_size"] * sx
+        items.append(it)
+    overlay = a.get("text_mode") == "overlay"
+    prompt = " ".join(t for t in ("A single manga panel, full bleed, no border.", a.get("prompt", "").strip(),
+                                  str(p.get("caption") or "").strip()) if t)
+    args = {**a, "prompt": prompt, "width": W, "height": H, "num_images": 1, "seed": seed}
+    r = await _generate_raw(api, args, {**lay, "items": items}, W, H, overlay)
+    ref = r["refs"][0]
+    new = (await asyncio.to_thread(_open, await api.view(ref))).convert("RGB").resize((w, h), Image.LANCZOS)
+    mask = Image.new("L", art.size, 0)
+    ImageDraw.Draw(mask).polygon(lettering.panel_polygon(p), fill=255)
+    out = art.convert("RGB")
+    out.info.update({k: v for k, v in art.info.items() if k in ("prompt", "workflow")})
+    out.paste(new, (x0, y0), mask.crop((x0, y0, x1, y1)))
+    return out, ref
+
+
+# ── generation ─────────────────────────────────────────────────────────────
+
+GEN_KEYS = ("negative_prompt", "unet", "clip", "vae", "steps", "cfg", "sampler", "scheduler", "lora", "lora_strength",
+            "slg", "enhance_prompt")
+
+
+async def _generate_raw(api, a, lay, w, h, overlay):
+    """One call of the generation API. -> {refs, raw, models}"""
+    T = _tools()
+    body = {k: a[k] for k in GEN_KEYS if k in a}
+    body.update({"prompt": a.get("prompt", ""), "width": w, "height": h, "num_images": a.get("num_images", 1)})
+    if a.get("seed") is not None:
+        body["seed"] = a["seed"]
+    ml = model_layout(lay, overlay) if lay else None
+    if ml and ml["items"]:
+        body["layout"] = ml
+    if overlay:
+        body["negative_prompt"] = ", ".join(t for t in (a.get("negative_prompt", "").strip(), OVERLAY_NEGATIVE) if t)
+        body["prompt"] = (body["prompt"].strip() + " No text, no letters, no speech bubbles.").strip()
+    if not all(body.get(k) for k in ("unet", "clip", "vae")):
+        d = (await T._moss_models(api))["defaults"]
+        for k in ("unet", "clip", "vae"):
+            body[k] = body.get(k) or d[k]
+        if not all(body.get(k) for k in ("unet", "clip", "vae")):
+            _fail("No MOSS-Image model found. Check list_moss_models.")
+    if a.get("character_reference"):
+        body["char_ref"] = await T._char_ref_body(api, a["character_reference"])
+    r = await api.post("/api/ccc/moss/generate", body, timeout=T.MOSS_TIMEOUT_PER_IMAGE * body["num_images"] + 60)
+    refs = [{"filename": im["filename"], "subfolder": im.get("subfolder", ""), "type": im.get("type", "output")}
+            for im in r.get("images") or []]
+    return {"refs": refs, "raw": r, "models": {k: body[k] for k in ("unet", "clip", "vae")}}
+
+
+async def _verify(api, art, lay, a, seed, model):
+    """Check the drawn text and redraw the panels where it is wrong. -> (picture, report, changed)"""
+    texts, panels = _texts(lay), _panels(lay)
+    checks = await check_texts(api, art, texts, a, model)
+    report = {"model": model, "texts": checks}
+    changed, log = False, []
+    for attempt in range(1, a.get("text_retries", 1) + 1):
+        bad = [i for i, c in enumerate(checks) if not c["ok"]]
+        groups = {}
+        for i in bad:
+            k = panel_of(texts[i], panels)
+            if k is not None:
+                groups.setdefault(k, []).append(i)
+        if not groups:
+            break
+        await free_ocr(api, a)
+        for k in groups:
+            mine = [i for i, t in enumerate(texts) if panel_of(t, panels) == k]
+            new, _ = await redraw_panel(api, art, lay, k, a, (seed or 0) + 1000 * attempt + k)
+            again = await check_texts(api, new, [texts[i] for i in mine], a, model)
+            before = sum(checks[i].get("score", 1) for i in mine)
+            better = sum(c.get("score", 1) for c in again) > before
+            log.append({"panel": k + 1, "attempt": attempt, "kept": "new" if better else "old"})
+            if better:
+                art, changed = new, True
+                for i, c in zip(mine, again):
+                    checks[i] = c
+    report["all_ok"] = all(c["ok"] for c in checks)
+    if log:
+        report["redrawn_panels"] = log
+    if not report["all_ok"]:
+        report["hint"] = ("Texts with ok=false are probably drawn wrong. Try moss_redraw_panel, a shorter text or a larger box, "
+                          "or text_mode=overlay, which letters with a real font.")
+    return art, report, changed
+
+
+async def free_ocr(api, a):
+    """Unload the OCR model so that ComfyUI has the VRAM (best effort)."""
+    try:
+        await api.post("/api/ccc/vram/prepare", {"mode": "auto", "target_gb": 8, "urls": [a.get("ocr_url", OCR_URL)]}, timeout=60)
+    except _tools().ToolError as e:
+        logger.info("[CCC MCP] prepare_vram skipped: %s", e)
+
+
+def check_args(a, lay):
+    """Problems that would only show after minutes of drawing."""
+    overlay = a.get("text_mode") == "overlay"
+    if (a.get("verify_text") or a.get("psd")) and not _texts(lay):
+        _fail("verify_text and psd need layout.items with type text")
+    if a.get("psd") and not overlay:
+        _fail("psd needs text_mode=overlay (with text_mode=model the text is part of the picture and cannot be separated)")
+    if a.get("verify_text") and overlay:
+        _fail("verify_text is for text_mode=model; with text_mode=overlay the text is drawn exactly as given")
+    if overlay:
+        for n, it in enumerate(lay.get("items") or []):
+            if it["type"] == "text":
+                try:
+                    fonts.resolve(it.get("font_family") or "", bool(it.get("bold")))
+                    for k in ("color", "outline_color", "balloon_color", "balloon_line_color"):
+                        lettering.color(it.get(k), "#000")
+                except ValueError as e:
+                    _fail(f"layout.items[{n}]: {e}")
+    for k in ("background", "border_color"):
+        try:
+            lettering.color((lay.get("frame") or {}).get(k), "#000")
+        except ValueError as e:
+            _fail(f"layout.frame.{k}: {e}")
+
+
+async def generate(api, a, subfolder=None, name=None):
+    """moss_generate and one page of moss_generate_pages. -> (summary, refs for the previews)"""
+    lay, w, h = normalize(a.get("layout"), a.get("width"), a.get("height"))
+    if not a.get("prompt", "").strip() and not lay["items"]:
+        _fail("prompt is empty. Give a prompt, or a layout with items.")
+    overlay = a.get("text_mode") == "overlay"
+    await asyncio.to_thread(check_args, a, lay)
+    model = await pick_ocr_model(api, a) if a.get("verify_text") else None
+    g = await _generate_raw(api, a, lay, w, h, overlay)
+    r = g["raw"]
+    images, previews = [], []
+    for ref, im in zip(g["refs"], r.get("images") or []):
+        entry = {**with_location(api, ref), "seed": im.get("seed")}
+        show = ref
+        finishing = (overlay and _texts(lay)) or lay.get("frame")
+        if finishing or model or name:
+            art = await asyncio.to_thread(_open, await api.view(ref))
+            stem = Path(ref["filename"]).stem.rstrip("_")
+            changed = False
+            if model:
+                art, entry["text_check"], changed = await _verify(api, art, lay, a, im.get("seed"), model)
+            if finishing:
+                fin = await finish(art, lay, overlay, a.get("psd"), stem, subfolder or SUBFOLDER, name)
+                show = fin.pop("image")
+                if fin.get("psd"):
+                    fin["psd"] = with_location(api, fin["psd"])
+                entry = {**entry, **with_location(api, show), "artwork": ref, **fin}
+                if changed:
+                    entry["artwork"] = await asyncio.to_thread(_write, SUBFOLDER, f"{stem}_fixed.png", await asyncio.to_thread(_png, art, art))
+            elif changed or name:
+                show = await asyncio.to_thread(_write, subfolder or SUBFOLDER, name or f"{stem}_fixed.png", await asyncio.to_thread(_png, art, art))
+                entry = {**entry, **with_location(api, show), "artwork": ref}
+        images.append(entry)
+        previews.append(show)
+    if model:
+        await free_ocr(api, a)
+    summary = {"images": images, "seed": r.get("seed"), "width": r.get("width"), "height": r.get("height"),
+               "text_mode": "overlay" if overlay else "model", "models": g["models"], "prompt_sent": r.get("prompt"),
+               "enhanced": r.get("enhanced")}
+    if r.get("char_ref"):
+        summary["character_reference"] = r["char_ref"]   # {images, adapter, separate, style, mono: 'tone' | 'gray' | None}
+    return summary, previews
+
+
+# ── tools: lettering, text check, one panel, bundle ────────────────────────
+
+async def t_letter_page(api, a):
+    art = await asyncio.to_thread(_open, await api.view(a["image"]))
+    lay = layout_for(a["layout"], art)
+    if not _texts(lay) and not lay.get("frame"):
+        _fail("Nothing to draw: layout needs text items or a frame")
+    await asyncio.to_thread(check_args, {"text_mode": "overlay"}, lay)
+    out = await finish(art, lay, True, a.get("psd"), Path(a["image"]["filename"]).stem.rstrip("_"))
+    ref = out.pop("image")
+    if out.get("psd"):
+        out["psd"] = with_location(api, out["psd"])
+    return await _tools()._with_previews(
+        api, {**with_location(api, ref), "artwork": a["image"], **out}, [ref], a.get("preview", True), 1024)
+
+
+def layout_for(layout, art):
+    """The layout in pixels of an existing picture (layout.width/height default to the picture's size)."""
+    lay, w, h = normalize({**layout, "width": layout.get("width") or art.width, "height": layout.get("height") or art.height},
+                          art.width, art.height)
+    if (w, h) == art.size:
+        return lay
+    # normalize() rounds the canvas to 16 px; other sizes need the exact scale
+    out, sx, sy = {**lay}, art.width / w, art.height / h
+    items = []
+    for it in lay["items"]:
+        it = {**it, "x": it["x"] * sx, "w": it["w"] * sx, "y": it["y"] * sy, "h": it["h"] * sy}
+        if it.get("tail"):
+            it["tail"] = {"x": it["tail"]["x"] * sx, "y": it["tail"]["y"] * sy}
+        if it.get("points"):
+            it["points"] = [(x * sx, y * sy) for x, y in lettering.parse_points(it["points"])]
+        items.append(it)
+    out["items"] = items
+    return out
+
+
+async def t_check_text(api, a):
+    im = await asyncio.to_thread(_open, await api.view(a["image"]))
+    lay = layout_for(a["layout"], im)
+    texts, panels = _texts(lay), _panels(lay)
+    if not texts:
+        _fail("layout has no text items to check")
+    model = await pick_ocr_model(api, a)
+    rows = await check_texts(api, im, texts, a, model)
+    for it, r in zip(texts, rows):
+        k = panel_of(it, panels)
+        if k is not None:
+            r["panel"] = k + 1
+    return {"model": model, "all_ok": all(r["ok"] for r in rows), "texts": rows,
+            "panels_to_redraw": sorted({r["panel"] for r in rows if not r["ok"] and "panel" in r}),
+            "note": "score = how similar the read text is to the expected one (letters only, 0-1). OCR itself makes mistakes, "
+                    "so look at the picture before redrawing."}
+
+
+async def t_redraw_panel(api, a):
+    art = await asyncio.to_thread(_open, await api.view(a["image"]))
+    lay = layout_for(a["layout"], art)
+    n = len(_panels(lay))
+    if a["panel"] > n:
+        _fail(f"panel {a['panel']} does not exist: the layout has {n} panel item(s)")
+    overlay = a.get("text_mode") == "overlay"
+    await asyncio.to_thread(check_args, {k: v for k, v in a.items() if k != "verify_text"}, lay)
+    seed = a["seed"] if a.get("seed") is not None else uuid.uuid4().int % 2 ** 32
+    new, part = await redraw_panel(api, art, lay, a["panel"] - 1, a, seed)
+    stem = Path(a["image"]["filename"]).stem.rstrip("_")
+    ref = await asyncio.to_thread(_write, SUBFOLDER, f"{stem}_p{a['panel']}.png", await asyncio.to_thread(_png, new, new))
+    out = {"artwork": with_location(api, ref), "panel_picture": part, "seed": seed}
+    show = ref
+    if overlay or lay.get("frame"):
+        fin = await finish(new, lay, overlay, a.get("psd"), Path(ref["filename"]).stem)
+        show = fin.pop("image")
+        if fin.get("psd"):
+            fin["psd"] = with_location(api, fin["psd"])
+        out.update(with_location(api, show), **fin)
+    else:
+        out.update(with_location(api, ref))
+    return await _tools()._with_previews(api, out, [show], a.get("preview", True), 1024)
+
+
+def _zip(entries):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:     # PNG/JPEG do not get smaller
+        for name, data in entries:
+            z.writestr(name, data)
+    return buf.getvalue()
+
+
+async def t_bundle(api, a):
+    entries, digits = [], max(2, len(str(len(a["images"]))))
+    prefix = safe_name(a.get("name"), "pages")
+    for i, ref in enumerate(a["images"], 1):
+        data = await api.view(ref)
+        entries.append((f"{prefix}_{i:0{digits}d}{Path(ref['filename']).suffix.lower() or '.png'}", data))
+    ref = await asyncio.to_thread(_write, EXPORT_SUBFOLDER, f"{prefix}.zip", await asyncio.to_thread(_zip, entries))
+    return {**with_location(api, ref), "files": [e[0] for e in entries],
+            "size_mb": round(sum(len(e[1]) for e in entries) / 2 ** 20, 1)}
+
+
+async def t_list_fonts(api, a):
+    return await asyncio.to_thread(fonts.catalog, a.get("search", ""), a.get("japanese_only", True), a.get("limit", 100))
+
+
+# ── jobs: several pages ────────────────────────────────────────────────────
+
+JOBS = {}
+
+
+def _job_view(job, api):
+    out = {k: job[k] for k in ("job_id", "status", "folder", "total")}
+    out["done"] = sum(p["status"] == "done" for p in job["pages"])
+    out["failed"] = sum(p["status"] == "failed" for p in job["pages"])
+    out["elapsed_seconds"] = round((job.get("finished") or time.time()) - job["started"])
+    out["pages"] = job["pages"]
+    if job.get("zip"):
+        out["zip"] = with_location(api, job["zip"])
+    if job["status"] == "running":
+        out["next"] = f"Call get_moss_job with job_id={job['job_id']} (wait_seconds up to 300) until status is not running."
+    elif out["failed"]:
+        out["next"] = "Call moss_generate_pages again with only the failed pages."
+    return out
+
+
+async def _run_job(job, api, specs, common):
+    try:
+        digits = max(2, len(str(len(specs))))
+        for i, spec in enumerate(specs):
+            page = job["pages"][i]
+            page["status"] = "running"
+            try:
+                name = f"page_{i + 1:0{digits}d}.png"
+                s, shown = await generate(api, {**common, **spec, "num_images": 1}, job["folder"], name)
+                im = s["images"][0]
+                page.update({"status": "done", "image": shown[0], **{k: im[k] for k in ("url", "path", "seed", "artwork", "psd", "text_check")
+                                                                    if k in im}})
+                issues = [r for r in im.get("lettering", []) if "overflow" in r or "note" in r]
+                if issues:
+                    page["lettering_issues"] = issues
+            except _tools().ToolError as e:
+                page.update({"status": "failed", "error": str(e)})
+            except Exception as e:      # one broken page must not stop the others
+                logger.exception("[CCC MCP] job %s page %d crashed", job["job_id"], i + 1)
+                page.update({"status": "failed", "error": f"Internal error: {e}"})
+        done = [p for p in job["pages"] if p["status"] == "done"]
+        if done and job["want_zip"]:
+            entries = []
+            for p in done:
+                for ref in [p["image"]] + ([p["psd"]] if p.get("psd") else []):
+                    entries.append((ref["filename"], await api.view(ref)))
+            job["zip"] = await asyncio.to_thread(_write, job["folder"], f"{job['name']}.zip", await asyncio.to_thread(_zip, entries))
+        # the layouts, so that a page can be lettered or redrawn later
+        await asyncio.to_thread(_write, job["folder"], "pages.json", json.dumps(
+            {"common": common, "pages": [{**s, "result": p} for s, p in zip(specs, job["pages"])]}, ensure_ascii=False, indent=1).encode())
+        job["status"] = "done" if len(done) == len(specs) else "partly_failed" if done else "failed"
+    except asyncio.CancelledError:
+        for p in job["pages"]:
+            if p["status"] in ("waiting", "running"):
+                p["status"] = "cancelled"
+        job["status"] = "cancelled"
+    except Exception as e:
+        logger.exception("[CCC MCP] job %s crashed", job["job_id"])
+        job["status"], job["error"] = "failed", str(e)
+    finally:
+        job["finished"] = time.time()
+
+
+async def t_generate_pages(api, a):
+    T = _tools()
+    if bool(a.get("pages")) == bool(a.get("script")):
+        _fail("Give exactly one of pages or script")
+    common = {k: v for k, v in a.items() if k not in ("pages", "script", "compose", "name", "zip", "wait_seconds", "seed")}
+    if a.get("pages"):
+        specs = [dict(p) for p in a["pages"]]
+        for p in specs:
+            if a.get("prompt") and p.get("prompt"):
+                p["prompt"] = f"{a['prompt'].strip()} {p['prompt'].strip()}"
+    else:
+        script = T._script_arg(a["script"])
+        specs = []
+        for n in range(1, len(script["pages"]) + 1):
+            c = await T.t_compose_page(api, {**(a.get("compose") or {}), "script": script, "page": n,
+                                             **({"canvas_width": a["width"]} if a.get("width") else {})})
+            specs.append({"prompt": a.get("prompt") or "Manga page.", "layout": c["moss_layout"]})
+        common.pop("height", None)      # follows the page shape
+        for s in specs:                 # frame and the like for every page
+            s["layout"] = {**s["layout"], **(a.get("layout") or {})}
+        common.pop("layout", None)
+    for i, s in enumerate(specs):
+        if a.get("seed") is not None:
+            s.setdefault("seed", a["seed"] + i)
+        merged = {**common, **s}
+        try:
+            lay, _, _ = normalize(merged.get("layout"), merged.get("width"), merged.get("height"))
+            if not merged.get("prompt", "").strip() and not lay["items"]:
+                _fail("prompt and layout are both empty")
+            await asyncio.to_thread(check_args, merged, lay)
+        except T.ToolError as e:
+            _fail(f"pages[{i}]: {e}")
+    if sum(j["status"] == "running" for j in JOBS.values()) >= 3:
+        _fail("3 page jobs are already running. Wait for them or stop one with cancel_moss_job.")
+    if a.get("verify_text"):
+        common["ocr_model"] = await pick_ocr_model(api, a)
+    job_id = time.strftime("%Y%m%d_%H%M%S_") + uuid.uuid4().hex[:4]
+    name = safe_name(a.get("name"), "pages")
+    job = {"job_id": job_id, "status": "running", "name": name, "folder": f"{SUBFOLDER}/{name}_{job_id}", "total": len(specs),
+           "pages": [{"page": i + 1, "status": "waiting"} for i in range(len(specs))], "started": time.time(),
+           "want_zip": a.get("zip", True)}
+    JOBS[job_id] = job
+    for old in [k for k, j in JOBS.items() if j["status"] != "running"][:-JOB_KEEP]:
+        del JOBS[old]
+    job["task"] = asyncio.create_task(_run_job(job, api, specs, common))
+    return await _wait_job(api, job, a.get("wait_seconds", 0), a.get("preview", True))
+
+
+async def _wait_job(api, job, seconds, preview):
+    if job["status"] == "running" and seconds:
+        await asyncio.wait({job["task"]}, timeout=seconds)
+    refs = [p["image"] for p in job["pages"] if p.get("image")]
+    return await _tools()._with_previews(api, _job_view(job, api), refs, preview and job["status"] != "running")
+
+
+def _job(a):
+    job = JOBS.get(a["job_id"])
+    if not job:
+        _fail(f"Job {a['job_id']} not found (jobs are forgotten when ComfyUI restarts; finished pages stay in "
+              f"output/{SUBFOLDER}). Known jobs: {', '.join(JOBS) or 'none'}")
+    return job
+
+
+async def t_get_job(api, a):
+    return await _wait_job(api, _job(a), a.get("wait_seconds", 0), a.get("preview", True))
+
+
+async def t_cancel_job(api, a):
+    job = _job(a)
+    if job["status"] == "running":
+        job["task"].cancel()
+        await asyncio.wait({job["task"]}, timeout=10)
+    return {**_job_view(job, api), "note": "The page being drawn may still finish in ComfyUI's queue; its picture stays in "
+                                           f"output/{SUBFOLDER}."}

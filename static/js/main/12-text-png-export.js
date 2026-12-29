@@ -13,6 +13,7 @@ import { buildMergedSvg, renderLayoutTab } from './07-pages.js';
 import { clearTextHandles } from './09d-balloon-tools.js';
 import { _EXPORT_MAX_SIZE, _outputFilterGroup, _pageOrder } from './10-output-pages.js';
 import { GOOGLE_FONT_FAMILIES, _pageMgrGroups, arrayBufferToBase64, collectFontFamiliesFromSvg } from './11b-page-manager-tab.js';
+import { buildPagePsd } from './12a-psd-export.js';
 import { _pickSaveTarget, exportToEpub, exportToPdf } from './13-export-pdf-epub.js';
 import { _embedImageMetadata } from './13a-export-metadata.js';
 import { state } from './01-state.js';
@@ -460,7 +461,8 @@ async function handleExport() {
     const zip = exportZip ? new JSZip() : null;
 
     // レイヤー別出力の選択
-    const exportBgOnly = document.getElementById('export-bg-only')?.checked ?? false;
+    const isPsd = format === 'psd';   // 絵・フキダシ・文字を別レイヤーにするため「背景のみ」は使わない
+    const exportBgOnly = !isPsd && (document.getElementById('export-bg-only')?.checked ?? false);
 
     // SVG形式: ラスタライズせずベクターのまま書き出す（外部ベクター編集ソフトでの再編集用途）。
     // 既存のPNG/JPEG/WebPと同じ zip / フォルダ書き込み / 保存ダイアログの経路をそのまま共有する。
@@ -470,6 +472,7 @@ async function handleExport() {
     if (format === 'jpeg') mimeType = 'image/jpeg';
     if (format === 'webp') mimeType = 'image/webp';
     if (isSvg) mimeType = 'image/svg+xml';
+    if (isPsd) mimeType = 'image/vnd.adobe.photoshop';
 
     const suffix = exportBgOnly ? '_bg' : '';
 
@@ -534,7 +537,9 @@ async function handleExport() {
             const fileName = `${seqPrefix}${baseName}.${format}`;
 
             let blob;
-            if (isSvg) {
+            if (isPsd) {
+                blob = await buildPagePsd(pageRecord, targetWidth, targetHeight);
+            } else if (isSvg) {
                 const rawSvg = exportBgOnly
                     ? removeTextNodes(pageRecord.svgContent)
                     : (buildMergedSvg(pageRecord) || pageRecord.svgContent);
