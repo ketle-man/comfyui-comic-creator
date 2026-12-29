@@ -29,7 +29,7 @@ from .config import (
     SETTINGS_FILE,
     VALID_EXTENSIONS, GMIC_SERVER_URL,
     VALID_VIDEO_EXTENSIONS, MAX_VIDEO_UPLOAD_BYTES,
-    MAX_JSON_IMAGE_UPLOAD_BYTES, MAX_PSD_UPLOAD_BYTES,
+    MAX_JSON_IMAGE_UPLOAD_BYTES, MAX_PSD_UPLOAD_BYTES, MAX_PSD_EXPORT_BYTES,
 )
 
 from . import net_guard
@@ -300,7 +300,7 @@ _PSD_BLEND_MODE_MAP = {
 # CSSに対応物が無いPSD側のブレンドモード（Dissolve, Linear Burn/Dodge等）は "source-over" にフォールバックする。
 _CSS_BLEND_MODE_REVERSE = {v: k for k, v in _PSD_BLEND_MODE_MAP.items()}
 
-def _build_psd_from_layers(width: int, height: int, layers: list, composite: str = "") -> bytes:
+def _build_psd_from_layers(width: int, height: int, layers: list, composite=None) -> bytes:
     """Imageタブのレイヤー配列(dataURL+メタデータ)から1つのPSDを組み立て、バイナリを返す。
     各レイヤー画像はフロントエンド側で回転・反転・拡縮をベイクしたキャンバス全体サイズの
     PNGとして渡される前提のため位置は既定で(0,0)。切り抜いた画像は top/left で位置を渡せる（ページのPSD出力）。
@@ -322,25 +322,29 @@ def _build_psd_from_layers(width: int, height: int, layers: list, composite: str
     if width <= 0 or height <= 0:
         raise ValueError("キャンバスサイズが不正です")
 
+    def open_image(v):
+        """PNGのbytes（multipart）または dataURL（JSON）を開く。画像でなければ None"""
+        if isinstance(v, str):
+            m = re.match(r"^data:image/\w+;base64,(.+)$", v)
+            v = base64.b64decode(m.group(1)) if m else None
+        return Image.open(io.BytesIO(v)).convert("RGBA") if v else None
+
     base = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    # composite: 全レイヤーを合成した絵（dataURL、任意）。レイヤーを読まないビューアーやサムネイルで表示される
-    m = re.match(r"^data:image/\w+;base64,(.+)$", composite or "")
-    if m:
-        flat = Image.open(io.BytesIO(base64.b64decode(m.group(1)))).convert("RGBA")   # RGBだと、レイヤーの透明部分がマスクとして保存される
+    # composite: 全レイヤーを合成した絵（任意）。レイヤーを読まないビューアーやサムネイルで表示される
+    flat = open_image(composite)
+    if flat:                    # RGBAにする。RGBだと、レイヤーの透明部分がマスクとして保存される
         if flat.size == base.size:
             base = flat
     psd = PSDImage.frompil(base)
 
     added = 0
     for layer_data in layers:
-        data_url = layer_data.get("imageData", "")
-        m = re.match(r"^data:image/\w+;base64,(.+)$", data_url)
-        if not m:
-            continue
         try:
-            im = Image.open(io.BytesIO(base64.b64decode(m.group(1)))).convert("RGBA")
+            im = open_image(layer_data.get("imageData"))
         except Exception as e:
             print(f"[ccc] PSD書き出し: レイヤー画像のデコードに失敗しました: {e}")
+            continue
+        if im is None:
             continue
 
         name = str(layer_data.get("name") or "Layer")[:255]
@@ -646,10 +650,33 @@ async def handle_psd_import_layers(request):
     except Exception as e:
         return _error_response(e, status=500)
 
+async def _read_psd_export_form(request) -> dict:
+    """multipart の meta（JSON）・composite・layer0, layer1, … を、JSON版と同じ形の dict にする。
+    ComfyUI の --max-upload-size は request.json() / post() にしか効かないので、ここで合計の上限を見る。"""
+    reader = await request.multipart()
+    parts, size = {}, 0
+    while (field := await reader.next()) is not None:
+        chunks = []
+        while chunk := await field.read_chunk(1024 * 1024):
+            size += len(chunk)
+            if size > MAX_PSD_EXPORT_BYTES:
+                mb = MAX_PSD_EXPORT_BYTES // (1024 * 1024)
+                raise CCCError('payload_too_large', f'リクエストサイズが大きすぎます（上限 {mb}MB）', max_mb=mb)
+            chunks.append(chunk)
+        parts[field.name] = b''.join(chunks)
+    data = json.loads(parts.get('meta') or b'{}')
+    data['composite'] = parts.get('composite')
+    data['layers'] = [{**l, 'imageData': parts.get(f'layer{i}')} for i, l in enumerate(data.get('layers') or [])]
+    return data
+
 async def handle_psd_export_layers(request):
-    """POST /api/ccc/psd/export-layers - Imageタブのレイヤー配列を1つのPSDにして返す（ダウンロード用）"""
+    """POST /api/ccc/psd/export-layers - レイヤーの画像を1つのPSDにして返す（ページのPSD出力とImageタブ）。
+    multipart（psd-client.js）のほか、以前の形式（dataURL入りのJSON）も受け付ける。"""
     try:
-        data = await request.json()
+        if request.content_type.startswith('multipart/'):
+            data = await _read_psd_export_form(request)
+        else:
+            data = await _read_json_limited(request, MAX_JSON_IMAGE_UPLOAD_BYTES)
         width  = int(data.get('width', 0))
         height = int(data.get('height', 0))
         layers = data.get('layers', [])
@@ -657,13 +684,15 @@ async def handle_psd_export_layers(request):
         # PSD組み立て(PIL合成・保存)はCPU負荷が高く同期実行するとイベントループ全体を
         # ブロックするためexecutorで実行する
         loop = asyncio.get_event_loop()
-        psd_bytes = await loop.run_in_executor(None, _build_psd_from_layers, width, height, layers, data.get('composite') or '')
+        psd_bytes = await loop.run_in_executor(None, _build_psd_from_layers, width, height, layers, data.get('composite'))
 
         return web.Response(
             body=psd_bytes,
             content_type='image/vnd.adobe.photoshop',
             headers={'Content-Disposition': 'attachment; filename="comic-creator-image.psd"'},
         )
+    except CCCError as e:
+        return _error_response(e, status=413)
     except RuntimeError as e:
         return _error_response(CCCError('psd_dependency_missing', str(e)), status=500)
     except ValueError as e:

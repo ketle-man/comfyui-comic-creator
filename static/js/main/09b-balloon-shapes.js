@@ -63,6 +63,16 @@ function updateBalloonUI() {
         state.selectedShapeId = null;
     }
 
+    syncPreviewPointerEvents();
+}
+
+/**
+ * プレビューのSVGがクリックを受ける範囲を、いまのモードに合わせる（選択状態は変えない）。
+ * 背景（白い全面の四角など）はコマの当たり判定より手前にあるため、文字モード以外ではSVG全体を
+ * クリック対象外にして、コマ・フキダシ・画像など個別に auto にした要素だけがクリックを受けるようにする。
+ * ページを描き直すとSVGごと新しくなるので、renderLayoutTab（07-pages.js）の最後でも必ず呼ぶこと。
+ */
+function syncPreviewPointerEvents() {
     // hitPolyのインタラクション設定
     const previewContainer = document.getElementById('layout-preview');
     if (!previewContainer) return;
@@ -1406,6 +1416,7 @@ function _updateChainUnionRing(baseEl) {
 // 実装は convertShapeToImage（09c-balloon-handles.js、読み込み順が後のため実際に有効になる定義）を参照
 
 export {
+    syncPreviewPointerEvents,
     _cloudPuffyPointAt, _cloudWavyPointAt, _h2BoundaryPointFor, _h2ChainAllDescendants,
     _h2ChainAnchorNode, _h2ChainRootEl, _h2CleanupBalloonChainBeforeDelete, _h2RayExitDistance,
     _h2RefreshChainAfterDelete, _h2TailBoundaryPoint, _h2_getBoundaryPoint, _h2_mulberry32,

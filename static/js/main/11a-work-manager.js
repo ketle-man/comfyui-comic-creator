@@ -20,7 +20,7 @@ import { _maskState, _maskSetEditing } from './04a-mask-core.js';
 import { renderLayerPanel } from './04b-layer-panel-render.js';
 import { _round2 } from './05-groups-move.js';
 import { _prepareTemplateSvgDocForPage, _tmplResolveTemplateSvgForPage } from './06c-template-wizard.js';
-import { loadPages, renderLayoutTab, renderPageSelector, renderPageThumbGrid, switchActivePage, updateLayoutPageNav } from './07-pages.js';
+import { loadPages, renderLayoutTab, renderPageSelector, renderPageThumbGrid, selectInitialLayer, switchActivePage, updateLayoutPageNav } from './07-pages.js';
 import { _clearObjectSelection, updatePanelSelectDropdown } from './08-panels-images.js';
 import { updateBalloonPanelSelect } from './09e-text-tool.js';
 import { _activateOutputSubtab, _setOutputFilterGroup, renderOutputPageList } from './10-output-pages.js';
@@ -249,6 +249,7 @@ function _initWorkMgr() {
     if (lastWork && _workMeta.get(lastWork)) {
         const meta = _workMeta.get(lastWork);
         state.activeWork = { name: lastWork, width: meta.width, height: meta.height };
+        _workSelected = lastWork;   // ページ管理でも、作業中の作品を選んだ状態にする
     }
     _workUpdateActiveLabel();
 
@@ -347,6 +348,7 @@ async function closeActiveWork() {
     updateLayoutPageNav();
     updateTemplateSidePanel(false);
     await renderWorkList();
+    await renderPageMgrGrid();
 }
 
 function _workUpdateActiveLabel() {
@@ -378,6 +380,7 @@ async function _workCreate(name, widthVal, heightVal) {
     }
     _workSelected = workName;
     await renderWorkList();
+    await renderPageMgrGrid();
 
     // 新しい作品にはまだページがないため、レイアウトを空にしてテンプレート挿入を促す
     state.activePage = null;
@@ -397,6 +400,8 @@ async function openWork(workName) {
     if (!meta) { alert(t('page.msgWorkMetaNotFound')); return; }
     _workSetActive({ name: workName, width: meta.width, height: meta.height });
     _workSelected = workName;
+    await renderWorkList();
+    await renderPageMgrGrid();
 
     const pages = (_pageMgrGroups.data[workName] || []).slice();
     if (pages.length > 0) {
@@ -857,8 +862,7 @@ async function insertTemplatePageToWork(templateName) {
         await loadPages();
 
         state.activePage = pageRecord;
-        state.selectedPanelId = null;
-        state.selectedOverlay = true;
+        selectInitialLayer();
         state.history = [];
 
         renderPageSelector();

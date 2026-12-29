@@ -23,6 +23,7 @@ import {
     _bubbleTextShapeKind, applyBubbleTextToShape,
 } from './09f-bubble-text.js';
 import { _scriptMangaGetSelectedDialogue } from './21a-script-manga.js';
+import { refreshTextOverflowWarning } from './09h-text-overflow.js';
 
 const PT_TO_SVG = 3.528; // 09e-text-tool.js と同じ pt → SVG単位の係数
 const TAB_KEY = 'ccc_side_panel_tab';
@@ -88,6 +89,7 @@ async function _saveNow(el) {
 }
 
 function _scheduleSave(el) {
+    refreshTextOverflowWarning();
     if (_saveEl && _saveEl !== el) _flushSave();
     _saveEl = el;
     clearTimeout(_saveTimer);
@@ -95,12 +97,12 @@ function _scheduleSave(el) {
 }
 
 function _flushSave() {
-    if (!_saveTimer) return;
+    if (!_saveTimer) return Promise.resolve();
     clearTimeout(_saveTimer);
     _saveTimer = null;
     const e = _saveEl;
     _saveEl = null;
-    _saveNow(e);
+    return _saveNow(e);
 }
 
 // ─── フォームの部品 ───
@@ -459,4 +461,4 @@ setTimeout(() => {
     else initPropertiesPanel();
 }, 0);
 
-export { focusPropertiesFor, initPropertiesPanel, refreshPropertiesPanel };
+export { _flushSave as flushPropertiesSave, focusPropertiesFor, initPropertiesPanel, refreshPropertiesPanel };

@@ -309,7 +309,7 @@ def words(text):
 
     def can_break(i):                           # between text[i - 1] and text[i]
         a, b, ka, kb = text[i - 1], text[i], kinds[i - 1], kinds[i]
-        if b in L.NO_LINE_START or a in L.NO_LINE_END or kb == "space":
+        if L.starts_no_start(b, a) or a in L.NO_LINE_END or kb == "space":
             return False
         if ka in ("space", "mark") or kb == "mark":
             return not (ka == kb == "mark") or b in L.NO_LINE_END

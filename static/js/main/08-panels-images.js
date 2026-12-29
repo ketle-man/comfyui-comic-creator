@@ -294,6 +294,18 @@ function getBoundingBoxFromPoints(pointsStr) {
     return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }
 
+// レイヤーのg要素に画像を足す。いちばん手前に並んでいるフキダシ・文字（とサブコマの枠線）は、画像に
+// 隠れないよう画像より手前に残す。その下にある画像や図形よりは手前に入る
+const _LETTERING_SEL = '.balloon-shape, .balloon-connector-fill, .balloon-connector-border, text';
+function _insertImageBelowLettering(g, imgEl) {
+    let ref = null;
+    for (let el = g.lastElementChild; el; el = el.previousElementSibling) {
+        if (!el.matches(`.subpanel-border, ${_LETTERING_SEL}`) && !(el.localName === 'g' && el.querySelector(_LETTERING_SEL))) break;
+        ref = el;
+    }
+    g.insertBefore(imgEl, ref);
+}
+
 // オーバーレイレイヤーに画像を挿入（クリップなし）
 // placement を渡すと、ページ幅40%の中央配置デフォルトの代わりに指定位置・サイズで挿入する
 // （例: SVG図形をPNG化した際、元の図形と同じ位置・表示サイズで複製挿入するため）
@@ -382,7 +394,7 @@ async function insertImageToOverlay(base64Data, width, height, placement = null,
         for (const [k, v] of Object.entries(extraAttrs)) {
             imgEl.setAttribute(k, v);
         }
-        overlayG.appendChild(imgEl);
+        _insertImageBelowLettering(overlayG, imgEl);
 
         const serializer = new XMLSerializer();
         let str = serializer.serializeToString(overlaySvg);
@@ -687,11 +699,7 @@ async function insertImage(base64Data, width, height, extraAttrs = {}, placement
         for (const [k, v] of Object.entries(extraAttrs)) {
             imgEl.setAttribute(k, v);
         }
-        // サブコマの場合、枠線ポリゴン（g[data-clip-panel]の最後の子）より手前に画像が乗って
-        // 枠線を隠してしまわないよう、枠線の直前に挿入する（枠線が無い通常コマではappendChildと同じ）
-        const subBorder = contentG.querySelector(':scope > .subpanel-border');
-        if (subBorder) contentG.insertBefore(imgEl, subBorder);
-        else contentG.appendChild(imgEl);
+        _insertImageBelowLettering(contentG, imgEl);
 
         const serializer = new XMLSerializer();
         let newPanelSvgStr = serializer.serializeToString(panelSvg);
@@ -1461,7 +1469,8 @@ function initDragAndDrop() {
             // 選択状態が変わらないため、以前に選択していた別コマ（例えば直前に画像を削除した
             // コマ）へ誤って挿入されてしまう（見た目上ドロップしたコマとは別の場所に画像が入る）
             const dropTarget = document.elementFromPoint(e.clientX, e.clientY);
-            const dropPanelId = dropTarget?.closest('[data-panel-id]')?.getAttribute('data-panel-id');
+            const dropPanelId = dropTarget?.closest('[data-panel-id]')?.getAttribute('data-panel-id')
+                || dropTarget?.closest('g[data-clip-panel]')?.getAttribute('data-clip-panel');   // コマ内のフキダシ・文字の上
             if (dropPanelId && dropPanelId !== state.selectedPanelId &&
                 state.activePage.panels?.some(p => p.id === dropPanelId)) {
                 selectPanel(dropPanelId);

@@ -20,7 +20,7 @@ import zipfile
 from pathlib import Path
 
 from . import comic_logic as L
-from . import fonts, lettering
+from . import fonts, lettering, placement
 
 logger = logging.getLogger(__name__)
 
@@ -165,6 +165,8 @@ def normalize(layout, width=None, height=None):
                 it[k] = max(1, round(min(top, it[k] * sx)))
         items.append(it)
     _check_geometry(items, (w, h))
+    if lay.get("avoid"):
+        lay["avoid"] = [{"x": b["x"] * sx, "y": b["y"] * sy, "w": b["w"] * sx, "h": b["h"] * sy} for b in lay["avoid"]]
     frame = lay.get("frame")
     if frame is not None:
         if not any(it["type"] == "panel" for it in items):
@@ -232,8 +234,26 @@ async def _render(art, lay, overlay):
         _fail(f"Lettering failed: {e}")
 
 
+def move_off(lay, size):
+    """Move the balloons off layout.avoid. -> (layout, [{text, x, y, w, h}] of the moved ones)"""
+    if not lay.get("avoid"):
+        return lay, []
+    items, panels, groups = list(lay["items"]), _panels(lay), {}
+    for i, it in enumerate(items):
+        if it["type"] == "text" and str(it.get("text") or "").strip():
+            groups.setdefault(panel_of(it, panels), []).append(i)
+    moved = []
+    for k, idx in groups.items():
+        area = panels[k] if k is not None else {"x": 0, "y": 0, "w": size[0], "h": size[1]}
+        for n, box in placement.move_texts([items[i] for i in idx], area, lettering.panel_polygon(area), lay["avoid"]).items():
+            it = items[idx[n]] = {**items[idx[n]], **box}
+            moved.append({"text": it["text"], **{c: round(it[c]) for c in "xywh"}})
+    return {**lay, "items": items}, moved
+
+
 async def finish(art, lay, overlay, psd, stem, subfolder=SUBFOLDER, name=None):
     """Draw frame and lettering over a picture and save it. -> summary dict"""
+    lay, moved = await asyncio.to_thread(move_off, lay, art.size) if overlay else (lay, [])
     res = await _render(art, lay, overlay)
     data = await asyncio.to_thread(_png, res.image, art)
     out = {"image": await asyncio.to_thread(_write, subfolder, name or f"{stem}_lettered.png", data)}
@@ -246,6 +266,8 @@ async def finish(art, lay, overlay, psd, stem, subfolder=SUBFOLDER, name=None):
         out["psd_layers"] = [ly.name for ly in res.layers]
     if res.report:
         out["lettering"] = res.report
+    if moved:
+        out["moved_balloons"] = moved
     return out
 
 
@@ -385,8 +407,9 @@ async def redraw_panel(api, art, lay, index, a, seed, mono=None, pixels=900_000)
         items.append(it)
     overlay = a.get("text_mode") == "overlay"
     kind = "illustration" if overlay else "manga"
+    texts = [it for it in _texts(lay) if _inside(it, p)] if overlay else []
     prompt = " ".join(t for t in ("One full-bleed scene." if overlay else "A single manga panel, full bleed, no border.",
-                                  a.get("prompt", "").strip()) if t)
+                                  a.get("prompt", "").strip(), placement.space_hint(p, texts)) if t)
     if overlay:
         lay = {**lay, "meta": [kind, *(m for m in lay.get("meta") or [] if not re.search("manga|comic", str(m), re.I))][:12]}
     if mono is None:
@@ -406,6 +429,11 @@ async def redraw_panel(api, art, lay, index, a, seed, mono=None, pixels=900_000)
     out = art.convert("RGB")
     out.info.update({k: v for k, v in art.info.items() if k in ("prompt", "workflow")})
     out.paste(new, (x0, y0), mask.crop((x0, y0, x1, y1)))
+    if lay.get("frame") is None:        # without a frame nothing else draws the border that was just painted over
+        info = out.info
+        width = max(2, round(art.width / 256))
+        out = (await asyncio.to_thread(lettering.render, out, [p], {"border_width": width}, False)).image.convert("RGB")
+        out.info.update(info)
     return out, r
 
 
@@ -446,8 +474,50 @@ async def _generate_raw(api, a, lay, w, h, overlay):
     return {"refs": refs, "raw": r, "models": {k: body[k] for k in ("unet", "clip", "vae")}}
 
 
+def _names(ch):
+    return [n.strip() for n in ch["name"].split("|") if n.strip()]
+
+
+def _named(name, text):
+    if name.isascii():
+        return re.search(rf"(?<![A-Za-z0-9]){re.escape(name)}(?![A-Za-z0-9])", text, re.I)
+    return name in text
+
+
+def _cast(p, lay, characters):
+    """The characters of one panel: named in its caption or description, or speaking in it."""
+    own = [it for it in lay["items"] if it is not p and it["type"] != "panel" and _inside(it, p, 0.6)]
+    text = " ".join([str(p.get("caption") or ""), *(str(it.get("caption") or "") for it in own if it["type"] != "text")])
+    speakers = {str(it.get("speaker") or "").strip().lower() for it in own}
+    return [c for c in characters if any(_named(n, text) or n.lower() in speakers for n in _names(c))]
+
+
+async def panel_art(api, a, lay):
+    """draw_mode=panels: how to draw each panel of a page. -> [{prompt, character_reference?}]"""
+    style = re.sub(r"\b(?:manga|comic)(?: (?:page|panel|strip)s?)?\b", "illustration", a.get("prompt", ""), flags=re.I).strip()
+    chars, out = a.get("characters") or [], []
+    several = None
+    for p in _panels(lay):
+        cast = _cast(p, lay, chars)
+        one = {"prompt": " ".join([style, *(f"{_names(c)[0]}: {c['look'].strip().rstrip('.')}." for c in cast if c.get("look"))]).strip()}
+        refs = [c["image"] for c in cast if c.get("image")]
+        if len(refs) > 1:
+            if several is None:             # can the weights keep several people apart?
+                st = await _tools()._charref_status(api)
+                several = any(i["name"] == st.get("adapter") and i["separate_characters"] for i in st.get("adapters") or [])
+            refs = refs[:4] if several else refs[:1]
+        if refs:
+            one["character_reference"] = {"images": refs, **({"separate_characters": True} if len(refs) > 1 else {}),
+                                          **({"mono": True} if "monochrome" in (lay.get("meta") or []) else {})}
+        elif chars:
+            one["character_reference"] = None
+        out.append(one)
+    return out
+
+
 async def _generate_by_panel(api, a, lay, w, h):
-    """The page drawn one panel at a time, each with its own prompt and characters (a["panel_art"], from the AI chat panel).
+    """The page drawn one panel at a time, each with its own prompt and characters (a["panel_art"], from
+    panel_art() or the AI chat panel).
     A page drawn in one go often gets extra panels, a character in the wrong panel and balloons with made-up letters.
     -> like _generate_raw"""
     from PIL import Image
@@ -539,6 +609,8 @@ async def generate(api, a, subfolder=None, name=None):
     overlay = a.get("text_mode") == "overlay"
     await asyncio.to_thread(check_args, a, lay)
     model = await pick_ocr_model(api, a) if a.get("verify_text") else None
+    if a.get("draw_mode") == "panels" and not a.get("panel_art"):
+        a = {**a, "panel_art": await panel_art(api, a, lay)}
     g = await (_generate_by_panel(api, a, lay, w, h) if a.get("panel_art") else _generate_raw(api, a, lay, w, h, overlay))
     r = g["raw"]
     images, previews = [], []
@@ -608,6 +680,8 @@ def layout_for(layout, art):
             it["points"] = [(x * sx, y * sy) for x, y in lettering.parse_points(it["points"])]
         items.append(it)
     out["items"] = items
+    if lay.get("avoid"):
+        out["avoid"] = [{"x": b["x"] * sx, "y": b["y"] * sy, "w": b["w"] * sx, "h": b["h"] * sy} for b in lay["avoid"]]
     return out
 
 
@@ -746,6 +820,15 @@ async def t_generate_pages(api, a):
     T = _tools()
     if bool(a.get("pages")) == bool(a.get("script")):
         _fail("Give exactly one of pages or script")
+    if a.get("draw_mode") == "panels":
+        if a.get("text_mode") == "model":
+            _fail("draw_mode=panels letters the pages itself: use text_mode=overlay or leave it out")
+        if any(c.get("image") for c in a.get("characters") or []) and (
+                a.get("character_reference") or any(p.get("character_reference") for p in a.get("pages") or [])):
+            _fail("Give characters with an image or character_reference, not both")
+        a = {**a, "text_mode": "overlay"}
+    elif a.get("characters"):
+        _fail("characters is for draw_mode=panels")
     common = {k: v for k, v in a.items() if k not in ("pages", "script", "compose", "name", "zip", "wait_seconds", "seed")}
     if a.get("pages"):
         specs = [dict(p) for p in a["pages"]]
@@ -763,6 +846,10 @@ async def t_generate_pages(api, a):
         for s in specs:                 # frame and the like for every page
             s["layout"] = {**s["layout"], **(a.get("layout") or {})}
         common.pop("layout", None)
+    if a.get("draw_mode") == "panels" and re.search(r"monochrome|black[- ]and[- ]white|gr[ae]yscale", a.get("prompt", ""), re.I):
+        for s in specs:
+            if s.get("layout"):
+                s["layout"] = {**s["layout"], "meta": list(dict.fromkeys([*(s["layout"].get("meta") or []), "monochrome"]))[-12:]}
     for i, s in enumerate(specs):
         if a.get("seed") is not None:
             s.setdefault("seed", a["seed"] + i)
@@ -771,6 +858,8 @@ async def t_generate_pages(api, a):
             lay, _, _ = normalize(merged.get("layout"), merged.get("width"), merged.get("height"))
             if not merged.get("prompt", "").strip() and not lay["items"]:
                 _fail("prompt and layout are both empty")
+            if merged.get("draw_mode") == "panels" and not _panels(lay):
+                _fail("draw_mode=panels needs a layout with items of type panel (or a script)")
             if merged.get("panel_art") and len(merged["panel_art"]) != len(_panels(lay)):
                 _fail("panel_art needs one entry per panel")
             await asyncio.to_thread(check_args, merged, lay)
