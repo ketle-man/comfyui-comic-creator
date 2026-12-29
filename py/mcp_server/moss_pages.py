@@ -125,10 +125,19 @@ def _round16(v):
     return int(min(max(v, 256), 4096)) // 16 * 16
 
 
+def _check_geometry(items, size):
+    try:
+        lettering.check_geometry(items, size)
+    except ValueError as e:
+        _fail(str(e))
+
+
 def normalize(layout, width=None, height=None):
     """-> (layout in pixels of the real canvas, width, height). layout.width/height = the canvas its boxes are for."""
     lay = dict(layout or {})
     lw, lh = lay.get("width"), lay.get("height")
+    if any(v is not None and not 1 <= v <= 1_000_000 for v in (lw, lh)):
+        _fail("layout.width and layout.height must be between 1 and 1000000")
     w = _round16(width or lw or 1024)
     h = _round16(height or lh or 1024)
     sx, sy = (w / lw if lw else 1), (h / lh if lh else 1)
@@ -148,10 +157,11 @@ def normalize(layout, width=None, height=None):
             it["points"] = " ".join(f"{x * sx:.1f},{y * sy:.1f}" for x, y in pts)
         if it.get("tail"):
             it["tail"] = {"x": it["tail"]["x"] * sx, "y": it["tail"]["y"] * sy}
-        for k in ("font_size", "outline_width"):
+        for k, top in (("font_size", lettering.MAX_FONT), ("outline_width", 100)):   # the limits hold after scaling too
             if it.get(k):
-                it[k] = max(1, round(it[k] * sx))
+                it[k] = max(1, round(min(top, it[k] * sx)))
         items.append(it)
+    _check_geometry(items, (w, h))
     frame = lay.get("frame")
     if frame is not None:
         if not any(it["type"] == "panel" for it in items):

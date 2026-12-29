@@ -288,7 +288,7 @@ _MOSS_ITEM = _obj({
     "font_family": _s("type=text: " + " | ".join(fonts.PRESETS) + ", or with text_mode=overlay any installed font (list_fonts). "
                       "Default manga. text_mode=model hardly follows it"),
     "font_size": _n("type=text: letter height in px. text_mode=overlay: the largest size to use, it shrinks to fit the box "
-                    "(default: as large as fits)", minimum=4, maximum=1000),
+                    "and to keep words in one line (default: as large as fits)", minimum=4, maximum=1000),
     "bold": _b("type=text: bold letters"),
     "color": _s("type=text: letter color #rrggbb (default black)"),
     "outline_width": _n("type=text: outline around the letters in px (default 0)", minimum=0, maximum=100),
