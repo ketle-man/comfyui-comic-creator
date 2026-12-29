@@ -23,11 +23,12 @@ from urllib.parse import quote, urlencode
 import aiohttp
 
 from . import comic_logic as L
-from . import mask_edit
+from . import fonts, lettering, mask_edit, moss_pages
 
 logger = logging.getLogger(__name__)
 
 MAX_TEXT = 100_000  # characters per text block; larger results are cut with a note
+MAX_PREVIEWS = 8
 MOSS_TIMEOUT_PER_IMAGE = 900  # same as _MOSS_TIMEOUT_S in ccc.py
 NB_SUBFOLDER = "cc_nanobanana"  # output/cc_nanobanana (OUTPUT_NANOBANANA_DIR)
 IMAGE_TYPES = ["output", "input", "temp"]
@@ -60,6 +61,21 @@ def to_content(result) -> list:
     if isinstance(result, Blocks):
         return list(result)
     return [text_block(to_text(result))]
+
+
+def _error_details(err: dict) -> str:
+    """The cause of a CCCError response: error code, the parameters ComfyUI refused, and its own message."""
+    p = err.get("error_params") or {}
+    out = ""
+    for f in p.get("fields") or []:
+        out += f"\n- parameter '{f.get('param')}': {f.get('message')}"
+        if f.get("received") is not None:
+            out += f" (received: {str(f['received'])[:200]})"
+    if p.get("hint"):
+        out += f"\nHint: {p['hint']}"
+    if err.get("error_code"):
+        out += f"\n(code: {err['error_code']})"
+    return out
 
 
 # ── loopback client ────────────────────────────────────────────────────────
@@ -100,8 +116,7 @@ class Api:
             if isinstance(parsed, dict):
                 # Comic Creator's CCCError responses: {status, code, message, ...}
                 msg = parsed.get("message") or parsed.get("error") or parsed.get("detail") or msg
-                if parsed.get("code"):
-                    msg = f"{msg} (code: {parsed['code']})"
+                msg = str(msg) + _error_details(parsed)
             raise ToolError(f"HTTP {status} {path}: {msg}")
         return parsed if parsed is not None else {"text": text}
 
@@ -112,12 +127,43 @@ class Api:
         return self.request("POST", path, body=body if body is not None else {}, timeout=timeout)
 
     async def view(self, ref: dict, timeout=60) -> bytes:
+        if ref.get("asset"):
+            return await self.asset(ref["asset"], timeout)
+        if not ref.get("filename"):
+            raise ToolError("An image reference needs filename (output folder) or asset (asset library)")
         status, ctype, data = await self.raw("GET", "/api/view", query={
             "filename": ref["filename"], "subfolder": ref.get("subfolder", ""), "type": ref.get("type", "output")},
             timeout=timeout)
         if status != 200:
             raise ToolError(f"Image not found: {ref.get('subfolder', '')}/{ref['filename']} ({ref.get('type', 'output')}), "
                             f"HTTP {status}")
+        return data
+
+    async def asset(self, name: str, timeout=60) -> bytes:
+        """A picture of the asset library by 'folder/name' or just the name (extension and case do not matter)."""
+        folders = (await self.get("/api/ccc/refresh-assets")).get("folders") or []
+        want = name.replace("\\", "/").strip("/").lower()
+        found, similar = [], []
+        for f in folders:
+            for x in f.get("assets") or []:
+                full = f"{f.get('name')}/{x.get('name')}".lower()
+                forms = {full, full.rsplit(".", 1)[0], full.split("/", 1)[1], full.split("/", 1)[1].rsplit(".", 1)[0]}
+                if want in forms:
+                    found.append(x)
+                elif want.rsplit("/", 1)[-1] in full:
+                    similar.append(f"{f.get('name')}/{x.get('name')}")
+        pictures = [x for x in found if not str(x.get("path", "")).lower().endswith(".svg")]
+        if not pictures:
+            if found:
+                raise ToolError(f"Asset '{name}' is an SVG; a PNG, JPEG or WebP picture is needed")
+            raise ToolError(f"Asset '{name}' is not in the asset library (see list_assets)."
+                            + (f" Similar names: {', '.join(similar[:5])}" if similar else ""))
+        if len({x["path"] for x in pictures}) > 1:
+            raise ToolError(f"Several assets are named '{name}': {', '.join(x['path'].replace('/ccc_assets/', '') for x in pictures)}. "
+                            "Give folder/name.")
+        status, _, data = await self.raw("GET", quote(pictures[0]["path"], safe="/%"), timeout=timeout)
+        if status != 200:
+            raise ToolError(f"Could not read asset '{name}': HTTP {status}")
         return data
 
     def view_url(self, ref: dict) -> str:
@@ -171,7 +217,7 @@ async def _with_previews(api, summary: dict, refs: list, preview: bool, max_size
     if not preview or not refs:
         return summary
     blocks = Blocks([text_block(to_text(summary))])
-    for ref in refs[:4]:
+    for ref in refs[:MAX_PREVIEWS]:
         try:
             blk, _ = await _image_block(await api.view(ref), max_size)
             blocks.append(blk)
@@ -217,27 +263,61 @@ _IMAGE_REF = _obj({
     "type": _s("ComfyUI folder: output (default), input or temp", enum=IMAGE_TYPES),
 }, ["filename"], "Image reference {filename, subfolder, type} as returned by the generation tools")
 
+_PICTURE_REF = _obj({
+    **_IMAGE_REF["properties"],
+    "asset": _s("Instead of filename: a picture of the asset library, 'folder/name' or just the name (see list_assets), "
+                "e.g. character/hana"),
+}, None, "A picture: {filename, subfolder, type} as returned by the generation tools, or {asset} from the asset library")
+
 _MOSS_ITEM = _obj({
     "type": _s("Element kind", enum=["panel", "character", "object", "text"]),
     "x": _n("Left edge in pixels (top-left origin)"), "y": _n("Top edge in pixels"),
     "w": _n("Width in pixels"), "h": _n("Height in pixels"),
-    "caption": _s("Short English description of the element"),
+    "caption": _s("Short English description of the element. For type=text it describes the balloon and the letters, not "
+                  "the scene, e.g. 'Jagged shouting balloon' or 'Rough brush lettering without a balloon': MOSS-Image follows "
+                  "it for the balloon shape and lettering style. Not used with text_mode=overlay"),
     "text": _s("Text to draw (type=text only; text items without text are dropped)"),
     "vertical": _b("Vertical Japanese text (type=text)"),
     "palette": _arr("Up to 5 colors such as #ff0000", maxItems=5),
+    "points": _s("type=panel: polygon 'x,y x,y ...' of a slanted panel, used for frame and redraw (MOSS-Image gets the box)"),
+    "balloon": _s("type=text: balloon shape; none = letters directly on the picture (sound effects). text_mode=model: added to "
+                  "the caption as a hint (none is not always followed); overlay: drawn exactly, default normal",
+                  enum=lettering.SHAPES),
+    "tail": _obj({"x": _n("x of the tip"), "y": _n("y of the tip")}, ["x", "y"],
+                 "type=text: draw a balloon tail to this point (the speaker's mouth)"),
+    "font_family": _s("type=text: " + " | ".join(fonts.PRESETS) + ", or with text_mode=overlay any installed font (list_fonts). "
+                      "Default manga. text_mode=model hardly follows it"),
+    "font_size": _n("type=text: letter height in px. text_mode=overlay: the largest size to use, it shrinks to fit the box "
+                    "(default: as large as fits)", minimum=4, maximum=1000),
+    "bold": _b("type=text: bold letters"),
+    "color": _s("type=text: letter color #rrggbb (default black)"),
+    "outline_width": _n("type=text: outline around the letters in px (default 0)", minimum=0, maximum=100),
+    "outline_color": _s("type=text: outline color (default white)"),
+    "balloon_color": _s("text_mode=overlay: balloon fill color (default white)"),
+    "balloon_line_color": _s("text_mode=overlay: balloon line color (default black)"),
+    "balloon_line_width": _n("text_mode=overlay: balloon line width in px", minimum=0.5, maximum=50),
 }, ["x", "y", "w", "h"])
+
+_FRAME = _obj({
+    "border_width": _n("Panel border width in px (default 4, 0 = no border)", minimum=0, maximum=100),
+    "border_color": _s("Panel border color (default #000000)"),
+    "gap": _n("Distance between neighboring panels in px; moves the panel edges before drawing (default: as in items; "
+              "slanted panels are kept)", minimum=0, maximum=400),
+    "background": _s("Color of the page outside the panels, e.g. #ffffff, #000000 (default: what MOSS-Image drew)"),
+}, None, "Draw the panel borders and the page background exactly, over the picture. Examples: newspaper strip "
+         "{border_width:3, gap:12, background:'#ffffff'}; shojo {border_width:0, gap:0}; dark {gap:20, background:'#000000'}")
 
 _CHARREF = _obj({
     "images": _arr("1-4 pictures of ONE character (face close-up + full body works best; transparent PNG is fine). "
                    "With separate_characters: one full body picture per character",
-                   _obj({**_IMAGE_REF["properties"],
-                         "weight": _n("Weight of this picture (default 1)", minimum=0, maximum=2)}, ["filename"]),
+                   _obj({**_PICTURE_REF["properties"],
+                         "weight": _n("Weight of this picture (default 1)", minimum=0, maximum=2)}),
                    minItems=1, maxItems=4),
     "separate_characters": _b("v4 weights only: every picture is a DIFFERENT character (2-4 people). Always describe each "
                               "person's looks and action in the prompt too, otherwise outfits and faces swap"),
-    "style_image": _obj({**_IMAGE_REF["properties"],
+    "style_image": _obj({**_PICTURE_REF["properties"],
                          "strength": _n("Style strength (default 1; high values also change faces)", minimum=0, maximum=2)},
-                        ["filename"], "v4 weights only: borrow just the art style of this picture (anime-like art works best, and "
+                        None, "v4 weights only: borrow just the art style of this picture (anime-like art works best, and "
                                       "Base with 28+ steps shows it more than the 8-step DMD LoRA). Can be used without "
                                       "images; counts toward the limit of 4 pictures"),
     "adapter": _s("Weight file (default: the one list_moss_models shows)"),
@@ -256,7 +336,23 @@ _LAYOUT = _obj({
     "items": _arr("Layout elements, background first", _MOSS_ITEM, maxItems=200),
     "meta": _arr("Optional style tags such as manga, monochrome", maxItems=12),
     "canvas": _s("Optional canvas label such as A4_portrait"),
-}, None, "Box layout; when items are given the prompt becomes the layout summary")
+    "width": _i("Canvas width the item boxes are for. The boxes are scaled when the picture gets another size", minimum=1),
+    "height": _i("Canvas height the item boxes are for", minimum=1),
+    "frame": _FRAME,
+}, None, "Box layout; when items are given the prompt becomes the layout summary. moss_layout from compose_page_layout or "
+         "parse_ocr_layout can be passed as it is")
+
+
+
+def _same_as(full, desc):
+    """A nested schema that another tool already lists: clients get only the description (the tool list has to stay
+    small, agents carry it in their context), the arguments are still checked against the full schema."""
+    return {"type": "object", "description": desc, "_full": full}
+
+
+_LAYOUT_REF = _same_as(_LAYOUT, "Same format as layout of moss_generate (items, width, height, frame); moss_layout of "
+                                "compose_page_layout fits")
+_CHARREF_REF = _same_as(_CHARREF, "Same format as character_reference of moss_generate")
 
 _SCRIPT_DESC = ("Manga script: the object {pages:[{panels:[{importance, action, dialogues:[{character, text, bubbleType}]}]}]} "
                 "or raw LLM text (JSON, fenced JSON, truncated JSON or line-based text)")
@@ -420,8 +516,17 @@ async def t_queue(api, a):
 async def t_get_image(api, a):
     ref = {k: a[k] for k in ("filename", "subfolder", "type") if k in a}
     data = await api.view(ref)
-    blk, size = await _image_block(data, a.get("max_size", 1024))
-    return Blocks([text_block(to_text({**ref, "width": size[0], "height": size[1], "url": api.view_url(ref)})), blk])
+    info = moss_pages.with_location(api, ref)
+    if a.get("original"):
+        from PIL import Image
+        with Image.open(io.BytesIO(data)) as im:
+            size, mime = im.size, Image.MIME.get(im.format, "image/png")
+        if len(data) > moss_pages.MAX_ORIGINAL_BYTES:
+            raise ToolError(f"The file has {len(data) / 2**20:.0f} MB, too large to return. Use url or path instead: {to_text(info)}")
+        blk = {"type": "image", "data": base64.b64encode(data).decode("ascii"), "mimeType": mime}
+    else:
+        blk, size = await _image_block(data, a.get("max_size", 1024))
+    return Blocks([text_block(to_text({**info, "width": size[0], "height": size[1], "bytes": len(data)})), blk])
 
 
 # ── offline helpers ────────────────────────────────────────────────────────
@@ -476,6 +581,35 @@ def _balloon_preview(svg, panels, vertical):
     return svg.replace("</svg>", "\n".join(extra) + "\n</svg>")
 
 
+def _compose_moss_layout(page, built, w, h, a):
+    """The same page for moss_generate: panels and balloons in pixels. Balloons are planned again, because letters need
+    more pixels than the print size gives them."""
+    cw = moss_pages._round16(a.get("canvas_width", 1024))
+    ch = moss_pages._round16(round(cw * h / w))
+    sx, sy = cw / w, ch / h
+    vertical = a.get("vertical", True)
+    pt = (a.get("moss_font_size") or cw * 0.027) / sx / L.PT_TO_SVG
+    panels, texts = [], []
+    for panel, pts in zip(page["panels"], built["polygons"]):
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        bbox = {"x": min(xs), "y": min(ys), "width": max(xs) - min(xs), "height": max(ys) - min(ys)}
+        it = {"type": "panel", "x": round(bbox["x"] * sx), "y": round(bbox["y"] * sy), "w": round(bbox["width"] * sx),
+              "h": round(bbox["height"] * sy), "caption": panel["action"]}
+        if any(min(abs(x - bbox["x"]), abs(x - bbox["x"] - bbox["width"])) > 1 or
+               min(abs(y - bbox["y"]), abs(y - bbox["y"] - bbox["height"])) > 1 for x, y in pts):
+            it["points"] = " ".join(f"{x * sx:.0f},{y * sy:.0f}" for x, y in pts)
+        panels.append(it)
+        dialogues = [d for d in panel["dialogues"] if d["text"]]
+        shapes = [L.bubble_type_to_balloon_shape(d["bubbleType"]) for d in dialogues]
+        plan = L.plan_panel_balloons(bbox, [{"text": d["text"], "shapeType": s} for d, s in zip(dialogues, shapes)], pt,
+                                     vertical=vertical, reading_order=a.get("reading_order", "rtl"))
+        for d, s, b in zip(dialogues, shapes, plan):
+            texts.append({"type": "text", "x": round((b["cx"] - b["rx"]) * sx), "y": round((b["cy"] - b["ry"]) * sy),
+                          "w": round(b["rx"] * 2 * sx), "h": round(b["ry"] * 2 * sy), "text": d["text"], "vertical": vertical,
+                          "balloon": s})
+    return {"width": cw, "height": ch, "items": panels + texts}
+
+
 async def t_compose_page(api, a):
     script = _script_arg(a["script"])
     n = a.get("page", 1)
@@ -505,7 +639,10 @@ async def t_compose_page(api, a):
     out = {"page": n, "pages_in_script": len(script["pages"]), "page_size": {"width": w, "height": h, "unit": "0.01 mm"},
            "template_svg": built["svg"], "panels": panels,
            "how_to_use": "Save template_svg as a .svg file and import it in Comic Creator: Page tab > Template > "
-                         "'Create template from SVG'. Balloon positions use the same units (fontSizePt is in pt)."}
+                         "'Create template from SVG'. Balloon positions use the same units (fontSizePt is in pt). To draw the page, "
+                         "pass moss_layout as layout to moss_generate or moss_generate_pages (translate the panel captions to "
+                         "English first; add character items if needed)."}
+    out["moss_layout"] = _compose_moss_layout(page, built, w, h, a)
     if a.get("include_preview"):
         out["preview_svg"] = _balloon_preview(built["svg"], panels, vertical)
     return out
@@ -543,55 +680,40 @@ async def t_parse_ocr(api, a):
     return {"boxes": [{k: (round(v, 4) if isinstance(v, float) else v) for k, v in b.items()} for b in boxes],
             "text": L.collect_text(boxes),
             "moss_layout": {"width": cw, "height": ch, "items": moss},
-            "note": "Box coordinates are 0-1 (top-left origin). moss_layout.items can be passed to moss_generate as "
-                    "layout.items with the same width/height."}
+            "note": "Box coordinates are 0-1 (top-left origin). moss_layout can be passed to moss_generate as "
+                    "layout."}
 
 
 # ── generation ─────────────────────────────────────────────────────────────
 
 async def t_moss_layout_prompt(api, a):
-    lay = a.get("layout") or {}
-    r = await api.post("/api/ccc/moss/layout-prompt", {"prompt": a.get("prompt", ""), "width": a.get("width", 1024),
-                                                       "height": a.get("height", 1024), "layout": lay})
-    return {"prompt": r.get("prompt")}
+    lay, w, h = moss_pages.normalize(a.get("layout"), a.get("width"), a.get("height"))
+    r = await api.post("/api/ccc/moss/layout-prompt", {
+        "prompt": a.get("prompt", ""), "width": w, "height": h,
+        "layout": moss_pages.model_layout(lay, a.get("text_mode") == "overlay")})
+    return {"prompt": r.get("prompt"), "width": w, "height": h}
+
+
+async def _char_ref_body(api, cr):
+    """character_reference -> char_ref of /api/ccc/moss/generate"""
+    imgs = cr.get("images") or []
+    style = cr.get("style_image")
+    if not imgs and not style:
+        raise ToolError("character_reference needs images (1-4 pictures) or style_image.")
+    if len(imgs) + (1 if style else 0) > 4:
+        raise ToolError("character_reference takes at most 4 pictures in all (images + style_image).")
+    inline = await _refs_to_inline(api, imgs + ([style] if style else []))
+    body = {"images": [{**im, "weight": ref.get("weight", 1.0)} for im, ref in zip(inline, imgs)],
+            "separate": bool(cr.get("separate_characters")),
+            **{k: cr[k] for k in ("strength", "fidelity", "mono", "mono_black_point", "adapter") if k in cr}}
+    if style:
+        body["style"] = {**inline[-1], "strength": style.get("strength", 1.0)}
+    return body
 
 
 async def t_moss_generate(api, a):
-    body = {k: a[k] for k in ("prompt", "negative_prompt", "width", "height", "unet", "clip", "vae", "steps", "cfg",
-                              "sampler", "scheduler", "lora", "lora_strength", "slg", "enhance_prompt", "seed",
-                              "num_images", "layout") if k in a}
-    if not all(body.get(k) for k in ("unet", "clip", "vae")):
-        d = (await _moss_models(api))["defaults"]
-        for k in ("unet", "clip", "vae"):
-            body.setdefault(k, d[k])
-        if not all(body.get(k) for k in ("unet", "clip", "vae")):
-            raise ToolError("No MOSS-Image model found. Check list_moss_models.")
-    cr = a.get("character_reference")
-    if cr:
-        imgs = cr.get("images") or []
-        style = cr.get("style_image")
-        if not imgs and not style:
-            raise ToolError("character_reference needs images (1-4 pictures) or style_image.")
-        if len(imgs) + (1 if style else 0) > 4:
-            raise ToolError("character_reference takes at most 4 pictures in all (images + style_image).")
-        inline = await _refs_to_inline(api, imgs + ([style] if style else []))
-        body["char_ref"] = {
-            "images": [{**im, "weight": ref.get("weight", 1.0)} for im, ref in zip(inline, imgs)],
-            "separate": bool(cr.get("separate_characters")),
-            **{k: cr[k] for k in ("strength", "fidelity", "mono", "mono_black_point", "adapter") if k in cr}}
-        if style:
-            body["char_ref"]["style"] = {**inline[-1], "strength": style.get("strength", 1.0)}
-    n = a.get("num_images", 1)
-    r = await api.post("/api/ccc/moss/generate", body, timeout=MOSS_TIMEOUT_PER_IMAGE * n + 60)
-    refs = [{"filename": im["filename"], "subfolder": im.get("subfolder", ""), "type": im.get("type", "output")}
-            for im in r.get("images") or []]
-    summary = {"images": [{**ref, "seed": im.get("seed")} for ref, im in zip(refs, r.get("images") or [])],
-               "seed": r.get("seed"), "width": r.get("width"), "height": r.get("height"),
-               "models": {k: body[k] for k in ("unet", "clip", "vae")}, "prompt_sent": r.get("prompt"),
-               "enhanced": r.get("enhanced")}
-    if r.get("char_ref"):
-        summary["character_reference"] = r["char_ref"]   # {images, adapter, separate, style, mono: 'tone' | 'gray' | None}
-    return await _with_previews(api, summary, refs, a.get("preview", True))
+    summary, previews = await moss_pages.generate(api, a)
+    return await _with_previews(api, summary, previews, a.get("preview", True))
 
 
 async def t_nb_generate(api, a):
@@ -800,14 +922,35 @@ def _tool(name, title, group, description, schema, handler, **ann):
 
 _LIMIT = lambda d: _i(f"Maximum results to return (default {d})", minimum=1, maximum=500)
 _PREVIEW = _b("Attach small previews (512 px) of the generated images (default true)")
-_REFS = _arr("Reference images for image-to-image editing (e.g. a moss_generate result)", _IMAGE_REF, maxItems=4)
+_WAIT = _i("Wait up to this many seconds for the job to finish before answering (0-300, default 0)", minimum=0, maximum=300)
+_TEXT_MODE = _s("model (default): MOSS-Image draws the text. overlay: MOSS-Image draws the picture without text, then Comic Creator "
+                "draws frames, balloons and text over it with real fonts: always exact, and it can be corrected later with "
+                "letter_page", enum=["model", "overlay"])
+_MOSS_COMMON = {
+    "text_mode": _TEXT_MODE,
+    "psd": _b("text_mode=overlay: also save a PSD with the artwork, borders, every balloon and every text on separate layers"),
+    "verify_text": _b("text_mode=model: read the drawn text back with a local OCR model (Ollama) and redraw the panels where it "
+                      "is wrong"),
+    "text_retries": _i("verify_text: how often a wrong panel is redrawn (default 1, 0 = only check)", minimum=0, maximum=3),
+    "min_score": _n("Similarity (0-1) from which a text counts as correct (default 0.85)", minimum=0.1, maximum=1),
+    "ocr_model": _s("Ollama OCR model for the text check (default: chosen automatically)"),
+    "negative_prompt": _s("Negative prompt (no effect at cfg 1)"),
+    "unet": _s("Diffusion model (default: from list_moss_models)"), "clip": _s("Text encoder"), "vae": _s("VAE"),
+    "steps": _i("Steps (default 50)", minimum=1, maximum=150), "cfg": _n("CFG (default 3)", minimum=0, maximum=30),
+    "sampler": _s("Sampler (default euler)"), "scheduler": _s("Scheduler (default simple)"),
+    "lora": _s("Optional MOSS LoRA"), "lora_strength": _n("LoRA strength (default 1)", minimum=-2, maximum=2),
+    "slg": _b("Skip-layer guidance (only matters when cfg > 1)"),
+    "enhance_prompt": _b("Let the text encoder expand a short prompt (ignored with a layout)"),
+    "character_reference": _CHARREF, "preview": _PREVIEW,
+}
+_REFS = _arr("Reference images for image-to-image editing (e.g. a moss_generate result)", _PICTURE_REF, maxItems=4)
 _MASK = _obj({
     "areas": _arr("Areas to change, as fractions (0-1) of the picture, top-left origin. Several areas are combined",
                   _obj({"x": _n("Left edge", minimum=0, maximum=1), "y": _n("Top edge", minimum=0, maximum=1),
                         "w": _n("Width", minimum=0, maximum=1), "h": _n("Height", minimum=0, maximum=1),
                         "shape": _s("rect (default) or ellipse", enum=["rect", "ellipse"])}, ["x", "y", "w", "h"]),
                   minItems=1, maxItems=50),
-    "image": _obj(_IMAGE_REF["properties"], ["filename"], "Mask picture instead of (or in addition to) areas: white = "
+    "image": _obj(_PICTURE_REF["properties"], None, "Mask picture instead of (or in addition to) areas: white = "
                   "change, black = keep, same shape as the picture to edit"),
     "keep_outside": _b("Keep the original picture, at its original size, outside the masked area (default true)"),
 }, None, "gemini-nano-banana-3 only: mask edit. Redraws only the masked area of the FIRST reference image as the prompt "
@@ -852,11 +995,18 @@ TOOLS = [
     _tool("get_queue_status", "ComfyUI Queue", "read", "Prompt IDs running and waiting in the ComfyUI queue.",
           _obj(), t_queue),
     _tool("get_output_image", "View Image", "read",
-          "Return an image from the ComfyUI output/input/temp folder so you can look at it (scaled down to max_size).",
+          "Return an image from the ComfyUI output/input/temp folder so you can look at it (scaled down to max_size, or the "
+          "original file with original=true), with its URL and its path on the ComfyUI machine.",
           _obj({"filename": _s("File name"), "subfolder": _s("Subfolder (e.g. cc_moss, cc_nanobanana)"),
                 "type": _s("Folder (default output)", enum=IMAGE_TYPES),
-                "max_size": _i("Longest side in pixels (default 1024)", minimum=64, maximum=2048)}, ["filename"]),
+                "max_size": _i("Longest side in pixels (default 1024)", minimum=64, maximum=2048),
+                "original": _b("Return the untouched file at full size (up to 20 MB) instead of a scaled copy")}, ["filename"]),
           t_get_image),
+    _tool("list_fonts", "List Fonts", "read",
+          "Fonts installed on the ComfyUI machine for text_mode=overlay and letter_page: which font each preset "
+          "(manga, gothic, mincho, rounded, handwritten, pop, brush) uses, and the font families.",
+          _obj({"search": _s("Filter by name"), "japanese_only": _b("Only fonts with Japanese characters (default true)"),
+                "limit": _LIMIT(100)}), moss_pages.t_list_fonts),
     _tool("parse_manga_script", "Parse Manga Script", "read",
           "Normalize a manga script (JSON, fenced or truncated JSON, or line-based Japanese/English text) into "
           "Comic Creator's script format, the same way the Auto tab does. Runs offline. Line format: '1ページ' / "
@@ -868,7 +1018,8 @@ TOOLS = [
     _tool("compose_page_layout", "Compose Page Layout", "read",
           "Split one script page into panels the same way as the Auto tab's auto layout (reading order kept, area by "
           "importance), and plan speech balloons for each panel's dialogue. Returns a template SVG for Comic Creator "
-          "(Page tab > Template > Create template from SVG) and the balloon positions. Runs offline.",
+          "(Page tab > Template > Create template from SVG), the balloon positions, and moss_layout: the same page in pixels, "
+          "ready to pass as layout to moss_generate. Runs offline.",
           _obj({"script": {"type": ["object", "string"], "description": _SCRIPT_DESC},
                 "page": _i("Page number, from 1 (default 1)", minimum=1),
                 "page_width": _i("Page width in 0.01 mm (default 18200 = B5)", minimum=200, maximum=200000),
@@ -885,6 +1036,9 @@ TOOLS = [
                 "seed": _s("Seed for the asymmetric/diagonal styles (default 'auto-layout')"),
                 "font_size_pt": _n("Base balloon font size in pt (default 80, as in the Auto tab)", minimum=4, maximum=400),
                 "vertical": _b("Vertical text in balloons (default true)"),
+                "canvas_width": _i("Picture width in px for moss_layout (default 1024)", minimum=256, maximum=4096),
+                "moss_font_size": _n("Letter height in px in moss_layout (default 2.7% of the width; larger letters are drawn "
+                                     "more reliably with text_mode=model)", minimum=8, maximum=300),
                 "include_preview": _b("Also return preview_svg with the balloons and text drawn in")}, ["script"]),
           t_compose_page),
     _tool("fit_speech_balloons", "Fit Speech Balloons", "read",
@@ -916,31 +1070,94 @@ TOOLS = [
     _tool("moss_layout_prompt", "MOSS-Image Layout Prompt", "read",
           "Compile a box layout into the MOSS-Image layout prompt (JSON, abs_centralized yxyx) without generating.",
           _obj({"prompt": _s("Overall description (layout summary)"),
-                "width": _i("Canvas width (default 1024)", minimum=256, maximum=4096),
-                "height": _i("Canvas height (default 1024)", minimum=256, maximum=4096), "layout": _LAYOUT}, ["layout"]),
+                "width": _i("Canvas width (default: layout.width or 1024)", minimum=256, maximum=4096),
+                "height": _i("Canvas height (default: layout.height or 1024)", minimum=256, maximum=4096), "layout": _LAYOUT_REF,
+                "text_mode": _TEXT_MODE}, ["layout"]),
           t_moss_layout_prompt),
+    _tool("get_moss_job", "MOSS-Image Page Job", "read",
+          "Progress and results of a moss_generate_pages job: each page's picture, URL and path, errors of failed pages, and "
+          "the zip.",
+          _obj({"job_id": _s("Job ID from moss_generate_pages"), "wait_seconds": _WAIT, "preview": _PREVIEW}, ["job_id"]),
+          moss_pages.t_get_job),
     # run
     _tool("moss_generate", "Generate with MOSS-Image", "run",
           "Generate images with MOSS-Image on this ComfyUI (local, free). Optional box layout places panels, characters, "
-          "objects and text (MOSS-Image can draw the given text, including vertical Japanese). Waits until done "
-          "(about 1-3 minutes per image) and saves to output/cc_moss. Models default to Comic Creator's picks. "
-          "character_reference keeps a character's look from pictures (SnapRef Moss, about 1.1x the time); with v4 weights "
-          "also 2-4 different characters at once, or just the art style of a picture.",
+          "objects and text. text_mode=model lets MOSS-Image draw the text; text_mode=overlay letters the picture with real "
+          "fonts (exact text, balloon shapes, font size, PSD layers). Waits until done (about 1-3 minutes per image) and "
+          "saves to output/cc_moss. Models default to Comic Creator's picks. character_reference keeps a character's look "
+          "from pictures (SnapRef Moss, about 1.1x the time); with v4 weights also 2-4 different characters at once, or just "
+          "the art style of a picture. For several pages use moss_generate_pages.",
           _obj({"prompt": _s("Description (English works best; with a layout it is the summary)"),
-                "negative_prompt": _s("Negative prompt (no effect at cfg 1)"),
-                "width": _i("Width, rounded down to a multiple of 16 (default 1024)", minimum=256, maximum=4096),
-                "height": _i("Height (default 1024)", minimum=256, maximum=4096),
-                "layout": _LAYOUT,
-                "unet": _s("Diffusion model (default: from list_moss_models)"), "clip": _s("Text encoder"), "vae": _s("VAE"),
-                "steps": _i("Steps (default 50)", minimum=1, maximum=150), "cfg": _n("CFG (default 3)", minimum=0, maximum=30),
-                "sampler": _s("Sampler (default euler)"), "scheduler": _s("Scheduler (default simple)"),
-                "lora": _s("Optional MOSS LoRA"), "lora_strength": _n("LoRA strength (default 1)", minimum=-2, maximum=2),
-                "slg": _b("Skip-layer guidance (only matters when cfg > 1)"),
-                "enhance_prompt": _b("Let the text encoder expand a short prompt (ignored with a layout)"),
+                "width": _i("Width, rounded down to a multiple of 16 (default: layout.width or 1024)", minimum=256, maximum=4096),
+                "height": _i("Height (default: layout.height or 1024)", minimum=256, maximum=4096),
+                "layout": _LAYOUT, **_MOSS_COMMON,
                 "seed": _i("Seed (default random); image n uses seed+n", minimum=0),
-                "num_images": _i("Images (1-4, default 1)", minimum=1, maximum=4),
-                "character_reference": _CHARREF, "preview": _PREVIEW}, ["prompt"]),
+                "num_images": _i("Images (1-4, default 1)", minimum=1, maximum=4)}, ["prompt"]),
           t_moss_generate),
+    _tool("moss_generate_pages", "Generate Several Pages with MOSS-Image", "run",
+          "Draw several manga pages in the background: either pages (each with its own prompt and layout) or a manga script, "
+          "which is split into panels and balloons like compose_page_layout does. Returns a job_id at once; follow it with "
+          "get_moss_job. The pages are saved as page_01.png, page_02.png ... in a folder of their own under output/cc_moss, "
+          "with a zip of all pages. A page that fails does not stop the others.",
+          _obj({"pages": _arr("The pages, in order (give pages or script)", _obj({
+                    "prompt": _s("Description of the page (added after the common prompt)"), "layout": _LAYOUT_REF,
+                    "width": _i("Width (default: layout.width or 1024)", minimum=256, maximum=4096),
+                    "height": _i("Height (default: layout.height or 1024)", minimum=256, maximum=4096),
+                    "seed": _i("Seed of this page", minimum=0), "character_reference": _CHARREF_REF}), minItems=1, maxItems=64),
+                "script": {"type": ["object", "string"], "description": _SCRIPT_DESC + ". Write the actions in English: they "
+                           "become the panel captions for MOSS-Image. The dialogue can be Japanese"},
+                "compose": _obj({"style": _s("Split style (default balanced)", enum=L.LAYOUT_STYLES),
+                                 "reading_order": _s("rtl (default) or ltr", enum=L.READING_ORDERS),
+                                 "margin": _n("Outer margin in 0.01 mm (default 0)", minimum=0),
+                                 "gap": _n("Gap between panels in 0.01 mm (default 200)", minimum=0),
+                                 "page_width": _i("Page width in 0.01 mm (default 18200 = B5)", minimum=200, maximum=200000),
+                                 "page_height": _i("Page height in 0.01 mm (default 25700 = B5)", minimum=200, maximum=200000),
+                                 "vertical": _b("Vertical text (default true)"),
+                                 "moss_font_size": _n("Letter height in px (default 2.7% of the width)", minimum=8, maximum=300),
+                                 "seed": _s("Seed for the asymmetric/diagonal styles")},
+                                None, "script only: how to split the pages"),
+                "prompt": _s("Common description for every page, e.g. the art style and the characters' looks"),
+                "width": _i("Width of every page (default: from the layout, or 1024)", minimum=256, maximum=4096),
+                "height": _i("Height of every page (ignored with script: follows the page shape)", minimum=256, maximum=4096),
+                "layout": _obj({"frame": _same_as(_FRAME, "Same format as layout.frame of moss_generate"),
+                                "meta": _LAYOUT["properties"]["meta"]}, None,
+                               "script only: frame and style tags for every page"),
+                "seed": _i("Seed of the first page; page n uses seed+n (default random)", minimum=0),
+                **_MOSS_COMMON, "character_reference": _CHARREF_REF,
+                "name": _s("Name of the folder and the zip (default pages)"),
+                "zip": _b("Make a zip of all pages (default true)"), "wait_seconds": _WAIT}),
+          moss_pages.t_generate_pages),
+    _tool("cancel_moss_job", "Stop a Page Job", "run", "Stop a moss_generate_pages job. Finished pages are kept.",
+          _obj({"job_id": _s("Job ID")}, ["job_id"]), moss_pages.t_cancel_job),
+    _tool("moss_redraw_panel", "Redraw One Panel", "run",
+          "Draw one panel of a finished page again with MOSS-Image and paste it in place, keeping the rest of the page. Give "
+          "the same layout as for the page (change the panel's caption or texts if needed). With text_mode=overlay pass the "
+          "artwork without text (the 'artwork' of the earlier result); the page is lettered again.",
+          _obj({"image": _IMAGE_REF, "layout": _LAYOUT_REF, "panel": _i("Panel number: 1 = the first panel item", minimum=1),
+                "prompt": _s("Overall description, as for the page"),
+                "seed": _i("Seed (default random)", minimum=0),
+                **{k: v for k, v in _MOSS_COMMON.items() if k not in ("verify_text", "text_retries", "min_score", "ocr_model",
+                                                                     "enhance_prompt")},
+                "character_reference": _CHARREF_REF},
+               ["image", "layout", "panel"]),
+          moss_pages.t_redraw_panel),
+    _tool("letter_page", "Letter a Page", "run",
+          "Draw panel frames, balloons and text over an existing picture with real fonts, without generating anything (a few "
+          "seconds). Use it to correct dialogue: pass the 'artwork' of a text_mode=overlay result and the layout with the new "
+          "text. psd=true also saves a PSD with the artwork, borders, every balloon and every text on separate layers.",
+          _obj({"image": _IMAGE_REF, "layout": _LAYOUT_REF, "psd": _MOSS_COMMON["psd"], "preview": _PREVIEW}, ["image", "layout"]),
+          moss_pages.t_letter_page),
+    _tool("check_image_text", "Check the Text in a Picture", "run",
+          "Read the text boxes of a picture with a local OCR model (Ollama: PaddleOCR-VL, GLM-OCR or LightOnOCR) and compare "
+          "them with the expected text. Lists the panels to redraw.",
+          _obj({"image": _IMAGE_REF, "layout": _LAYOUT_REF, "min_score": _MOSS_COMMON["min_score"],
+                "ocr_model": _MOSS_COMMON["ocr_model"]}, ["image", "layout"]),
+          moss_pages.t_check_text),
+    _tool("bundle_images", "Zip Images", "run",
+          "Put original image files into one zip with numbered names (output/cc_export) and return its URL and path.",
+          _obj({"images": _arr("Images in page order", _IMAGE_REF, minItems=1, maxItems=200),
+                "name": _s("Name of the zip and prefix of the files (default pages)")}, ["images"]),
+          moss_pages.t_bundle),
     _tool("nanobanana_generate", "Generate with Nanobanana (Gemini API)", "run",
           "Generate or edit images with Google Gemini image models using the server's Gemini API key (charged to that "
           "key). Images are saved to output/cc_nanobanana and recorded in the Nanobanana history.",
@@ -1018,7 +1235,13 @@ def visible_tools(allow_write: bool):
 
 
 def tool_descriptor(t):
-    return {k: t[k] for k in ("name", "title", "description", "inputSchema", "annotations")}
+    return {**{k: t[k] for k in ("name", "title", "description", "annotations")}, "inputSchema": _public(t["inputSchema"])}
+
+
+def _public(schema):
+    if isinstance(schema, dict):
+        return {k: _public(v) for k, v in schema.items() if k != "_full"}
+    return [_public(v) for v in schema] if isinstance(schema, list) else schema
 
 
 # ── input validation (the subset of JSON Schema used above) ────────────────
@@ -1027,6 +1250,7 @@ _TYPES = {"string": str, "boolean": bool, "object": dict, "array": list}
 
 
 def _check(schema, v, path):
+    schema = schema.get("_full") or schema
     typ = schema.get("type")
     if isinstance(typ, list):
         if not any(_check({**schema, "type": t}, v, path) is None for t in typ):
@@ -1044,6 +1268,8 @@ def _check(schema, v, path):
     if "enum" in schema and v not in schema["enum"]:
         return f"'{path}' must be one of: {', '.join(map(str, schema['enum']))}"
     if typ == "array":
+        if len(v) < schema.get("minItems", 0):
+            return f"'{path}' needs at least {schema['minItems']} item(s)"
         if "maxItems" in schema and len(v) > schema["maxItems"]:
             return f"'{path}' allows at most {schema['maxItems']} items"
         for i, x in enumerate(v):
@@ -1065,7 +1291,7 @@ def _check_object(schema, obj, path=""):
         name = f"{path}.{k}" if path else k
         if p is None:
             if schema.get("additionalProperties") is False:
-                return f"unknown argument '{name}'"
+                return f"unknown argument '{name}' (known: {', '.join(props)})"
             continue
         problem = _check(p, v, name)
         if problem:
@@ -1099,6 +1325,8 @@ async def _r_moss_schema(api):
                                                     "caption": "Speech bubble.", "text": "雨か…", "vertical": True}]}})
     return {"input_items": "x, y, w, h in pixels with a top-left origin; type panel | character | object | text; "
                            "items are drawn background first; text items need text",
+            "text_modes": "text_mode=model: caption, balloon, font_*, color and outline of a text item become an English hint for "
+                          "MOSS-Image (balloon shape and color are followed well, the font hardly). text_mode=overlay: they are drawn exactly, caption is not used",
             "compiled_example": json.loads(example["prompt"])}
 
 
@@ -1120,16 +1348,17 @@ RESOURCE_MAP = {r["uri"]: r for r in RESOURCES}
 
 PROMPTS = [
     {"name": "manga_from_theme", "title": "Manga from a Theme",
-     "description": "Theme -> story -> script -> panel templates -> panel images.",
+     "description": "Theme -> story -> script -> finished pages with lettering.",
      "arguments": [{"name": "theme", "description": "Theme or premise", "required": True},
                    {"name": "page_count", "description": "Number of pages (default 2)"},
                    {"name": "lang", "description": "ja, en or zh (default ja)"}],
      "template": ("Make a manga about: {theme}\nPages: {page_count}. Language: {lang}.\n"
                   "1. write_manga_story, then write_manga_script with the story.\n"
-                  "2. For each page, compose_page_layout (include_preview=true) and save template_svg as page_<n>.svg.\n"
-                  "3. For the important panels, moss_generate a monochrome manga illustration from the panel action "
-                  "(translate it to English); match the aspect ratio to the panel bbox.\n"
-                  "4. Report the files and how to import them (Page tab > Template > Create template from SVG).")},
+                  "2. Translate every panel action of the script to English (keep the dialogue as it is).\n"
+                  "3. moss_generate_pages with the script, text_mode=overlay, and a prompt with the art style and each "
+                  "character's looks. Follow the job with get_moss_job.\n"
+                  "4. Look at every page. Redraw bad panels with moss_redraw_panel; fix dialogue with letter_page.\n"
+                  "5. Report the zip and the files.")},
     {"name": "panel_layout_director", "title": "MOSS-Image Panel Director",
      "description": "Design a box layout for one manga page or panel and draw it with MOSS-Image.",
      "arguments": [{"name": "scene", "description": "Scene description", "required": True},
@@ -1142,7 +1371,7 @@ PROMPTS = [
      "arguments": [{"name": "ocr_output", "description": "LightOnOCR output", "required": True},
                    {"name": "layout_output", "description": "Optional VLM layout detection JSON"}],
      "template": ("Call parse_ocr_layout with ocr_raw = the OCR output below and layout_raw = the layout output, then "
-                  "pass moss_layout to moss_generate (width/height from moss_layout) with a short English summary.\n\n"
+                  "pass moss_layout to moss_generate as layout with a short English summary.\n\n"
                   "OCR output:\n{ocr_output}\n\nLayout output:\n{layout_output}")},
 ]
 PROMPT_MAP = {p["name"]: p for p in PROMPTS}

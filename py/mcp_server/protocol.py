@@ -19,12 +19,14 @@ LATEST = SUPPORTED_VERSIONS[0]
 
 INSTRUCTIONS = (
     "Tools for ComfyUI Comic Creator (manga page creation). Generate images with MOSS-Image (local, supports a "
-    "panel/character/object/text box layout) or Nanobanana (Gemini API / ComfyUI partner node, paid), look at the "
-    "results with get_output_image, write stories and scripts with the Auto tab LLM, and use the offline helpers: "
-    "parse_manga_script, compose_page_layout (script page -> panel template SVG + balloon placement), "
-    "fit_speech_balloons and parse_ocr_layout. Before moss_generate, call list_moss_models for valid model names. "
-    "Pages, layers and works live in the browser, so the result of compose_page_layout is imported by the user "
-    "(Page tab > Template > Create template from SVG). Write tools appear only when the user enabled them."
+    "panel/character/object/text box layout) or Nanobanana (Gemini API / ComfyUI partner node, paid), and write stories "
+    "and scripts with the Auto tab LLM. Usual way to a manga: write or parse a script, then moss_generate_pages with the "
+    "script (follow the job with get_moss_job), or per page compose_page_layout and pass its moss_layout as layout to "
+    "moss_generate. text_mode=overlay letters the pages with real fonts, so the dialogue is always exact, can be corrected "
+    "with letter_page, and can be saved as a layered PSD. Redraw one bad panel with moss_redraw_panel. Look at results with "
+    "get_output_image; bundle_images makes a zip. Before choosing models yourself, call list_moss_models. "
+    "Pages, layers and works of the editor live in the browser, so template_svg of compose_page_layout is imported by the "
+    "user (Page tab > Template > Create template from SVG). Write tools appear only when the user enabled them."
 )
 
 

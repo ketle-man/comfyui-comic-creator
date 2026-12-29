@@ -13,7 +13,7 @@
 
 - **作品（页面组）管理** — 页面以带有宽高信息的"作品"为单位分组管理，插入模板时会自动缩放到作品尺寸
 - **模板功能** — 通过导入 SVG 或使用向导（画线分割页面）创建并注册分格模板。SVG 导入不限制绘图软件：Inkscape、Illustrator、Affinity Designer、CorelDraw 等主流工具的输出格式（`rect`/`path`/`polygon`/`polyline`/`circle`/`ellipse`，包含嵌套分组与 transform）均可直接读取，只需可视化地画出分格线并保存即可。会根据 SVG 的 `width` 属性（带单位的实际尺寸）自动判断是否需要缩放校正以使分格边框宽度与其他模板保持一致，如需要会弹出确认对话框供你查看并调整倍率（校正为内部坐标缩放"1用户单位=0.01mm"）。将模板加入模板分组后，会在排版标签的素材面板「模板」标签中以可折叠的分组标题显示，模板数量增多时也能更容易地找到目标模板。开启向导中的"设计"复选框后，可创建页面外及分格间都不留空白/边框的**设计模板**（适用于传单制作等用途）——边框宽度会被强制设为0，将模板放置到页面后，分格边界线的粗细仍可通过排版标签的"分格边框宽度"独立调整。页面标签"模板"子标签中、分组筛选下拉菜单右侧的**"作为页面插入"**按钮，同样可以将选中的模板作为新页面插入到当前打开的作品中（与从排版标签素材面板"模板"插入的处理相同） 首次启动时会自动注册两个基本模板（A4竖版/A4横版，各3格），并可通过"快速"按钮用选中的模板立即创建1页（分格线宽可在排版标签页中修改）。
-- **输出** — 导出为 JPEG/PNG/WebP/SVG/PDF/EPUB 格式，支持多页面批量导出与自动编号文件名。相关库（jsPDF/JSZip）已随应用打包，所有格式在离线环境中也可导出
+- **输出** — 导出为 JPEG/PNG/WebP/SVG/PSD/PDF/EPUB 格式（PSD 会将画面、对话框、文字分为不同图层），支持多页面批量导出与自动编号文件名。相关库（jsPDF/JSZip）已随应用打包，所有格式在离线环境中也可导出
 - **SVG输出（在外部软件中重新编辑）** — 不经栅格化直接以矢量形式导出，文字保留为真正的 `<text>` 元素，对话气泡形状保持为矢量路径，所用字体以Base64自包含嵌入。经实测确认，在Inkscape、Affinity Designer/Publisher中几乎可以直接重新编辑。Adobe Illustrator会导致图像链接失效（需逐一重新指定），不适合实际的重新编辑；CorelDraw读取时会卡死，不支持
 - **通过分辨率自动计算输出尺寸** — "分辨率"下拉框（72〜600dpi）根据作品尺寸（mm）自动计算输出像素值（也可手动输入）。PDF 按所选 dpi 换算，保持物理纸张尺寸（A4 等）
 - **输出元数据** — 将标题・作者・主题・关键词嵌入所有格式（PDF=文档属性 / EPUB=Dublin Core / PNG=iTXt / JPEG・WebP=XMP）。分辨率（dpi）也会始终嵌入（PNG=pHYs / JPEG=JFIF density / WebP=EXIF），使三种格式显示的dpi保持一致
@@ -305,7 +305,10 @@ Comic Creator 内置了 MCP 服务器（无需额外安装，默认关闭）。�
 claude mcp add --transport http comic-creator http://127.0.0.1:8188/ccc/mcp --header "Authorization: Bearer <token>"
 ```
 
-- **可以做的事**：使用 MOSS-Image・Nanobanana 生成图像（AI 会收到缩小版以确认结果；MOSS-Image 还可以使用角色参考（SnapRef Moss），参考图指定 input・output 文件夹中的图像）、获取生成的图像、创作故事和脚本（与 Auto 标签相同的提示词；Gemini 或本地 OpenAI 兼容服务器）、读取脚本（JSON・行格式）、根据脚本生成分格模板（SVG）并计算对话气泡的位置与换行、把 OCR 结果转换为 MOSS-Image 布局、获取素材・模型・Nanobanana 历史・队列，以及调整显存。保存・删除素材和发送到 Eagle 仅在勾选"允许写入类工具"时可用。
+- **可以做的事**：使用 MOSS-Image・Nanobanana 生成图像（AI 会收到缩小版以确认结果；MOSS-Image 还可以使用角色参考（SnapRef Moss），参考图可指定 input・output 文件夹中的图像，或素材库中的名称）、获取生成的图像、创作故事和脚本（与 Auto 标签相同的提示词；Gemini 或本地 OpenAI 兼容服务器）、读取脚本（JSON・行格式）、根据脚本生成分格模板（SVG）并计算对话气泡的位置与换行、把 OCR 结果转换为 MOSS-Image 布局、获取素材・模型・Nanobanana 历史・队列，以及调整显存。保存・删除素材和发送到 Eagle 仅在勾选"允许写入类工具"时可用。
+- **制作漫画页面**：把脚本（或每页的布局）传给 `moss_generate_pages`，即可在后台生成多页，并保存带编号的图像和 zip；用 `get_moss_job` 查看进度。`compose_page_layout` 返回的 `moss_layout` 可以直接作为 `moss_generate` 的 `layout`。分格边框的粗细和颜色、分格间距、页面背景色用 `layout.frame` 指定。
+- **文字的方式**：`text_mode=model`（默认）由 MOSS-Image 连文字一起绘制。`text_mode=overlay` 先生成没有文字的画面，再用 ComfyUI 所在电脑的字体绘制分格边框、对话框（形状、尾巴）和文字（字体、大小、粗体、描边）。文字不会出错，`letter_page` 可以只替换台词，`psd` 可以保存画面、边框、对话框、文字分图层的 PSD（文字为图像图层）。可用字体见 `list_fonts`。
+- **检查与修正**：`verify_text` 用 Ollama 的 OCR 模型（PaddleOCR-VL、GLM-OCR、LightOnOCR）读回文字，只重画有误的分格。`moss_redraw_panel` 只重画指定的一个分格。`get_output_image` 的 `original` 返回原尺寸图像，`bundle_images` 生成 zip。
 - **连接方式**：Streamable HTTP（`POST /ccc/mcp`，仅 JSON 响应）。无法注册 URL 的应用（如 Claude Desktop）请使用附带的 stdio 桥接 `tools/ccc_mcp_stdio.py`（仅用标准库，Python 3.9 以上）。设置标签中会显示配置示例。
 - **安全限制**：连接时始终需要令牌（Bearer）。浏览器中打开的其他网站（Origin 不是 localhost）的连接会被拒绝。令牌和设置保存在插件文件夹的 `mcp_token.txt`・`mcp_config.json` 中，不纳入 git。如果用 `--listen` 将 ComfyUI 公开到局域网，同一局域网内的设备只要有令牌也能连接。若使用 localhost・IP 地址以外的主机名打开并修改这些设置，请在环境变量 `CCC_MCP_ALLOWED_HOSTS`（逗号分隔）中写入主机名。
 
@@ -387,7 +390,7 @@ comfyui-comic-creator/
 │   ├── ccc.py                 # aiohttp 路由处理程序
 │   ├── config.py              # 路径・常量定义
 │   ├── mcp_routes.py          # MCP 服务器的接口・设置 API
-│   └── mcp_server/            # MCP 服务器本体（协议・认证・工具，分格/气泡/OCR 逻辑的 Python 版）
+│   └── mcp_server/            # MCP 服务器本体（协议・认证・工具，分格/气泡/OCR 逻辑的 Python 版、文字排入、多页生成）
 ├── templates/
 │   └── index.html             # SPA主体（静态HTML，带data-i18n属性）
 ├── static/

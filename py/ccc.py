@@ -300,10 +300,11 @@ _PSD_BLEND_MODE_MAP = {
 # CSSに対応物が無いPSD側のブレンドモード（Dissolve, Linear Burn/Dodge等）は "source-over" にフォールバックする。
 _CSS_BLEND_MODE_REVERSE = {v: k for k, v in _PSD_BLEND_MODE_MAP.items()}
 
-def _build_psd_from_layers(width: int, height: int, layers: list) -> bytes:
+def _build_psd_from_layers(width: int, height: int, layers: list, composite: str = "") -> bytes:
     """Imageタブのレイヤー配列(dataURL+メタデータ)から1つのPSDを組み立て、バイナリを返す。
     各レイヤー画像はフロントエンド側で回転・反転・拡縮をベイクしたキャンバス全体サイズの
-    PNGとして渡される前提のため位置は常に(0,0)。opacity/blendModeはPSDレイヤー属性として渡す。"""
+    PNGとして渡される前提のため位置は既定で(0,0)。切り抜いた画像は top/left で位置を渡せる（ページのPSD出力）。
+    opacity/blendModeはPSDレイヤー属性として渡す。"""
     try:
         from psd_tools import PSDImage
         from psd_tools.api.layers import PixelLayer
@@ -322,6 +323,12 @@ def _build_psd_from_layers(width: int, height: int, layers: list) -> bytes:
         raise ValueError("キャンバスサイズが不正です")
 
     base = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    # composite: 全レイヤーを合成した絵（dataURL、任意）。レイヤーを読まないビューアーやサムネイルで表示される
+    m = re.match(r"^data:image/\w+;base64,(.+)$", composite or "")
+    if m:
+        flat = Image.open(io.BytesIO(base64.b64decode(m.group(1)))).convert("RGBA")   # RGBだと、レイヤーの透明部分がマスクとして保存される
+        if flat.size == base.size:
+            base = flat
     psd = PSDImage.frompil(base)
 
     added = 0
@@ -342,7 +349,9 @@ def _build_psd_from_layers(width: int, height: int, layers: list) -> bytes:
         blend_key = _PSD_BLEND_MODE_MAP.get(layer_data.get("blendMode", "source-over"), "NORMAL")
         blend_mode = getattr(BlendMode, blend_key)
 
-        pixel_layer = PixelLayer.frompil(im, psd, name=name, top=0, left=0)
+        # 名前は後から付ける。frompil() に渡すと、日本語の名前は保存時に UnicodeEncodeError になる
+        pixel_layer = PixelLayer.frompil(im, psd, name="Layer", top=int(layer_data.get("top") or 0), left=int(layer_data.get("left") or 0))
+        pixel_layer.name = name
         pixel_layer.opacity = opacity
         pixel_layer.blend_mode = blend_mode
         pixel_layer.visible = visible
@@ -648,7 +657,7 @@ async def handle_psd_export_layers(request):
         # PSD組み立て(PIL合成・保存)はCPU負荷が高く同期実行するとイベントループ全体を
         # ブロックするためexecutorで実行する
         loop = asyncio.get_event_loop()
-        psd_bytes = await loop.run_in_executor(None, _build_psd_from_layers, width, height, layers)
+        psd_bytes = await loop.run_in_executor(None, _build_psd_from_layers, width, height, layers, data.get('composite') or '')
 
         return web.Response(
             body=psd_bytes,
@@ -1025,6 +1034,40 @@ async def _native_nb_upload_ref(sess, base, b64, mime, index):
             raise CCCError('nanobanana_native_failed', f'参考画像のアップロードに失敗しました (HTTP {r.status})', detail=f'upload HTTP {r.status}')
         return (await r.json(content_type=None))['name']
 
+# ComfyUI のノード入力名 → 生成 API（MCP ツール）の引数名。無い入力はノード名つきで返す
+_COMFY_INPUT_PARAMS = {'unet_name': 'unet', 'clip_name': 'clip', 'vae_name': 'vae', 'lora_name': 'lora', 'strength_model': 'lora_strength',
+                       'sampler_name': 'sampler', 'scheduler': 'scheduler', 'steps': 'steps', 'cfg': 'cfg', 'seed': 'seed',
+                       'width': 'width', 'height': 'height', 'adapter_name': 'character_reference.adapter'}
+
+def _comfy_rejected_fields(body):
+    """/prompt の 400 応答（node_errors）から、原因の引数・理由・渡した値を取り出す。"""
+    out = []
+    node_errors = body.get('node_errors') if isinstance(body, dict) else None
+    for ne in (node_errors.values() if isinstance(node_errors, dict) else []):
+        for e in ne.get('errors') or []:
+            info = e.get('extra_info') or {}
+            name = info.get('input_name') or ''
+            param = _COMFY_INPUT_PARAMS.get(name) or '.'.join(v for v in (str(ne.get('class_type') or ''), name) if v)
+            message = ': '.join(str(v)[:300] for v in (e.get('message'), e.get('details')) if v)
+            out.append({'param': param, 'message': message, 'received': info.get('received_value')})
+    # ノードが無いとき（missing_node_type）は node_errors ではなく error に入る
+    err = body.get('error') if isinstance(body, dict) else None
+    if not out and isinstance(err, dict):
+        node = (err.get('extra_info') or {}).get('class_type')
+        out.append({'param': node or 'workflow', 'message': str(err.get('message') or err.get('type') or '')[:300], 'received': None})
+    return out[:10]
+
+def _comfy_failure_hint(node_type, msg):
+    """実行中の失敗について、見直すとよい引数。分からなければ None。"""
+    if re.search(r'out of memory|OutOfMemory|allocat', msg, re.I):
+        return 'Out of GPU memory: use a smaller width/height or fewer reference pictures, or free VRAM (prepare_vram).'
+    return {'UNETLoader': 'Check unet (the file may be damaged or not a MOSS-Image model).',
+            'CLIPLoader': 'Check clip: MOSS-Image needs its Qwen3.5 text encoder.',
+            'VAELoader': 'Check vae: MOSS-Image needs the FLUX.2 VAE.', 'VAEDecode': 'Check vae: MOSS-Image needs the FLUX.2 VAE.',
+            'LoraLoaderModelOnly': 'Check lora: it must be made for MOSS-Image.', 'TextGenerate': 'Try enhance_prompt=false.',
+            'KSampler': 'Check that unet, clip and lora belong together.',
+            _CHARREF_NODE: 'Check character_reference (adapter and pictures).'}.get(node_type)
+
 async def _native_nb_run(sess, base, key, wf, out_node='2', client_id='ccc-nanobanana-native', timeout_s=None):
     """ワークフローを /prompt へ投入し、/history で完了を待って出力ノード(out_node)の画像情報を返す。
     keyが空ならパートナーAPIキーは付けない（ローカル生成のMOSS-Image等）。"""
@@ -1036,7 +1079,10 @@ async def _native_nb_run(sess, base, key, wf, out_node='2', client_id='ccc-nanob
         body = await r.json(content_type=None)
         if r.status != 200:
             detail = json.dumps(body, ensure_ascii=False)[:500]
-            raise CCCError('nanobanana_native_failed', f'ComfyUIが実行要求を拒否しました: {detail}', detail=detail)
+            fields = _comfy_rejected_fields(body)
+            if fields:   # どの入力が原因かを先に示す（MCP クライアントには fields をそのまま渡す）
+                detail = ' / '.join(f"{f['param']}: {f['message']}" for f in fields)[:500]
+            raise CCCError('nanobanana_native_failed', f'ComfyUIが実行要求を拒否しました: {detail}', detail=detail, fields=fields)
     pid = body['prompt_id']
     deadline = time.monotonic() + (timeout_s or _NATIVE_NB_TIMEOUT_S)
     while time.monotonic() < deadline:
@@ -1049,11 +1095,13 @@ async def _native_nb_run(sess, base, key, wf, out_node='2', client_id='ccc-nanob
         st = entry.get('status') or {}
         if st.get('completed') and st.get('status_str') != 'error':
             return pid, (entry.get('outputs', {}).get(out_node, {}).get('images') or [])
-        msg = next((m[1].get('exception_message') for m in st.get('messages', []) if m[0] == 'execution_error'), None) or 'unknown error'
-        msg = str(msg).strip()
+        err = next((m[1] for m in st.get('messages', []) if m[0] == 'execution_error'), None) or {}
+        msg = str(err.get('exception_message') or 'unknown error').strip()
         if 'unauthorized' in msg.lower() or 'login' in msg.lower():
             raise CCCError('nanobanana_native_unauthorized', f'Comfy APIキーが認証されませんでした: {msg}', detail=msg)
-        raise CCCError('nanobanana_native_failed', f'生成に失敗しました: {msg}', detail=msg)
+        node_type = str(err.get('node_type') or '')
+        raise CCCError('nanobanana_native_failed', f'生成に失敗しました: {msg}' + (f' [{node_type}]' if node_type else ''),
+                       detail=msg, node=node_type, hint=_comfy_failure_hint(node_type, f"{err.get('exception_type', '')} {msg}"))
     raise CCCError('nanobanana_native_failed', '生成がタイムアウトしました', detail='timeout')
 
 async def handle_nanobanana_native_status(request):
