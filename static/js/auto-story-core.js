@@ -68,6 +68,10 @@ function normalizeDialogues(raw, fallbackBubbleType) {
     return result.length ? result : [blankDialogue()];
 }
 
+// コマの画像は、この ComfyUI の output/cc_auto/ にあるものだけを使う。AIの返答や取り込んだJSONが外部のURLを
+// 指していても読み込まない（開いただけで外部へ通信が出るため）
+const AUTO_IMAGE_URL_RE = /^\/ccc_auto_output\/[^/\\]+$/;
+
 function normalizePanel(raw) {
     if (!raw || typeof raw !== 'object') return blankPanel();
     return {
@@ -76,7 +80,7 @@ function normalizePanel(raw) {
         dialogues: normalizeDialogues(raw, raw.bubbleType),
         // オートレイアウトへ転送する際にこのコマへ挿入する画像（auto.work.images[]のurl、
         // または28a-auto-image.jsで新規生成したurl）。LLM出力には含まれないため通常は空。
-        imageUrl: typeof raw.imageUrl === 'string' ? raw.imageUrl : '',
+        imageUrl: typeof raw.imageUrl === 'string' && AUTO_IMAGE_URL_RE.test(raw.imageUrl) ? raw.imageUrl : '',
         // MOSS-Image で生成するときのキャラ参照（'' 自動＝話者名から / 'none' / キャラ参照の id）
         charRefId: typeof raw.charRefId === 'string' ? raw.charRefId : '',
     };
@@ -276,8 +280,6 @@ export function parseScriptJson(raw) {
     const script = normalizeScript(data);
     const hasContent = script?.pages.some((p) => p.panels.some((pn) => pn.action || pn.dialogues.some((d) => d.text)));
     if (!hasContent) return { error: 'noPanels', detail: '' };
-    // 画像は、この ComfyUI の output/cc_auto/ にあるものだけを引き継ぐ（外部のURLは読み込まない）
-    for (const p of script.pages) for (const pn of p.panels) if (!/^\/ccc_auto_output\/[^/\\]+$/.test(pn.imageUrl)) pn.imageUrl = '';
     return { script };
 }
 

@@ -61,6 +61,11 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 _local_opener = urllib.request.build_opener(_NoRedirect)
 
+def _key_urlopen(req, timeout):
+    """APIキー付きの外部通信（Gemini API）用。urllib はリダイレクト先にも独自ヘッダー（x-goog-api-key）を送るため、
+    追従しない（3xxはHTTPErrorになる）。"""
+    return _local_opener.open(req, timeout=timeout)
+
 def _local_urlopen(req, timeout):
     """ローカルサービス(Unsloth/Eagle/G'MIC)宛て用のurlopen。リダイレクトは追従しない（3xxはHTTPErrorになる）。
     ローカルサービスが返したLocationで外部ホストへ接続させない（SSRF対策。Workflow Studioのurl_guardと同じ方針）。"""
@@ -510,10 +515,8 @@ async def handle_refresh_assets(request):
     return web.json_response(data)
 
 async def handle_nanobanana_key(request):
-    # APIキー本体は返さず、設定済みかどうかのみ通知する
-    has_key = bool(NANOBANANA_API_KEY)
-    masked = ('*' * (len(NANOBANANA_API_KEY) - 4) + NANOBANANA_API_KEY[-4:]) if has_key else ''
-    return web.json_response({'status': 'ok' if has_key else 'no_key', 'masked': masked})
+    # 設定済みかどうかだけを返す（キーの長さや末尾の文字も返さない）
+    return web.json_response({'status': 'ok' if NANOBANANA_API_KEY else 'no_key'})
 
 async def handle_save_nanobanana_image(request):
     try:
@@ -924,7 +927,7 @@ async def handle_nanobanana_generate(request):
                 results, svg_results = [], []
                 for _ in range(num_images):
                     req = urllib.request.Request(api_url, data=req_body, headers={'Content-Type': 'application/json', 'x-goog-api-key': NANOBANANA_API_KEY}, method='POST')
-                    with urllib.request.urlopen(req, timeout=call_timeout) as resp:
+                    with _key_urlopen(req, timeout=call_timeout) as resp:
                         rd = json.loads(resp.read().decode('utf-8'))
                     for cand in rd.get('candidates', []):
                         for part in cand.get('content', {}).get('parts', []):
@@ -950,7 +953,7 @@ async def handle_nanobanana_generate(request):
             req_body = json.dumps(payload).encode('utf-8')
             def _call():
                 req = urllib.request.Request(api_url, data=req_body, headers={'Content-Type': 'application/json', 'x-goog-api-key': NANOBANANA_API_KEY}, method='POST')
-                with urllib.request.urlopen(req, timeout=120) as resp:
+                with _key_urlopen(req, timeout=120) as resp:
                     rd = json.loads(resp.read().decode('utf-8'))
                 return [p['bytesBase64Encoded'] for p in rd.get('predictions', []) if p.get('bytesBase64Encoded')]
             images = await loop.run_in_executor(None, _call)
@@ -973,7 +976,7 @@ async def handle_nanobanana_list_models(request):
         loop = asyncio.get_event_loop()
         def _get():
             req = urllib.request.Request(url, headers={'x-goog-api-key': NANOBANANA_API_KEY})
-            with urllib.request.urlopen(req, timeout=10) as resp:
+            with _key_urlopen(req, timeout=10) as resp:
                 return json.loads(resp.read().decode('utf-8'))
         data = await loop.run_in_executor(None, _get)
         return web.json_response({'status': 'ok', 'models': data.get('models', [])})
@@ -1136,7 +1139,8 @@ async def _native_nb_run(sess, base, key, wf, out_node='2', client_id='ccc-nanob
     if key:
         extra['api_key_comfy_org'] = key
     payload = {'prompt': wf, 'client_id': client_id, 'extra_data': extra}
-    async with sess.post(f'{base}/api/prompt', json=payload) as r:
+    # payload に Comfy APIキーが入るので、リダイレクト先へは送らない
+    async with sess.post(f'{base}/api/prompt', json=payload, allow_redirects=False) as r:
         body = await r.json(content_type=None)
         if r.status != 200:
             detail = json.dumps(body, ensure_ascii=False)[:500]
@@ -1166,10 +1170,8 @@ async def _native_nb_run(sess, base, key, wf, out_node='2', client_id='ccc-nanob
     raise CCCError('nanobanana_native_failed', '生成がタイムアウトしました', detail='timeout')
 
 async def handle_nanobanana_native_status(request):
-    # APIキー本体は返さず、設定済みかどうかのみ通知する
-    key = _native_comfy_key()
-    masked = ('*' * (len(key) - 4) + key[-4:]) if len(key) > 4 else ('*' * len(key))
-    return web.json_response({'status': 'ok' if key else 'no_key', 'masked': masked if key else ''})
+    # 設定済みかどうかだけを返す（キーの長さや末尾の文字も返さない）
+    return web.json_response({'status': 'ok' if _native_comfy_key() else 'no_key'})
 
 async def handle_nanobanana_native_generate(request):
     try:
@@ -1822,7 +1824,7 @@ async def handle_auto_gemini_text(request):
         timeout_s = 600 if model.startswith('gemini-4') else 180
         def _call():
             req = urllib.request.Request(api_url, data=req_body, headers={'Content-Type': 'application/json', 'x-goog-api-key': NANOBANANA_API_KEY}, method='POST')
-            with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            with _key_urlopen(req, timeout=timeout_s) as resp:
                 return json.loads(resp.read().decode('utf-8'))
         loop = asyncio.get_event_loop()
         try:

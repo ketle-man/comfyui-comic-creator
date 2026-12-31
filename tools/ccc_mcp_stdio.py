@@ -21,6 +21,15 @@ import urllib.error
 import urllib.request
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """urllib would send the Authorization header to the redirect target as well."""
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_opener = urllib.request.build_opener(_NoRedirect)
+
+
 def log(msg):
     # Write to file descriptor 2 directly: some Python distributions (e.g. StabilityMatrix's
     # sitecustomize) point sys.stderr at stdout, and anything but JSON on stdout breaks stdio MCP.
@@ -71,7 +80,7 @@ def main():
             headers["MCP-Protocol-Version"] = protocol_version
         req = urllib.request.Request(args.url, data=line, headers=headers, method="POST")
         try:
-            with urllib.request.urlopen(req, timeout=args.timeout) as res:
+            with _opener.open(req, timeout=args.timeout) as res:
                 body = res.read()
                 status = res.status
         except urllib.error.HTTPError as e:

@@ -317,13 +317,13 @@ async function geminiRequest(url, init) {
     return data;
 }
 
-// APIキーの設定有無。戻り値: { hasKey, masked }
+// APIキーの設定有無。戻り値: { hasKey }
 export async function getGeminiKeyStatus() {
     try {
         const data = await (await fetch('/api/ccc/nanobanana/key')).json();
-        return { hasKey: data.status === 'ok', masked: data.masked || '' };
+        return { hasKey: data.status === 'ok' };
     } catch {
-        return { hasKey: false, masked: '' };
+        return { hasKey: false };
     }
 }
 
