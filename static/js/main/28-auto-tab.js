@@ -19,15 +19,16 @@ import { requestVramPrepare, describeVramResult, isLoopbackUrl } from '../vram-p
 import {
     IMPORTANCE_LEVELS, BUBBLE_TYPES, blankScript, blankPanel, blankDialogue, normalizeScript, parseScriptResponse,
     buildStoryMessages, buildScriptMessages, cloneSampleScript, getSampleTheme, getSampleStory,
-    AUTO_TOOLS, getToolPrompt, buildChatSystemMessage, buildImagePromptMessages,
+    AUTO_TOOLS, getToolPrompt, buildChatSystemMessage, buildImagePromptMessages, scriptToJson, parseScriptJson,
 } from '../auto-story-core.js';
 import { generateAutoImage, listWorkflowFilenames } from './28a-auto-image.js';
 import { attachTranslateButton, refreshTranslateButtons } from '../prompt-translate.js';
 import { LAYOUT_STYLES, READING_ORDERS } from '../auto-layout-core.js';
-import { initAutoLayoutSubtab } from './28b-auto-layout-tab.js';
+import { initAutoLayoutSubtab, forgetAutoLayout, transferAllPages, isAutoLayoutReady } from './28b-auto-layout-tab.js';
 import { refreshAiPanel, syncAiPanelControls, showAiPanelSettings } from './31-ai-panel.js';
 import { estimateScript } from '../auto-decision.js';
 import { getDecisionSettings, testDecisionConnection } from '../decision-client.js';
+import { copyText } from '../mcp-settings.js';
 
 const CURRENT_KEY = 'ccc_auto_current';   // 作業中の作品（オートセーブ）
 const WORKS_KEY = 'ccc_auto_works';       // 保存済みの作品一覧（スクリプトタブの作品とは別キー）
@@ -138,6 +139,7 @@ function getWorks() {
 function saveCurrent() {
     auto.work.updatedAt = Date.now();
     writeJson(CURRENT_KEY, auto.work);
+    renderSteps();
 }
 
 // 保存済みの内容（更新時刻は除く）と現在の内容が異なるか。未保存の作品は、何か入力があれば「変更あり」。
@@ -201,6 +203,37 @@ async function runBusy(statusId, busyText, fn) {
         auto.busy = false;
         updateButtons();
     }
+}
+
+// ============================================================
+// 工程バー（ストーリー → 脚本 → コマ割り → 画像 → 仕上げ・出力）: 済んだ工程に✓を付け、押すとその画面を開く
+// ============================================================
+
+export function renderSteps() {
+    if (!auto.work) return;
+    const panels = auto.work.script.pages.flatMap((p) => p.panels);
+    const drawn = panels.filter((p) => p.imageUrl).length;
+    const done = {
+        story: !!auto.work.story.trim(),
+        script: panels.length > 0,
+        layout: panels.length > 0 && isAutoLayoutReady(),
+        images: panels.length > 0 && drawn === panels.length,
+    };
+    document.querySelectorAll('[data-auto-step]').forEach((b) => b.classList.toggle('done', !!done[b.dataset.autoStep]));
+    const count = $('auto-step-image-count');
+    if (count) count.textContent = panels.length ? ` ${drawn}/${panels.length}` : '';
+}
+
+function onStepClick(e) {
+    const step = e.target.closest('[data-auto-step]')?.dataset.autoStep;
+    if (!step) return;
+    if (step === 'story' || step === 'script') {
+        showStorySubtab();
+        switchCenterTab(step);
+        return;
+    }
+    document.querySelector('[data-auto-subtab="layout"]').click();
+    if (step === 'finish') transferAllPages();
 }
 
 // ============================================================
@@ -531,6 +564,68 @@ function onScriptClick(e) {
     renderScript();
 }
 
+// ------------------------------------------------------------
+// 脚本のJSON: ファイル・貼り付けから取り込む／ファイル・クリップボードへ書き出す（LLMは使わない）
+// ------------------------------------------------------------
+
+const SCRIPT_JSON_MAX_BYTES = 5 * 1024 * 1024;
+
+// 戻り値: エラー文。取り込めたとき・上書きの確認で取り消したときは ''
+function importScriptJson(raw) {
+    const { script, error, detail } = parseScriptJson(raw);
+    if (error) return t(error === 'syntax' ? 'auto.jsonErrSyntax' : 'auto.jsonErrNoPanels', detail);
+    if (auto.work.script.pages.length && !confirm(t('auto.confirmOverwriteScript'))) return '';
+    pushUndo();
+    auto.work.script = script;
+    forgetAutoLayout();   // 前の脚本のコマ割りを使い回さない
+    saveCurrent();
+    showRawOutput('');
+    renderScript();
+    closeJsonDialog();
+    setStatus('auto-script-status', 'ok', t('auto.jsonImported', script.pages.length, script.pages.reduce((n, p) => n + p.panels.length, 0)));
+    return '';
+}
+
+async function onScriptJsonFile(e) {
+    const file = e.target.files[0];
+    e.target.value = '';   // 同じファイルを続けて選べるようにする
+    if (!file) return;
+    const problem = file.size > SCRIPT_JSON_MAX_BYTES ? t('auto.jsonErrTooLarge') : importScriptJson(await file.text());
+    if (problem) setStatus('auto-script-status', 'error', problem);
+}
+
+function openJsonDialog() {
+    $('auto-json-text').value = '';
+    setStatus('auto-json-status', '', '');
+    $('auto-json-dialog').style.display = 'flex';
+    $('auto-json-text').focus();
+}
+
+function closeJsonDialog() {
+    $('auto-json-dialog').style.display = 'none';
+}
+
+function onScriptJsonExport() {
+    if (!auto.work.script.pages.length) { setStatus('auto-script-status', 'error', t('auto.jsonErrEmpty')); return; }
+    const url = URL.createObjectURL(new Blob([scriptToJson(auto.work.script)], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(auto.work.name.trim() || 'script').replace(/[\\/:*?"<>|]+/g, '_')}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    setStatus('auto-script-status', 'ok', t('auto.jsonExported', a.download));
+}
+
+async function onScriptJsonCopy() {
+    if (!auto.work.script.pages.length) { setStatus('auto-script-status', 'error', t('auto.jsonErrEmpty')); return; }
+    try {
+        await copyText(scriptToJson(auto.work.script));
+        setStatus('auto-script-status', 'ok', t('auto.jsonCopied'));
+    } catch {
+        setStatus('auto-script-status', 'error', t('auto.jsonCopyFailed'));
+    }
+}
+
 function onAddPage() {
     auto.work.script.pages.push({ panels: [blankPanel()] });
     saveCurrent();
@@ -563,6 +658,11 @@ function fillThinkingLevelSelect(sel, model, value) {
     sel.value = value || '';
 }
 
+// 画像生成の設定は、選んでいるエンジンの欄だけ開く（ほかは見出しを押すと開く）
+function openEngineFold(engine) {
+    document.querySelectorAll('[data-img-engine]').forEach((d) => { d.open = d.dataset.imgEngine === engine; });
+}
+
 function updateEngineSections() {
     const engine = checkedValue('auto-engine');
     $('auto-set-local').style.display = engine === 'local' ? '' : 'none';
@@ -593,6 +693,7 @@ function renderSettings() {
     $('auto-img-gemini-image-size').value = s.imgGeminiImageSize || '';
     $('auto-img-moss-width').value = s.imgMossWidth;
     $('auto-img-moss-height').value = s.imgMossHeight;
+    openEngineFold(s.imageEngine);
     // フキダシ・意思決定モデル
     $('auto-balloon-autofit').checked = !!s.balloonAutoFit;
     $('auto-decision-bubble').checked = !!s.decisionBubbleType;
@@ -1075,6 +1176,7 @@ function renderAll() {
     setStatus('ai-panel-status', '', '');
     setStatus('auto-img-status', '', '');
     updateButtons();
+    renderSteps();
 }
 
 function bindEvents() {
@@ -1085,6 +1187,7 @@ function bindEvents() {
         refreshAiPanel();   // ストーリー・脚本では右ペインに固定し、オートレイアウトでは画面の右端へ移す
         if (btn.dataset.autoSubtab === 'layout') initAutoLayoutSubtab();
     }));
+    $('auto-steps').addEventListener('click', onStepClick);
     document.querySelectorAll('[data-auto-center]').forEach((btn) => btn.addEventListener('click', () => switchCenterTab(btn.dataset.autoCenter)));
     document.querySelectorAll('[data-auto-right]').forEach((btn) => btn.addEventListener('click', () => switchRightTab(btn.dataset.autoRight)));
 
@@ -1120,6 +1223,17 @@ function bindEvents() {
     $('auto-preview-show-action-v').addEventListener('change', onPreviewShowActionChange);
     $('auto-script-create-btn').addEventListener('click', onCreateScript);
     $('auto-script-add-page-btn').addEventListener('click', onAddPage);
+    $('auto-json-import-btn').addEventListener('click', () => $('auto-json-file').click());
+    $('auto-json-file').addEventListener('change', onScriptJsonFile);
+    $('auto-json-paste-btn').addEventListener('click', openJsonDialog);
+    $('auto-json-export-btn').addEventListener('click', onScriptJsonExport);
+    $('auto-json-copy-btn').addEventListener('click', onScriptJsonCopy);
+    $('auto-json-close-btn').addEventListener('click', closeJsonDialog);
+    $('auto-json-dialog').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeJsonDialog(); });
+    $('auto-json-apply-btn').addEventListener('click', () => {
+        const problem = importScriptJson($('auto-json-text').value);
+        if (problem) setStatus('auto-json-status', 'error', problem);
+    });
     $('auto-script-decide-btn').addEventListener('click', onScriptDecide);
     const list = $('auto-script-list');
     list.addEventListener('input', onScriptFieldChange);
@@ -1129,6 +1243,7 @@ function bindEvents() {
     // 右ペイン: 画像生成
     document.querySelectorAll('input[name="auto-imggen-engine"]').forEach((r) => r.addEventListener('change', () => {
         saveAiSettings({ imageEngine: checkedValue('auto-imggen-engine') });   // エンジンの選択だけは即時に保存する
+        openEngineFold(checkedValue('auto-imggen-engine'));
         refreshTranslateButtons();   // 🌐はローカル（Workflow Studio）のときだけ
     }));
     attachTranslateButton($('auto-img-prompt'), { visible: () => loadAiSettings().imageEngine !== 'gemini' });

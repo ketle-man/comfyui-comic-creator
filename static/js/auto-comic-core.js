@@ -102,4 +102,18 @@ function pickNanobananaResolution(aspectRatio) {
     return { width: best.width, height: best.height };
 }
 
-export { mapScriptPageToPanels, pickSdxlResolution, pickNanobananaResolution };
+/**
+ * 面積をほぼ保ったまま、コマの縦横比に合わせたサイズを返す（極端に細長いコマは 1:2.5 までに抑える）。
+ * @param {number} width 設定のサイズ
+ * @param {number} height 設定のサイズ
+ * @param {number} aspectRatio コマのwidth/height
+ * @param {number} step 幅・高さの刻み
+ */
+function fitSizeToAspect(width, height, aspectRatio, step) {
+    const ratio = Math.min(2.5, Math.max(1 / 2.5, aspectRatio > 0 ? aspectRatio : 1));
+    const area = width * height;
+    const snap = (v) => Math.max(step, Math.round(v / step) * step);
+    return { width: snap(Math.sqrt(area * ratio)), height: snap(Math.sqrt(area / ratio)) };
+}
+
+export { mapScriptPageToPanels, pickSdxlResolution, pickNanobananaResolution, fitSizeToAspect };

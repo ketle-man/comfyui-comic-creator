@@ -242,6 +242,46 @@ export function parseScriptResponse(raw) {
 }
 
 // ============================================
+// 脚本のJSONファイル（取り込み・書き出し。LLMは使わない）
+// ============================================
+
+export const SCRIPT_FORMAT = 'comic-creator-script';
+
+// 空の項目（未割り当ての画像・自動のキャラ参照・空のセリフ）は省き、人が読み書きしやすい形にする
+export function scriptToJson(script) {
+    const pages = script.pages.map((p) => ({
+        panels: p.panels.map((pn) => ({
+            importance: pn.importance,
+            action: pn.action,
+            dialogues: pn.dialogues.filter((d) => d.text || d.character).map((d) => ({ character: d.character, text: d.text, bubbleType: d.bubbleType })),
+            ...(pn.imageUrl ? { imageUrl: pn.imageUrl } : {}),
+            ...(pn.charRefId ? { charRefId: pn.charRefId } : {}),
+        })),
+    }));
+    return JSON.stringify({ format: SCRIPT_FORMAT, version: 1, pages }, null, 2);
+}
+
+// 人が用意したJSONの読み取り。LLMの返答用の parseScriptResponse と違い、壊れたJSONを推測で直さない
+// （途中までの脚本や読み違えた脚本を、成功として取り込まないため）。```json の囲みは外す。
+// 戻り値: { script } | { error: 'syntax' | 'noPanels', detail }
+export function parseScriptJson(raw) {
+    const text = String(raw ?? '').replace(/^\uFEFF/, '').trim();
+    const fence = text.match(/^```(?:json)?\s*([\s\S]*?)```$/i);
+    let data;
+    try {
+        data = JSON.parse(fence ? fence[1] : text);
+    } catch (e) {
+        return { error: 'syntax', detail: e.message };
+    }
+    const script = normalizeScript(data);
+    const hasContent = script?.pages.some((p) => p.panels.some((pn) => pn.action || pn.dialogues.some((d) => d.text)));
+    if (!hasContent) return { error: 'noPanels', detail: '' };
+    // 画像は、この ComfyUI の output/cc_auto/ にあるものだけを引き継ぐ（外部のURLは読み込まない）
+    for (const p of script.pages) for (const pn of p.panels) if (!/^\/ccc_auto_output\/[^/\\]+$/.test(pn.imageUrl)) pn.imageUrl = '';
+    return { script };
+}
+
+// ============================================
 // プロンプト
 // ============================================
 

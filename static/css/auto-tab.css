@@ -1003,3 +1003,35 @@ input[type="number"].auto-size-input {
     box-shadow: -4px 0 16px rgba(0, 0, 0, 0.5);
   }
 }
+
+/* 工程バー */
+.auto-steps { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+.auto-step {
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  padding: 2px 10px;
+  cursor: pointer;
+}
+.auto-step:hover { background: var(--hover-color); }
+.auto-step:not(:last-child)::after { content: '›'; margin-left: 8px; opacity: 0.6; }
+.auto-step.done { color: #81c784; border-color: #81c784; }
+.auto-step.done::before { content: '✓ '; }
+
+/* 折りたたみ */
+.auto-fold { display: block; }
+.auto-fold > summary { cursor: pointer; }
+.auto-fold > .auto-row, .auto-fold > .auto-check, .auto-fold > .auto-hint { margin-top: 6px; }
+
+.auto-script-toolbar { flex-wrap: wrap; }
+.auto-json-text { font-family: monospace; min-height: 280px; }
+
+/* 画像の一括生成 */
+.alo-batch { flex-wrap: wrap; }
+#alo-batch-progress { min-width: 120px; height: 10px; }
+#alo-canvas .alo-panel-image { pointer-events: none; }
+#alo-canvas .alo-panel-num { stroke: #fff; stroke-width: 3px; paint-order: stroke; vector-effect: non-scaling-stroke; }
+#alo-canvas .alo-panel-rect.drawing { stroke: #ff9800; stroke-width: 4; animation: alo-drawing 1.2s ease-in-out infinite alternate; }
+@keyframes alo-drawing { to { stroke-opacity: 0.25; } }

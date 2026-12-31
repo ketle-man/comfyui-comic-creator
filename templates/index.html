@@ -1640,6 +1640,14 @@
               <div class="comfyui-subtab-nav">
                 <button class="comfyui-subtab-btn active" data-auto-subtab="story" data-i18n="auto.subtabStory">ストーリー・脚本</button>
                 <button class="comfyui-subtab-btn" data-auto-subtab="layout" data-i18n="auto.subtabLayout">オートレイアウト</button>
+                <!-- 工程バー（28-auto-tab.js の renderSteps） -->
+                <div id="auto-steps" class="auto-steps" role="group" data-i18n-title="auto.stepsTitle" title="制作の流れ。押すとその工程を開きます">
+                  <button type="button" class="auto-step" data-auto-step="story"><span data-i18n="auto.tabStory">ストーリー</span></button>
+                  <button type="button" class="auto-step" data-auto-step="script"><span data-i18n="auto.tabScript">脚本</span></button>
+                  <button type="button" class="auto-step" data-auto-step="layout"><span data-i18n="auto.stepLayout">コマ割り</span></button>
+                  <button type="button" class="auto-step" data-auto-step="images"><span data-i18n="alo.propImage">画像</span><span id="auto-step-image-count"></span></button>
+                  <button type="button" class="auto-step" data-auto-step="finish"><span data-i18n="auto.stepFinish">仕上げ・出力</span></button>
+                </div>
               </div>
 
               <!-- サブタブ: ストーリー・脚本 -->
@@ -1673,6 +1681,12 @@
                         <button id="auto-script-create-btn" class="btn primary" data-i18n="auto.scriptCreateBtn">ストーリーから脚本を作成</button>
                         <button id="auto-script-add-page-btn" class="btn secondary" data-i18n="auto.scriptAddPage">＋ ページを追加</button>
                         <button id="auto-script-decide-btn" class="btn secondary" data-i18n="auto.scriptDecideBtn" data-i18n-title="auto.scriptDecideTitle" style="display:none">意思決定モデルで推定</button>
+                        <span class="auto-grow"></span>
+                        <button id="auto-json-import-btn" class="btn small secondary" data-i18n="auto.jsonImport" data-i18n-title="auto.jsonImportTitle" title="脚本のJSONファイルを読み込みます（AIは使いません）">JSONを読み込む</button>
+                        <button id="auto-json-paste-btn" class="btn small secondary" data-i18n="auto.jsonPaste">JSONを貼り付け</button>
+                        <button id="auto-json-export-btn" class="btn small secondary" data-i18n="auto.jsonExport">JSONを書き出す</button>
+                        <button id="auto-json-copy-btn" class="btn small secondary" data-i18n="auto.jsonCopy">JSONをコピー</button>
+                        <input id="auto-json-file" type="file" accept=".json,application/json" style="display:none" />
                       </div>
                       <div id="auto-script-status" class="auto-status" role="status"></div>
                       <details id="auto-raw-output" class="auto-raw-output" style="display:none">
@@ -1766,7 +1780,9 @@
                       </div>
                       <div class="auto-row"><span class="auto-label auto-label-fixed" data-i18n="alo.gap">コマ間余白(px)</span><input id="alo-gap" type="number" min="0" step="1" class="comfyui-input auto-grow" /></div>
 
-                      <div class="auto-row"><span class="auto-set-title auto-grow" data-i18n="alo.marginSection">外側余白</span>
+                      <details class="auto-fold">
+                      <summary class="auto-set-title" data-i18n="alo.marginSection">外側余白</summary>
+                      <div class="auto-row">
                         <label class="auto-check"><input type="checkbox" id="alo-margin-uniform" /> <span data-i18n="alo.marginUniform">均等</span></label>
                       </div>
                       <div class="auto-row alo-margin-row">
@@ -1777,6 +1793,7 @@
                         <span class="alo-margin-label" data-i18n="alo.marginLeft">左</span><input id="alo-margin-left" type="number" min="0" step="10" class="comfyui-input alo-margin-input" />
                         <span class="alo-margin-label" data-i18n="alo.marginRight">右</span><input id="alo-margin-right" type="number" min="0" step="10" class="comfyui-input alo-margin-input" />
                       </div>
+                      </details>
 
                       <div class="auto-row">
                         <button id="alo-generate-btn" class="btn primary auto-grow" data-i18n="alo.generateBtn">生成（全ページ）</button>
@@ -1826,6 +1843,16 @@
                       <button id="alo-page-next-btn" class="btn small secondary">▶</button>
                       <span id="alo-panel-count-label" class="auto-label"></span>
                     </div>
+                    <!-- 画像の一括生成 -->
+                    <div class="auto-row alo-batch">
+                      <span class="auto-label" data-i18n="alo.batchTitle">画像を一括生成</span>
+                      <button class="btn small secondary" data-alo-batch="page" data-i18n="alo.batchPage">このページ</button>
+                      <button class="btn small secondary" data-alo-batch="all" data-i18n="alo.batchAll">全ページ</button>
+                      <button class="btn small primary" data-alo-batch="missing" data-i18n="alo.batchMissing">画像のないコマだけ</button>
+                      <button id="alo-batch-cancel-btn" class="btn small danger" data-i18n="alo.batchCancel" style="display:none">生成を中止</button>
+                      <progress id="alo-batch-progress" class="auto-grow" value="0" max="1" style="display:none"></progress>
+                    </div>
+                    <div id="alo-batch-status" class="auto-status" role="status"></div>
                     <div id="alo-canvas-wrap" class="alo-canvas-wrap">
                       <svg id="alo-canvas" xmlns="http://www.w3.org/2000/svg"></svg>
                     </div>
@@ -3021,7 +3048,7 @@
 
             <div class="auto-set-section">
               <div class="auto-set-title" data-i18n="auto.setImageGen">画像生成</div>
-              <div class="auto-set-sub" data-i18n="auto.setImgLocal">ローカル（Workflow Studio）</div>
+              <details class="auto-fold" data-img-engine="local"><summary class="auto-set-sub" data-i18n="auto.setImgLocal">ローカル（Workflow Studio）</summary>
               <label class="auto-check"><input id="auto-img-wf-enabled" type="checkbox" /> <span data-i18n="auto.setImgUseWorkflow">専用ワークフローを使う</span></label>
               <div class="auto-row">
                 <select id="auto-img-wf-select" class="comfyui-select auto-grow"></select>
@@ -3038,7 +3065,8 @@
                 <input id="auto-img-negative" type="text" class="comfyui-input" />
               </div>
               <p class="auto-hint" data-i18n="auto.setImgLocalHint">専用ワークフローを使わない場合は、Workflow Studioタブにロード中のワークフローを使います。</p>
-              <div class="auto-set-sub" data-i18n="auto.setImgGemini">Gemini（Nanobanana）</div>
+              </details>
+              <details class="auto-fold" data-img-engine="gemini"><summary class="auto-set-sub" data-i18n="auto.setImgGemini">Gemini（Nanobanana）</summary>
               <div class="auto-row">
                 <label class="auto-label auto-label-fixed" for="auto-img-gemini-model" data-i18n="auto.setImgModel">モデル</label>
                 <select id="auto-img-gemini-model" class="comfyui-select auto-grow">
@@ -3067,7 +3095,8 @@
                   <option value="4K">4K</option>
                 </select>
               </div>
-              <div class="auto-set-sub" data-i18n="auto.setImgMoss">MOSS-Image</div>
+              </details>
+              <details class="auto-fold" data-img-engine="moss"><summary class="auto-set-sub" data-i18n="auto.setImgMoss">MOSS-Image</summary>
               <div class="auto-row">
                 <label class="auto-label auto-label-fixed" data-i18n="auto.setImgSize">サイズ（幅×高さ）</label>
                 <input id="auto-img-moss-width" type="number" min="256" max="4096" step="16" class="comfyui-input auto-size-input" />
@@ -3075,6 +3104,7 @@
                 <input id="auto-img-moss-height" type="number" min="256" max="4096" step="16" class="comfyui-input auto-size-input" />
               </div>
               <p class="auto-hint" data-i18n="auto.setImgMossHint">モデル・LoRA・ステップ数・CFG・シードは MOSS-Image タブの設定を使います。キャラ参照（SnapRef Moss）は、コマのセリフの話者名とキャラ参照の名前が一致したキャラを使います（オートレイアウトのコマのプロパティで変更できます）。白黒・外見の説明の扱いは MOSS-Image タブのキャラ参照欄の設定に従います。</p>
+              </details>
             </div>
 
             <div class="auto-set-section">
@@ -3244,6 +3274,20 @@
           <button id="auto-theme-close-btn" class="btn secondary" data-i18n="common.close">閉じる</button>
           <button id="auto-sample-btn" class="btn secondary" data-i18n="auto.sampleBtn">サンプル</button>
           <button id="auto-create-btn" class="btn primary" data-i18n="auto.createBtn">作成</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 脚本のJSONを貼り付けて取り込むダイアログ -->
+    <div id="auto-json-dialog" class="text-dialog-overlay" style="display:none;">
+      <div class="text-dialog auto-theme-dialog">
+        <div class="text-dialog-header" data-i18n="auto.jsonPaste">JSONを貼り付け</div>
+        <textarea id="auto-json-text" class="comfyui-textarea auto-theme auto-json-text" spellcheck="false" placeholder='{ "pages": [ { "panels": [ { "importance": "High", "action": "…", "dialogues": [ { "character": "…", "text": "…", "bubbleType": "speech" } ] } ] } ] }'></textarea>
+        <p class="auto-hint" data-i18n="auto.jsonHint">重要度は High / Medium / Low、フキダシは speech / thought / shout / narrator です。いまの脚本は置き換わります。</p>
+        <div id="auto-json-status" class="auto-status" role="status"></div>
+        <div class="text-dialog-buttons">
+          <button id="auto-json-close-btn" class="btn secondary" data-i18n="common.close">閉じる</button>
+          <button id="auto-json-apply-btn" class="btn primary" data-i18n="auto.jsonApply">脚本に取り込む</button>
         </div>
       </div>
     </div>
