@@ -123,7 +123,7 @@ export function initVramSettings() {
     if (_settingsInited) return;
     _settingsInited = true;
 
-    const setStatus = (text, color) => { if (statusEl) { statusEl.textContent = text; statusEl.style.color = color || '#888'; } };
+    const setStatus = (text, color) => { if (statusEl) { statusEl.textContent = text; statusEl.style.color = color || 'var(--text-dim)'; } };
     modeSel.addEventListener('change', () => {
         saveVramSettings({ mode: modeSel.value });
         targetInput.disabled = modeSel.value !== 'auto';
@@ -140,9 +140,9 @@ export function initVramSettings() {
         setStatus(t('vram.unloading'));
         try {
             const d = await requestVramPrepare('all');
-            setStatus(describeVramResult(d), d.failed.length ? '#e0a040' : '#6c6');
+            setStatus(describeVramResult(d), d.failed.length ? 'var(--warn-text)' : 'var(--ok-text)');
         } catch (e) {
-            setStatus(t('vram.prepareFailed', e.message || String(e)), '#e66');
+            setStatus(t('vram.prepareFailed', e.message || String(e)), 'var(--err-text)');
         } finally {
             unloadBtn.disabled = false;
         }

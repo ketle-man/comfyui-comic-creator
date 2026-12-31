@@ -84,7 +84,7 @@
   border: 1px solid var(--border-color);
   border-radius: 6px;
   padding: 10px;
-  background: rgba(255, 255, 255, 0.02);
+  background: rgba(var(--tint), 0.02);
 }
 
 .auto-pane-center,
@@ -115,8 +115,8 @@ input[type="number"].auto-size-input {
   flex: 1;
   box-sizing: border-box;
   resize: none;
-  background: #111;
-  color: #fff;
+  background: var(--field-bg);
+  color: var(--field-text);
   border: 1px solid var(--border-color);
   border-radius: 4px;
   padding: 8px;
@@ -163,15 +163,15 @@ input[type="number"].auto-size-input {
 }
 
 .auto-status.error {
-  color: #e57373;
+  color: var(--err-text);
 }
 
 .auto-status.ok {
-  color: #81c784;
+  color: var(--ok-text);
 }
 
 .auto-status.busy {
-  color: #64b5f6;
+  color: var(--info-text);
 }
 
 /* 中央ペイン */
@@ -191,8 +191,8 @@ input[type="number"].auto-size-input {
   min-height: 0;
   box-sizing: border-box;
   resize: none;
-  background: #111;
-  color: #fff;
+  background: var(--field-bg);
+  color: var(--field-text);
   border: 1px solid var(--border-color);
   border-radius: 4px;
   padding: 10px;
@@ -251,11 +251,11 @@ input[type="number"].auto-size-input {
 .auto-page-title {
   font-weight: bold;
   font-size: 13px;
-  color: #64b5f6;
+  color: var(--info-text);
 }
 
 .auto-panel {
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(var(--tint), 0.04);
   border-radius: 6px;
   padding: 8px;
   display: flex;
@@ -271,8 +271,8 @@ input[type="number"].auto-size-input {
 .auto-panel textarea,
 .auto-panel input[type="text"],
 .auto-panel select {
-  background: #111;
-  color: #fff;
+  background: var(--field-bg);
+  color: var(--field-text);
   border: 1px solid var(--border-color);
   border-radius: 4px;
   padding: 4px 6px;
@@ -309,12 +309,12 @@ input[type="number"].auto-size-input {
 }
 
 .auto-mini-btn:hover {
-  color: #fff;
+  color: var(--strong-text);
   background: var(--hover-color);
 }
 
 .auto-mini-btn.danger:hover {
-  color: #e57373;
+  color: var(--err-text);
 }
 
 .auto-empty {
@@ -399,13 +399,13 @@ input[type="number"].auto-size-input {
 }
 
 .auto-chat-msg.user {
-  background: rgba(0, 120, 212, 0.18);
+  background: color-mix(in srgb, var(--primary-color) 18%, transparent);
   align-self: flex-end;
   max-width: 92%;
 }
 
 .auto-chat-msg.assistant {
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(var(--tint), 0.06);
   align-self: flex-start;
   max-width: 100%;
 }
@@ -430,8 +430,8 @@ input[type="number"].auto-size-input {
   width: 100%;
   box-sizing: border-box;
   resize: none;
-  background: #111;
-  color: #fff;
+  background: var(--field-bg);
+  color: var(--field-text);
   border: 1px solid var(--border-color);
   border-radius: 4px;
   padding: 6px 8px;
@@ -535,7 +535,7 @@ input[type="number"].auto-size-input {
 .alo-tool-btn.active {
   background-color: var(--primary-color);
   border-color: var(--primary-color);
-  color: #fff;
+  color: var(--on-primary);
 }
 
 .alo-canvas-wrap {
@@ -607,7 +607,7 @@ input[type="number"].auto-size-input {
   object-fit: contain;
   border: 1px solid var(--border-color);
   border-radius: 4px;
-  background: #111;
+  background: var(--field-bg);
 }
 
 /* 外側余白（上下左右）: ラベルが1文字なので auto-label-fixed（84px）だと
@@ -745,7 +745,7 @@ input[type="number"].auto-size-input {
 }
 
 #ai-panel-settings-btn.active {
-  color: #fff;
+  color: var(--on-primary);
   border-color: var(--primary-color);
 }
 
@@ -978,11 +978,11 @@ input[type="number"].auto-size-input {
 }
 
 .ai-step.failed summary {
-  color: #e57373;
+  color: var(--err-text);
 }
 
 #ai-panel-toggle.active {
-  color: #fff;
+  color: var(--on-primary);
   border-color: var(--primary-color);
 }
 
@@ -1017,7 +1017,7 @@ input[type="number"].auto-size-input {
 }
 .auto-step:hover { background: var(--hover-color); }
 .auto-step:not(:last-child)::after { content: '›'; margin-left: 8px; opacity: 0.6; }
-.auto-step.done { color: #81c784; border-color: #81c784; }
+.auto-step.done { color: var(--ok-text); border-color: var(--ok-text); }
 .auto-step.done::before { content: '✓ '; }
 
 /* 折りたたみ */

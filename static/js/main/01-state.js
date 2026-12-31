@@ -42,6 +42,8 @@ import { initAiPanel, refreshAiPanel } from './31-ai-panel.js';
 import { initVramSettings } from '../vram-prepare.js';
 import { initPromptTranslateSettings } from '../prompt-translate.js';
 import { initMcpSettings } from '../mcp-settings.js';
+import { initThemeSettings } from '../theme.js';
+import { applyTabLayout, initTabLayoutSettings, startTab } from '../tab-layout.js';
 import { applyMossAssetPanel, renderMossLayoutAssets } from '../moss-layout-assets.js';
 import { initSubPanelTool } from './24-sub-panels.js';
 import { initSplitPanelTool } from './24a-panel-split.js';
@@ -156,6 +158,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         console.log('Plugin Initializing...');
         applyI18nToHtml();
         initI18nSettings();
+        initThemeSettings();
+        applyTabLayout();
+        initTabLayoutSettings();
         // db はモジュールスコープに閉じているため、_setDb() 経由でのみ更新できる（このファイルからの直接再代入は不可）
         _setDb(await openDB());
         console.log('DB connected');
@@ -182,6 +187,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         initNanobananaTab();
         initAiPanel();
         _initEditTabTrigger();
+        // 表示している先頭のタブを開く（準備中にユーザーが別のタブを押していたら、そのまま）
+        const first = startTab();
+        if (first !== 'output' && document.querySelector('.tab-btn.active')?.dataset.tab === 'output') await switchTab(first);
         console.log('Plugin Initialized');
     } catch (e) {
         console.error('Initialization error:', e);

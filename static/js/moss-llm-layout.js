@@ -211,7 +211,7 @@ async function loadModelList() {
     } catch (e) {
         sel.innerHTML = '';
         renderGeminiThinking();
-        setStatus(t('mossAi.modelsFailed', e.message || String(e)), '#e66');
+        setStatus(t('mossAi.modelsFailed', e.message || String(e)), 'var(--err-text)');
     }
 }
 
@@ -221,10 +221,10 @@ let _busy = false;
 async function onCreate() {
     if (_busy) return;
     const instr = ($('moss-ai-instruction')?.value || '').trim();
-    if (!instr) { setStatus(t('mossAi.noInstruction'), '#e0a040'); return; }
+    if (!instr) { setStatus(t('mossAi.noInstruction'), 'var(--warn-text)'); return; }
     const settings = chatSettings();
     const invalid = validateAiSettings(settings);
-    if (invalid) { setStatus(t('mossAi.noModel'), '#e0a040'); return; }
+    if (invalid) { setStatus(t('mossAi.noModel'), 'var(--warn-text)'); return; }
     const cur = await getMossLayoutSnapshot();
     if (await mossLayoutHasItems() && !confirm(t('mossAi.confirmReplace'))) return;
 
@@ -232,8 +232,8 @@ async function onCreate() {
     const btn = $('moss-ai-create-btn');
     if (btn) btn.disabled = true;
     const t0 = performance.now();
-    const timer = setInterval(() => setStatus(t('mossAi.running', Math.round((performance.now() - t0) / 1000)), '#8cf'), 1000);
-    setStatus(t('mossAi.running', 0), '#8cf');
+    const timer = setInterval(() => setStatus(t('mossAi.running', Math.round((performance.now() - t0) / 1000)), 'var(--info-text)'), 1000);
+    setStatus(t('mossAi.running', 0), 'var(--info-text)');
     try {
         const messages = [
             { role: 'system', content: SYSTEM_PROMPT },
@@ -246,7 +246,7 @@ async function onCreate() {
             W: cur.W, H: cur.H, writingVertical: cur.writingVertical,
             items: layout.items, prompt: layout.prompt || cur.prompt,
         });
-        setStatus(t('mossAi.done', layout.items.length, Math.round((performance.now() - t0) / 1000)), '#6c6');
+        setStatus(t('mossAi.done', layout.items.length, Math.round((performance.now() - t0) / 1000)), 'var(--ok-text)');
         // ローカル LLM は VRAM を空けておく（続けて MOSS で生成すると VRAM が重なるため。失敗しても無視）
         if (settings.engine === 'local') {
             const url = (settings.backendUrl || getBackendDefaultUrl(settings.backend)).replace(/\/+$/, '');
@@ -254,7 +254,7 @@ async function onCreate() {
         }
     } catch (e) {
         console.error('[mossAi]', e);
-        setStatus(t('mossAi.failed', e.message || String(e)), '#e66');
+        setStatus(t('mossAi.failed', e.message || String(e)), 'var(--err-text)');
     } finally {
         clearInterval(timer);
         _busy = false;

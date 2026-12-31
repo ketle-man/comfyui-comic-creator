@@ -925,7 +925,7 @@ function _initPose3dEditorSetting() {
         if (sel.value !== 'vps') { statusEl.textContent = ''; return; }
         const ok = await _vpsCheckAvailable();
         statusEl.textContent = t(ok ? 'settings.vpsFound' : 'settings.vpsNotFound');
-        statusEl.style.color = ok ? '#4caf50' : '#e57373';
+        statusEl.style.color = ok ? 'var(--ok-text)' : 'var(--err-text)';
     };
     sel.addEventListener('change', () => { _pose3dSetEditorEngine(sel.value); refresh(); });
     refresh();

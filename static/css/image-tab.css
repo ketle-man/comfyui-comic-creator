@@ -73,7 +73,7 @@
 .ie-tool-btn.active {
     background: var(--it-primary);
     border-color: var(--it-primary);
-    color: #fff;
+    color: var(--on-primary);
 }
 
 /* =============================================
@@ -108,7 +108,7 @@
 .it-btn-primary {
     background: var(--it-primary);
     border-color: var(--it-primary);
-    color: #fff;
+    color: var(--on-primary);
 }
 
 .it-btn-primary:hover {
@@ -194,7 +194,7 @@
 
 .ie-opt-active {
     background: var(--it-primary) !important;
-    color: #fff !important;
+    color: var(--on-primary) !important;
     border-color: var(--it-primary) !important;
 }
 

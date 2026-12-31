@@ -106,7 +106,7 @@
 
 /* フィールドスタイル */
 .comfyui-field-group {
-  background-color: rgba(255, 255, 255, 0.03);
+  background-color: rgba(var(--tint), 0.03);
   padding: 12px;
   border-radius: 6px;
   margin-bottom: 15px;
@@ -117,7 +117,7 @@
   margin: 0 0 10px 0;
   font-size: 13px;
   color: #aaa;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  border-bottom: 1px solid rgba(var(--tint), 0.05);
   padding-bottom: 5px;
 }
 
@@ -175,7 +175,7 @@
 }
 
 .comfyui-seed-panel {
-  background-color: rgba(255, 255, 255, 0.05);
+  background-color: rgba(var(--tint), 0.05);
   padding: 10px;
   border-radius: 4px;
   margin-top: 10px;
@@ -198,7 +198,7 @@
 .moss-handle[data-h="sw"] { left: -6px; bottom: -6px; cursor: nesw-resize; }
 .moss-handle[data-h="se"] { right: -6px; bottom: -6px; cursor: nwse-resize; }
 .moss-panel-row { display: flex; gap: 6px; align-items: flex-start; margin-bottom: 6px; }
-.moss-panel-row textarea { flex: 1; background: #111; color: #fff; box-sizing: border-box; }
+.moss-panel-row textarea { flex: 1; background: var(--field-bg); color: var(--field-text); box-sizing: border-box; }
 
 /* ── MOSS-Image タブ: 3カラム（レイアウト | 設定 | 生成・結果） ── */
 .moss-settings-col {
@@ -261,11 +261,11 @@
 .ocr-class-row { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .ocr-class-chk { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; cursor: pointer; border-left: 3px solid var(--ocr-c); padding-left: 4px; }
 .ocr-list { max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
-.ocr-row { display: flex; gap: 4px; align-items: flex-start; padding: 3px; border-left: 3px solid var(--ocr-c, #4caf50); background: rgba(255,255,255,0.04); }
-.ocr-row.selected { background: rgba(255,255,255,0.12); }
+.ocr-row { display: flex; gap: 4px; align-items: flex-start; padding: 3px; border-left: 3px solid var(--ocr-c, #4caf50); background: rgba(var(--tint), 0.04); }
+.ocr-row.selected { background: rgba(var(--tint), 0.12); }
 .ocr-row .ocr-no { min-width: 20px; font-size: 11px; color: #aaa; padding-top: 4px; }
-.ocr-row select { width: 92px; flex-shrink: 0; background: #111; color: #fff; font-size: 11px; }
-.ocr-row textarea { flex: 1; min-width: 0; background: #111; color: #fff; font-size: 12px; box-sizing: border-box; resize: vertical; }
+.ocr-row select { width: 92px; flex-shrink: 0; background: var(--field-bg); color: var(--field-text); font-size: 11px; }
+.ocr-row textarea { flex: 1; min-width: 0; background: var(--field-bg); color: var(--field-text); font-size: 12px; box-sizing: border-box; resize: vertical; }
 .ocr-table-sum { flex: 1; min-width: 0; font-size: 12px; display: flex; flex-direction: column; gap: 4px; }
 .ocr-table-sum .ocr-actions { flex-wrap: wrap; }
 .ocr-table-sum .btn { padding: 3px 6px; font-size: 11px; }
@@ -278,7 +278,7 @@
 .ocr-table-foot { border-top: 1px solid var(--border-color); }
 .ocr-table-msg { flex: 1; min-width: 60px; }
 .ocr-table-body { flex: 1; min-height: 0; display: flex; gap: 10px; padding: 0 16px 8px; }
-.ocr-table-crop, .ocr-table-edit { flex: 1; min-width: 0; overflow: auto; background: #111; }
+.ocr-table-crop, .ocr-table-edit { flex: 1; min-width: 0; overflow: auto; background: var(--field-bg); }
 .ocr-table-crop img { display: block; width: 100%; height: auto; }
 .ocr-table-edit table { border-collapse: collapse; width: 100%; }
 .ocr-table-edit td { border: 1px solid #666; padding: 1px; min-width: 60px; height: 1px; }
@@ -286,7 +286,7 @@
 .ocr-table-edit td.fixed textarea { text-decoration: underline dotted #4fd8ff; }
 .ocr-table-edit td.other textarea { text-decoration: underline wavy #ff9f43; }
 .ocr-table-edit td.sel { outline: 2px solid #4fd8ff; outline-offset: -2px; }
-.ocr-table-edit textarea { display: block; width: 100%; min-width: 0; box-sizing: border-box; background: transparent; color: #fff; border: 0; font: inherit; font-size: 12px; line-height: 1.4; padding: 2px 4px; resize: none; overflow: hidden; }
+.ocr-table-edit textarea { display: block; width: 100%; min-width: 0; box-sizing: border-box; background: transparent; color: var(--field-text); border: 0; font: inherit; font-size: 12px; line-height: 1.4; padding: 2px 4px; resize: none; overflow: hidden; }
 .ocr-actions { display: flex; gap: 6px; margin-top: 6px; }
 /* 上部の操作バー: スクロールしても隠れないよう固定する（-20px はスクロール領域の内側余白の分） */
 .ocr-topbar { position: sticky; top: -20px; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; margin-bottom: 8px; background: var(--bg-secondary, #2d2d2d); border: 1px solid var(--border-color); border-radius: 6px; }
@@ -295,7 +295,7 @@
 .ocr-topbar-mode select { width: auto; max-width: 200px; }
 .ocr-topbar-msg { flex: 1 1 150px; min-width: 0; }
 #ocr-progress { font-size: 13px; min-height: 18px; overflow-wrap: anywhere; max-height: 72px; overflow-y: auto; }
-#ocr-mode-hint { font-size: 11px; color: #888; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#ocr-mode-hint { font-size: 11px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #ocr-tab .stage-viewport { height: clamp(360px, calc(100vh - 325px), 1400px); }   /* バーの分だけ低くする */
 #ocr-tab .ocr-image-col { flex: 1; min-width: 0; }
 
@@ -314,7 +314,7 @@
 
 /* ── MOSS-Image: アセットペイン「L（レイアウト）」と開閉（moss-layout-assets.js） ── */
 .asset-collapse-btn { background: none; border: 1px solid var(--border-color); color: var(--text-color); font-size: 12px; cursor: pointer; padding: 2px 6px; border-radius: 4px; line-height: 1.2; }
-.asset-collapse-btn:hover { background-color: rgba(255, 255, 255, 0.1); }
+.asset-collapse-btn:hover { background-color: rgba(var(--tint), 0.1); }
 .asset-panel.collapsed { width: 34px; }
 .asset-panel.collapsed .asset-panel-header { padding: 8px 4px; justify-content: center; }
 .asset-panel.collapsed .asset-panel-tabs,
@@ -323,7 +323,7 @@
 /* アセットペインを開いている間は右端の生成列を隠して、エディタの幅を確保する */
 #moss-tab.moss-assets-open .comfyui-right-col { display: none; }
 .moss-layout-asset-save { display: flex; gap: 6px; padding: 10px 10px 4px; }
-.moss-layout-asset-save input { flex: 1; min-width: 0; background: #111; color: #fff; border: 1px solid var(--border-color); border-radius: 4px; padding: 4px 6px; font-size: 12px; }
+.moss-layout-asset-save input { flex: 1; min-width: 0; background: var(--field-bg); color: var(--field-text); border: 1px solid var(--border-color); border-radius: 4px; padding: 4px 6px; font-size: 12px; }
 .moss-layout-asset-status { font-size: 11px; padding: 0 10px; min-height: 1.2em; }
 /* 一覧（.page-thumb-grid は縦並びの flex）の中でカードが縮んで名前の行が切れないようにする */
 .moss-layout-card { flex-shrink: 0; }

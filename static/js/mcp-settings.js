@@ -119,7 +119,7 @@ function snippets(token) {
 
 function setStatus(text, color) {
     const el = $('settings-mcp-status');
-    if (el) { el.textContent = text || ''; el.style.color = color || '#888'; }
+    if (el) { el.textContent = text || ''; el.style.color = color || 'var(--text-dim)'; }
 }
 
 function render() {
@@ -147,7 +147,7 @@ export async function initMcpSettings() {
     try {
         _status = await api('/api/ccc/mcp/status');
     } catch (e) {
-        setStatus(t('mcp.loadError', e.message), '#e66');
+        setStatus(t('mcp.loadError', e.message), 'var(--err-text)');
         return;
     }
     render();
@@ -159,10 +159,10 @@ export async function initMcpSettings() {
         try {
             _status = await api('/api/ccc/mcp/config', { [key]: value });
             render();
-            setStatus(t(key === 'enabled' ? (value ? 'mcp.enabledOn' : 'mcp.enabledOff') : 'mcp.saved'), '#6c6');
+            setStatus(t(key === 'enabled' ? (value ? 'mcp.enabledOn' : 'mcp.enabledOff') : 'mcp.saved'), 'var(--ok-text)');
         } catch (e) {
             el.checked = !value;
-            setStatus(e.cancelled ? e.message : t('mcp.saveError', e.message), e.cancelled ? '#888' : '#e66');
+            setStatus(e.cancelled ? e.message : t('mcp.saveError', e.message), e.cancelled ? 'var(--text-dim)' : 'var(--err-text)');
         }
     };
     $('settings-mcp-enabled').addEventListener('change', (e) => saveFlag('enabled', e.target));
@@ -174,16 +174,16 @@ export async function initMcpSettings() {
             else await fetchToken('show');
             render();
         } catch (e) {
-            setStatus(t('mcp.loadError', e.message), '#e66');
+            setStatus(t('mcp.loadError', e.message), 'var(--err-text)');
         }
     });
     $('settings-mcp-token-copy').addEventListener('click', async () => {
         try {
             await copyText(_token || await fetchToken('show'));
             render();
-            setStatus(t('mcp.copied'), '#6c6');
+            setStatus(t('mcp.copied'), 'var(--ok-text)');
         } catch (e) {
-            setStatus(e.message === 'copy' ? t('mcp.copyFailed') : e.message, '#e66');
+            setStatus(e.message === 'copy' ? t('mcp.copyFailed') : e.message, 'var(--err-text)');
         }
     });
     $('settings-mcp-token-regen').addEventListener('click', async () => {
@@ -191,9 +191,9 @@ export async function initMcpSettings() {
         try {
             await fetchToken('regenerate');
             render();
-            setStatus(t('mcp.regenerated'), '#6c6');
+            setStatus(t('mcp.regenerated'), 'var(--ok-text)');
         } catch (e) {
-            setStatus(e.cancelled ? e.message : t('mcp.saveError', e.message), e.cancelled ? '#888' : '#e66');
+            setStatus(e.cancelled ? e.message : t('mcp.saveError', e.message), e.cancelled ? 'var(--text-dim)' : 'var(--err-text)');
         }
     });
     document.querySelectorAll('#settings-mcp [data-mcp-copy]').forEach((btn) => {
@@ -202,9 +202,9 @@ export async function initMcpSettings() {
                 const tok = _token || await fetchToken('show');
                 await copyText(snippets(tok)[btn.dataset.mcpCopy]);
                 render();
-                setStatus(t('mcp.copiedWithToken'), '#6c6');
+                setStatus(t('mcp.copiedWithToken'), 'var(--ok-text)');
             } catch (e) {
-                setStatus(e.message === 'copy' ? t('mcp.copyFailed') : e.message, '#e66');
+                setStatus(e.message === 'copy' ? t('mcp.copyFailed') : e.message, 'var(--err-text)');
             }
         });
     });

@@ -220,7 +220,7 @@ function renderV4Rows(available, cur) {
                 const on = refs.includes(c);
                 return `<label class="comfyui-checkbox-label" style="display:inline-flex; align-items:center; gap:4px; margin-right:10px; font-size:12px; cursor:pointer;"><input type="checkbox" data-multi-id="${esc(c.id)}" ${on ? 'checked' : ''} ${!on && full ? 'disabled' : ''}><img src="${esc(mainImage(c).dataUrl)}" alt="" style="height:28px; max-width:28px; object-fit:contain; background:#fff; border-radius:2px;"> ${esc(c.name || t('charRef.unnamed'))}</label>`;
             }).join('')
-            : `<span style="font-size:11px; color:#888">${esc(t('charRef.multiNone'))}</span>`;
+            : `<span style="font-size:11px; color:var(--text-dim)">${esc(t('charRef.multiNone'))}</span>`;
         const noDesc = refs.length > 1 ? refs.filter((c) => !c.appearance.trim()).map((c) => c.name || t('charRef.unnamed')) : [];
         $('moss-charref-multi-warn').textContent = noDesc.length ? t('charRef.multiNoDesc', noDesc.join(t('charRef.nameSep'))) : '';
     }
@@ -267,7 +267,7 @@ function renderPanel() {
     note.textContent = t(note.dataset.i18n);
     $('moss-charref-thumbs').innerHTML = cur
         ? cur.images.map((i) => `<img src="${esc(i.dataUrl)}" title="${esc(t('charRef.role_' + i.role))}" style="height:56px; max-width:72px; object-fit:contain; background:#fff; border:1px solid #444; border-radius:3px;">`).join('')
-          + (cur.images.length ? '' : `<span style="font-size:11px; color:#e57373">${esc(t('charRef.noImages'))}</span>`)
+          + (cur.images.length ? '' : `<span style="font-size:11px; color:var(--err-text)">${esc(t('charRef.noImages'))}</span>`)
         : '';
     const useApp = $('moss-charref-use-appearance');
     // 同時参照のときは説明を必ず加えるので、オンのまま固定して見せる。使えないときはチェックを外して見せる（設定は残す）
@@ -279,7 +279,7 @@ function renderPanel() {
     const others = _chars.filter((c) => c.id !== cur?.id && !refs.includes(c) && c.appearance.trim());
     $('moss-charref-extra').innerHTML = others.length
         ? others.map((c) => `<label class="comfyui-checkbox-label" style="display:inline-flex; align-items:center; gap:4px; margin-right:10px; font-size:12px; cursor:pointer;" title="${esc(c.appearance)}"><input type="checkbox" data-extra-id="${esc(c.id)}" ${extraIds.has(c.id) ? 'checked' : ''}> ${esc(c.name || t('charRef.unnamed'))}</label>`).join('')
-        : `<span style="font-size:11px; color:#888">${esc(t('charRef.extraNone'))}</span>`;
+        : `<span style="font-size:11px; color:var(--text-dim)">${esc(t('charRef.extraNone'))}</span>`;
     $('moss-charref-mono').checked = !!prefs.mono;
     const monoNote = $('moss-charref-mono-note');
     monoNote.textContent = _caps?.available && _caps.mono === 'gray' ? t('charRef.monoGrayNote') : '';
@@ -438,13 +438,13 @@ function openManager() {
             ? _chars.map((c) => `<div data-id="${esc(c.id)}" style="padding:6px 8px; cursor:pointer; display:flex; align-items:center; gap:6px; ${c.id === editId ? 'background:var(--accent-color, #3a5a8a);' : ''}">
                 ${c.images[0] ? `<img src="${esc(c.images[0].dataUrl)}" style="width:28px; height:28px; object-fit:cover; background:#fff; border-radius:3px;">` : '<span style="width:28px"></span>'}
                 <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(c.name || t('charRef.unnamed'))}</span></div>`).join('')
-            : `<div style="padding:8px; font-size:12px; color:#888;">${esc(t('charRef.listEmpty'))}</div>`;
+            : `<div style="padding:8px; font-size:12px; color:var(--text-dim);">${esc(t('charRef.listEmpty'))}</div>`;
     }
 
     function renderEdit() {
         const c = current();
         const box = $q('#mcr-edit');
-        if (!c) { box.innerHTML = `<div style="color:#888; font-size:12px;">${esc(t('charRef.selectOrAdd'))}</div>`; return; }
+        if (!c) { box.innerHTML = `<div style="color:var(--text-dim); font-size:12px;">${esc(t('charRef.selectOrAdd'))}</div>`; return; }
         const slots = c.images.map((im, k) => `
             <div style="display:flex; flex-direction:column; gap:4px; width:150px; border:1px solid var(--border-color); border-radius:4px; padding:6px;">
                 <div style="display:flex; gap:4px; height:110px;">
@@ -459,8 +459,8 @@ function openManager() {
         box.innerHTML = `
             <label>${esc(t('charRef.name'))}<br><input type="text" id="mcr-name" class="comfyui-input" style="width:100%; box-sizing:border-box;" maxlength="100" value="${esc(c.name)}"></label>
             <label>${esc(t('charRef.appearance'))}<br>
-                <textarea id="mcr-appearance" rows="3" class="comfyui-textarea" style="width:100%; box-sizing:border-box; background:#111; color:#fff;" maxlength="2000" placeholder="${esc(t('charRef.appearancePlaceholder'))}">${esc(c.appearance)}</textarea></label>
-            <div style="font-size:11px; color:#888;">${esc(t('charRef.appearanceNote'))}</div>
+                <textarea id="mcr-appearance" rows="3" class="comfyui-textarea" style="width:100%; box-sizing:border-box; background:var(--field-bg); color:var(--field-text);" maxlength="2000" placeholder="${esc(t('charRef.appearancePlaceholder'))}">${esc(c.appearance)}</textarea></label>
+            <div style="font-size:11px; color:var(--text-dim);">${esc(t('charRef.appearanceNote'))}</div>
             <div>${esc(t('charRef.images', c.images.length, MAX_IMAGES))}</div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">${slots}</div>
             <div id="mcr-drop" style="border:2px dashed var(--border-color); border-radius:6px; padding:10px; text-align:center; font-size:12px; color:#aaa; ${c.images.length >= MAX_IMAGES ? 'display:none;' : ''}">
@@ -468,7 +468,7 @@ function openManager() {
                 <div style="margin-top:6px;"><button type="button" class="btn small" data-act="pick">${esc(t('charRef.pickFile'))}</button>
                 <input type="file" id="mcr-file" accept="image/*" multiple style="display:none"></div>
             </div>
-            <div style="font-size:11px; color:#888;">${esc(t('charRef.imagesNote'))}</div>
+            <div style="font-size:11px; color:var(--text-dim);">${esc(t('charRef.imagesNote'))}</div>
             <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
                 <label title="${esc(t('charRef.strengthHint'))}">${esc(t('charRef.strength'))} <input type="number" id="mcr-strength" value="${c.strength}" min="0" max="2" step="0.05" class="comfyui-input" style="width:64px"></label>
                 <label title="${esc(t('charRef.fidelityHint'))}">Fidelity <input type="number" id="mcr-fidelity" value="${c.fidelity}" min="0" max="1" step="0.05" class="comfyui-input" style="width:64px"></label>
@@ -476,7 +476,7 @@ function openManager() {
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; border-top:1px solid var(--border-color); padding-top:8px;">
                 <label title="${esc(t('charRef.blackPointHint'))}">${esc(t('charRef.blackPoint'))} <input type="number" id="mcr-bp" value="${c.monoBlackPoint}" min="0" max="0.7" step="0.01" class="comfyui-input" style="width:64px"></label>
                 <button type="button" class="btn small secondary" data-act="mono" ${c.images.length ? '' : 'disabled'}>${esc(t('charRef.monoPreviewBtn'))}</button>
-                <span style="font-size:11px; color:#888;">${esc(t('charRef.blackPointNote'))}</span>
+                <span style="font-size:11px; color:var(--text-dim);">${esc(t('charRef.blackPointNote'))}</span>
             </div>`;
     }
 
@@ -484,13 +484,13 @@ function openManager() {
         const c = current();
         if (!c) return;
         for (const src of sources) {
-            if (c.images.length >= MAX_IMAGES) { setStatus(t('charRef.maxImages', MAX_IMAGES), '#e57373'); break; }
+            if (c.images.length >= MAX_IMAGES) { setStatus(t('charRef.maxImages', MAX_IMAGES), 'var(--err-text)'); break; }
             try {
                 const dataUrl = await shrinkToDataUrl(src);
                 const role = c.images.length === 0 ? 'face' : (c.images.length === 1 ? 'body' : 'other');
                 c.images.push({ role, dataUrl, weight: 1 });
             } catch (e) {
-                setStatus(e.message || String(e), '#e57373');
+                setStatus(e.message || String(e), 'var(--err-text)');
             }
         }
         monoPreviews.clear();
@@ -520,7 +520,7 @@ function openManager() {
                 if (k === c.images.length - 1) setStatus(d.method === 'gray' ? t('charRef.monoDoneGray') : t('charRef.monoDone'));
             }
         } catch (e) {
-            setStatus(t('charRef.monoFailed', e.message || String(e)), '#e57373');
+            setStatus(t('charRef.monoFailed', e.message || String(e)), 'var(--err-text)');
         }
         renderEdit();
     }
@@ -573,7 +573,7 @@ function openManager() {
                     if (added.length) { editId = added[0].id; monoPreviews.clear(); renderList(); renderEdit(); }
                     setStatus(added.length ? t('charRef.samplesAdded', added.map((c) => c.name).join(t('charRef.nameSep'))) : t('charRef.samplesExist'));
                 } catch (err) {
-                    setStatus(t('charRef.samplesFailed', err.message || String(err)), '#e57373');
+                    setStatus(t('charRef.samplesFailed', err.message || String(err)), 'var(--err-text)');
                 } finally { el.disabled = false; }
                 break;
             }
