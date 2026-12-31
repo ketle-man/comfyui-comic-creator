@@ -64,10 +64,20 @@ Settings that let AI agents such as Claude Code use Comic Creator's features as 
 
 To register with Claude Code:
 
-1. Turn on "Enable the MCP server".
+1. Turn on "Enable the MCP server". If you are asked for a confirmation code, enter it as described in "Confirmation code" below.
 2. Under "Command to register with Claude Code", press "Copy with token".
 3. Paste it into a terminal (such as Command Prompt) and run it.
 4. Restart Claude Code (in VS Code, reload the window) and check that the "comic-creator" tools are available.
+
+#### Confirmation code
+
+Changing the MCP switches, using "Show", "Copy" or "Regenerate" for the token, and "Copy with token" require a confirmation code (from v1.98.2). This keeps other devices from taking the token.
+
+1. When you press the button, a box for the code opens, with the location of a file named `mcp_code.txt` above it.
+2. Open that file, for example from File Explorer (it is in the Comic Creator folder).
+3. Enter the 8-character code in it and press "Confirm".
+
+The code is valid for 5 minutes and works only once. If it has expired, press "Write the code again" and reopen the file. After entering it once, you can keep making changes for 10 minutes (reloading the page requires a new code). AI agents that are already registered do not need the code to connect.
 
 The main things the AI can do:
 
@@ -84,7 +94,7 @@ The main things the AI can do:
 
 > **Caution**
 > The token is the same as a password. Do not show it to others or paste it anywhere public. If it leaks, press "Regenerate" and the old token stops working (register again on the AI agent side too).
-> Other websites opened in the browser cannot connect. If ComfyUI is opened to your LAN with `--listen`, devices on the same LAN can connect too if they have the token.
+> Other websites opened in the browser cannot connect. If ComfyUI is opened to your LAN with `--listen`, devices on the same LAN can connect too if they have the token. If you used v1.98.1 or earlier where untrusted devices could connect, regenerate the token after updating.
 
 > **Tip**
 > The token and the MCP server settings are saved in the Comic Creator folder (`mcp_token.txt` and `mcp_config.json`). They are not browser settings, so they are not included in the backup zip.

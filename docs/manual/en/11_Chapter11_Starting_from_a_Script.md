@@ -137,6 +137,10 @@ In the "Auto" tab, AI creates a story and script from a theme, and even the pane
 > **Tip**
 > Even without AI, you can try the whole Auto flow with "Sample" in 11-5.
 
+### Reading the step bar
+
+At the top of the Auto tab is a step bar: "Story", "Script", "Panels", "Image" and "Finish & export" (from v1.98.0). It shows which steps are done and how many panels have a picture. Press a step to open its screen. "Finish & export" sends all pages to the Layout tab (after a confirmation; 11-6).
+
 ## 11-5 Creating a Story and Script with Auto
 
 ### Creating the story
@@ -174,6 +178,45 @@ Pages, panels, and dialogue can also be added or deleted.
 > Even if the AI output is broken, the script is recovered as far as it can be read. If it does not work, open "Raw LLM output" to check the content and create it again.
 > Lines that are not JSON can be read too: panel headings such as "Panel 1: The girl turns around" or "Panel 2 (importance: High)", and dialogue lines with the line in 「」 brackets, such as Girl「Huh?」 or Boy: 「Morning!」(shout). The same applies to "Apply to script" in the Chat.
 
+### Importing and exporting the script as JSON
+
+A script made with another AI service or your own tool can be loaded as is, in a format called JSON (from v1.98.0). No AI is used for importing.
+
+| Button in the "Script" tab | What it does |
+| --- | --- |
+| Import JSON | Choose a JSON file (up to 5 MB) and import it |
+| Paste JSON | Paste JSON into the box and press "Import into script" |
+| Export JSON | Save the current script to a file |
+| Copy JSON | Copy the current script to the clipboard |
+
+The simplest form looks like this.
+
+```
+{
+  "pages": [
+    { "panels": [
+      { "importance": "High",
+        "action": "A black cat runs across the rooftops at night",
+        "dialogues": [ { "character": "Kuro", "text": "Wait!", "bubbleType": "shout" } ] }
+    ] }
+  ]
+}
+```
+
+| Name | Description |
+| --- | --- |
+| importance | High, Medium, or Low |
+| action | Scene description / acting directions |
+| character / text | The speaker and the line |
+| bubbleType | Balloon type: speech, thought, shout, or narrator |
+
+> **Caution**
+> Importing replaces the current script. If you make a mistake, "Undo apply" in the Chat brings it back.
+> Broken JSON is not imported; the reason is shown instead.
+
+> **Tip**
+> You can also take the current script out with "Copy JSON", ask another AI to "translate the dialogue into English and keep this format", and paste the result back.
+
 ### Consulting the Chat
 
 In the "Chat" tab of the right pane, you can ask the AI about the story and script. When "Use CC tools" is on, just ask, for example "Rewrite the ending so that the dog returns to Earth", and the AI changes the story or script directly (11-7).
@@ -205,7 +248,7 @@ In the "Auto Layout" sub-tab, create panel layouts from the script and send them
 | --- | --- |
 | Style | Balanced / Asymmetric / Diagonal seams / Single column / Single row |
 | Reading order | Right to left (Japanese manga) / Left to right |
-| Panel gap, Outer margin | Gaps between panels and the margin around the page |
+| Panel gap, Outer margin | Gaps between panels and the margin around the page (press the Outer margin heading to open it) |
 
 Panel sizes are decided by the script's "Importance". Asymmetric and Diagonal seams change each time you press the button, so press again until you like the result.
 
@@ -228,6 +271,33 @@ Panel sizes are decided by the script's "Importance". Asymmetric and Diagonal se
 
 In "Details" on the left, set the default font, default size, and panel border width for balloon text (the Font tab's "Set as default font" also changes it).
 
+### Making the pictures for all panels
+
+You can generate the pictures for many panels in one go from the "Scene description / acting directions" of the script, and have them assigned to the panels (from v1.98.0). Use the "Generate images" buttons above the preview.
+
+| Button | Target |
+| --- | --- |
+| Current page | Panels of the page shown |
+| All pages | Panels of every page |
+| Missing panels only | Panels that have no picture yet |
+| Cancel generation | Shown while generating. Stops after the panel being drawn is finished |
+
+1. Choose the engine under "Image generation" in "⚙" of the right pane.
+2. Press a button, check the number of pictures and the engine, and press "OK".
+3. The finished pictures appear one by one in the panels of the preview.
+
+- Pictures that are already finished stay when you cancel. Press "Missing panels only" to continue
+- Panels with an empty "Scene description / acting directions" are skipped
+- Generation stops after three failures in a row
+- Pictures are drawn close to the shape of the panel (from v1.98.0; the same goes for "Generate & assign")
+
+> **Caution**
+> "Current page" and "All pages" also redraw and replace the pictures of panels that already have one.
+> With Gemini, you may be charged for every panel.
+
+> **Tip**
+> MOSS-Image and Gemini are automatically told to draw only the artwork, so that it does not clash with the balloons added later (Gemini from v1.98.3). Text can still appear now and then; in that case select the panel and draw it again with "Generate & assign".
+
 ### Sending to the Layout tab
 
 Press "Detailed edit (transfer to Layout tab)".
@@ -235,6 +305,7 @@ Press "Detailed edit (transfer to Layout tab)".
 - A new work named "Auto work name + date and time" is created containing all pages
 - Panel layouts, balloons, dialogue, and assigned images become pages
 - Balloons are placed in front of images
+- Images keep their proportions, fill the whole panel, and are cropped to the shape of the panel (from v1.98.0)
 - The screen switches to the Layout tab automatically
 
 Then finish by adding pictures and adjusting balloons as in Chapters 6 and 7. With "Fetch from Auto" in Chapter 10's "Generate", you can use each panel's scene description and acting directions from the script as image prompts.
@@ -419,5 +490,6 @@ Undo changes in the Layout tab with "Undo" on the panel, and changes to the Auto
 > - In the Script tab: "Get from Layout" → "Map this page to the layout" → "Auto-generate balloons"
 > - Choose the AI with "⚙" in Auto's Chat. Even without AI, try the flow with "Sample"
 > - Auto goes story → script → Auto Layout → "Detailed edit (transfer to Layout tab)". Transferring creates a new work
+> - The script can be imported and exported as JSON, and the pictures of the panels can be generated in one go
 > - In any tab, ask the AI to do work with "💬 AI Chat". Check the 🔧 lines to see what was really done
 > - "Draw finished pages" turns a script into page pictures with dialogue. Scene descriptions are translated into English automatically

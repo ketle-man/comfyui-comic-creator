@@ -86,12 +86,17 @@ async function generateLocal(settings, prompt, aspect) {
     return urlToDataUrl(result.url);
 }
 
-async function generateGemini(settings, prompt, aspect) {
+// Gemini 用の「絵だけ」の指示。指示文を理解するモデルなので、描かないものを具体的に書く
+// （付けないと、「manga style」のコマに英語のセリフ・擬音・ページの枠と余白を描き足した）
+const PANEL_ARTWORK_GEMINI = 'Draw only the artwork of one comic panel. The picture fills the whole image to the edges, without a panel frame or page margin. '
+    + 'Speech balloons, captions and sound effects are added later, so draw none of them and no other lettering over the picture.\nScene: ';
+
+async function generateGemini(settings, prompt, panel, aspect) {
     let [width, height] = String(settings.imgGeminiResolution || '1024x1024').split('x').map(Number);
     if (aspect) ({ width, height } = pickNanobananaResolution(aspect));
     const payload = {
         model: settings.imgGeminiModel,
-        prompt,
+        prompt: (panel ? PANEL_ARTWORK_GEMINI : '') + prompt,
         width: width || 1024,
         height: height || 1024,
         num_images: 1,
@@ -136,12 +141,12 @@ async function generateMoss(settings, prompt, panel, aspect) {
 }
 
 // 画像を1枚生成し、output/cc_auto/ へ保存する。戻り値: { url, filename, engine }
-// panel は MOSS-Image のときだけ使う（generateMoss を参照）
+// panel（オートレイアウトのコマ）は、MOSS-Image のキャラ参照（generateMoss を参照）と、「絵だけ」の指示に使う
 // aspect（コマの幅/高さ）を渡すと、設定のサイズの面積を保ったまま、コマの縦横比に合わせて描く
 export async function generateAutoImage(settings, prompt, panel = null, aspect = 0) {
     const engine = ['gemini', 'moss'].includes(settings.imageEngine) ? settings.imageEngine : 'local';
     let dataUrl;
-    if (engine === 'gemini') dataUrl = await generateGemini(settings, prompt, aspect);
+    if (engine === 'gemini') dataUrl = await generateGemini(settings, prompt, panel, aspect);
     else if (engine === 'moss') dataUrl = await generateMoss(settings, prompt, panel, aspect);
     else dataUrl = await generateLocal(settings, prompt, aspect);
     const saved = await saveToCcAuto(dataUrl, engine);
