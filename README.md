@@ -312,7 +312,7 @@ claude mcp add --transport http comic-creator http://127.0.0.1:8188/ccc/mcp --he
 - **文字の入れ方**: `text_mode=model`（既定）は MOSS-Image が文字も描きます。`text_mode=overlay` は文字のない絵を生成し、コマ枠・フキダシ（形・しっぽ）・文字（書体・大きさ・太字・縁取り）を ComfyUI のあるPCのフォントで描きます。文字が崩れず、`letter_page` でセリフだけを差し替えられ、`psd` で絵・枠・フキダシ・文字を分けた PSD も保存できます（文字は画像のレイヤー）。書体は `list_fonts` で確認できます。
 - **確認と修正**: `verify_text` は、Ollama の OCR モデル（PaddleOCR-VL、GLM-OCR、LightOnOCR）で文字を読み返し、間違ったコマだけを描き直します。`moss_redraw_panel` は指定した1コマだけを描き直します。フキダシが顔にかかったら、顔の位置を `layout.avoid` に入れて `letter_page` を呼ぶと、フキダシだけが移動します。`get_output_image` の `original` は原寸の画像、`bundle_images` は画像をまとめた zip を返します。
 - **接続**: Streamable HTTP（`POST /ccc/mcp`、JSON 応答のみ）。URL を登録できないアプリ（Claude Desktop など）は、同梱の stdio ブリッジ `tools/ccc_mcp_stdio.py`（標準ライブラリのみ、Python 3.9 以上）を使います。設定タブに設定例が表示されます。
-- **安全のための制限**: 接続には常にトークン（Bearer）が必要です。ブラウザで開いた他のサイトからの接続（Origin が localhost 以外）は拒否します。トークンと設定はプラグインフォルダの `mcp_token.txt`・`mcp_config.json` に保存され、git には含まれません。ComfyUI を `--listen` で LAN に公開している場合は、同じ LAN の機器からもトークンがあれば接続できます。トークンの表示・再生成と、有効化・書き込みの切り替えは、ComfyUI を動かしている PC で、`127.0.0.1` などその PC 自身のアドレスで開いた画面でだけ行えます（中継を通した画面では不可）。Docker などで開けない場合は、プラグインフォルダの `mcp_config.json`（`{"enabled": true, "allow_write": false}`）と `mcp_token.txt`（推測されにくい長い文字列）を直接編集してください。localhost・IP アドレス以外のホスト名で開いて設定する場合は、環境変数 `CCC_MCP_ALLOWED_HOSTS`（カンマ区切り）にホスト名を書いてください。
+- **安全のための制限**: 接続には常にトークン（Bearer）が必要です。ブラウザで開いた他のサイトからの接続（Origin が localhost 以外）は拒否します。トークンと設定はプラグインフォルダの `mcp_token.txt`・`mcp_config.json` に保存され、git には含まれません。ComfyUI を `--listen` で LAN に公開している場合は、同じ LAN の機器からもトークンがあれば接続できます。トークンの表示・再生成と、有効化・書き込みの切り替えには、操作のときにプラグインフォルダの `mcp_code.txt` へ書かれる確認コードの入力が必要です（一度入力すると10分間有効）。画面から設定できない環境では、プラグインフォルダの `mcp_config.json`（`{"enabled": true, "allow_write": false}`）と `mcp_token.txt`（推測されにくい長い文字列）を直接編集してください。localhost・IP アドレス以外のホスト名で開いて設定する場合は、環境変数 `CCC_MCP_ALLOWED_HOSTS`（カンマ区切り）にホスト名を書いてください。
 
 ### 依存関係（任意）
 
@@ -441,7 +441,7 @@ comfyui-comic-creator/
 | POST     | `/api/ccc/eagle/add`                  | Eagle への画像保存           |
 | POST     | `/api/ccc/vram/prepare`               | 画像生成前の VRAM 調整（Ollama のモデルのアンロード） |
 | POST     | `/ccc/mcp`                            | MCP サーバー（Streamable HTTP、トークン必須） |
-| GET/POST | `/api/ccc/mcp/status` `config` `token` | 設定タブの MCP サーバー欄（状態・有効化・トークン） |
+| GET/POST | `/api/ccc/mcp/status` `config` `token` `unlock` | 設定タブの MCP サーバー欄（状態・有効化・トークン） |
 | POST     | `/api/ccc/local-gmic/open_in_gui_b64` | G'MIC Qt GUI 起動            |
 | GET      | `/api/ccc/local-gmic/status/{job_id}` | G'MIC ジョブ状態取得         |
 

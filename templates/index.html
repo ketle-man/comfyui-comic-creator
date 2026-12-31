@@ -2820,6 +2820,17 @@
                 </div>
                 <p data-i18n="mcp.securityHint" style="margin: 0; font-size:12px; color:#888;">接続にはトークンが必須です。ブラウザ上の他のサイトからは接続できません。ComfyUI を --listen で LAN に公開している場合、同じ LAN の機器からもトークンがあれば接続できます。</p>
               </div>
+              <div id="settings-mcp-code-box" style="display:none; margin-top: 10px; padding: 10px; border: 1px solid var(--accent-color, #0078d7); border-radius: 6px;">
+                <label for="settings-mcp-code" data-i18n="mcp.codePrompt" style="display:block; margin-bottom:6px; font-size:13px;">下のファイルをメモ帳などで開き、書かれている確認コードを入力してください（5分間有効）。一度入力すると、10分間は続けて操作できます。</label>
+                <code id="settings-mcp-code-file" style="display:block; margin-bottom:6px; font-size:12px; word-break:break-all; user-select:all;"></code>
+                <div class="control-row" style="align-items: center; gap: 8px; flex-wrap: wrap;">
+                  <input id="settings-mcp-code" type="text" autocomplete="off" spellcheck="false" maxlength="20" placeholder="XXXX-XXXX" style="width:130px; text-transform:uppercase;" />
+                  <button id="settings-mcp-code-ok" class="btn small" data-i18n="mcp.codeOk">確認</button>
+                  <button id="settings-mcp-code-resend" class="btn small secondary" data-i18n="mcp.codeResend">コードを書き直す</button>
+                  <button id="settings-mcp-code-cancel" class="btn small secondary" data-i18n="mcp.codeCancel">やめる</button>
+                  <span id="settings-mcp-code-msg" role="status" style="font-size:12px; color:#e66;"></span>
+                </div>
+              </div>
               <div class="control-row" style="margin-top: 8px; align-items: center; gap: 8px;">
                 <span id="settings-mcp-status" style="font-size:12px; color:#888;"></span>
               </div>
