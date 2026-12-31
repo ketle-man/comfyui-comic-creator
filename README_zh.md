@@ -467,5 +467,6 @@ MIT License — 详见 [LICENSE](LICENSE)。
 - **[SnapRef Moss](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4)**（Apache 2.0）— MOSS-Image 标签页“角色参考”使用的角色参考适配器（ComfyUI-SnapRef-Moss）。不内置，需用户自行安装。黑白转换使用 [comfyui_controlnet_aux](https://github.com/Fannovel16/comfyui_controlnet_aux) 的线稿提取和 comfyui-mangascreen 的网点化（均不内置）
 - **[Ollama](https://ollama.com/)**（MIT）— OCR 标签页、Auto 标签页和 VRAM 调整使用的本地 LLM/VLM 运行环境
 - 内置库（`static/js/vendor/`，各自的许可证见该文件夹内的 README）：[jsPDF](https://github.com/parallax/jsPDF)（MIT，PDF 导出）、[JSZip](https://github.com/Stuk/jszip)（MIT / GPLv3 双许可，zip 保存）、[opentype.js](https://github.com/opentypejs/opentype.js)（MIT，3D 文字的字体加载）
+- 界面图标（`static/css/icons.css`）：[Lucide](https://github.com/lucide-icons/lucide)（ISC，部分来自 Feather，MIT；全文见 `static/css/icons.LICENSE.txt`）
 - [psd-tools](https://github.com/psd-tools/psd-tools)（MIT）— Image 标签页的 PSD 读写（通过 `requirements.txt` 安装）
 - [G'MIC](https://gmic.eu/) — 滤镜编辑功能（通过G'MIC Qt GUI外部可执行文件联动）

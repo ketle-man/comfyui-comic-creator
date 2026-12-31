@@ -638,7 +638,7 @@ class NanobananaManager {
             cell.appendChild(thumb);
 
             const delBtn = document.createElement('button');
-            delBtn.textContent = '✕';
+            delBtn.dataset.ic = 'x';
             delBtn.title = t('common.delete');
             delBtn.style.cssText = 'position:absolute; top:2px; right:2px; width:18px; height:18px; padding:0; font-size:10px; line-height:18px; text-align:center; background:rgba(0,0,0,0.7); color:#fff; border:none; border-radius:2px; cursor:pointer;';
             delBtn.addEventListener('click', () => this.removeI2IImage(idx));

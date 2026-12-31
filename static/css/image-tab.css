@@ -54,7 +54,7 @@
     background: transparent;
     border-radius: 6px;
     cursor: pointer;
-    font-size: 15px;
+    font-size: 18px;
     font-weight: 600;
     color: var(--it-text);
     display: flex;
@@ -81,10 +81,13 @@
    ============================================= */
 
 .it-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     background: var(--it-surface-hover);
     color: var(--it-text);
-    border: 1px solid var(--it-border);
-    border-radius: 4px;
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius);
     padding: 5px 10px;
     font-size: 12px;
     cursor: pointer;
@@ -101,8 +104,10 @@
 }
 
 .it-btn-sm {
+    min-height: 26px;
+    box-sizing: border-box;
     padding: 3px 8px;
-    font-size: 11px;
+    font-size: 12px;
 }
 
 .it-btn-primary {
@@ -380,7 +385,7 @@
 .ie-trace-btns { display: flex; gap: 4px; flex-shrink: 0; }
 .ie-trace-btns button { flex: 1; padding-left: 2px; padding-right: 2px; }
 .ie-trace-status { font-size: 11px; line-height: 1.4; color: var(--it-text); }
-.ie-trace-hint { font-size: 10px; line-height: 1.5; color: var(--it-text-secondary); white-space: pre-line; }
+.ie-trace-hint { font-size: 11px; line-height: 1.5; color: var(--it-text-secondary); white-space: pre-line; }
 
 /* Vector ツール */
 .ie-vec-col { display: flex; flex-direction: column; gap: 6px; }
@@ -392,9 +397,9 @@
 .ie-vec-item { display: flex; align-items: center; gap: 2px; font-size: 11px; line-height: 20px; cursor: pointer; color: var(--it-text); }
 .ie-vec-item:hover { background: rgba(128, 128, 128, 0.2); }
 .ie-vec-item.active { background: rgba(53, 196, 255, 0.28); }
-.ie-vec-item .ie-layer-vis-btn { font-size: 10px; padding: 0 2px; }
-.ie-vec-twist { width: 11px; flex-shrink: 0; font-size: 8px; text-align: center; }
-.ie-vec-note { flex: 1; font-size: 10px; text-align: right; }
+.ie-vec-item .ie-layer-vis-btn { font-size: 11px; padding: 0 2px; }
+.ie-vec-twist { width: 11px; flex-shrink: 0; font-size: 11px; text-align: center; }
+.ie-vec-note { flex: 1; font-size: 11px; text-align: right; }
 .ie-vec-num { width: 56px; }
 .ie-vec-code { width: min(820px, 80vw); height: 55vh; box-sizing: border-box; font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre; resize: vertical; }
 .ie-layer-item[data-type="vector"] .ie-layer-type-icon { color: #35c4ff; opacity: 1 !important; }
@@ -539,7 +544,7 @@
 
 .ie-layer-group-icon {
     flex-shrink: 0;
-    font-size: 9px;
+    font-size: 11px;
     width: 12px;
     text-align: center;
 }
@@ -552,7 +557,7 @@
 }
 
 .ie-layer-group-count {
-    font-size: 10px;
+    font-size: 11px;
     color: var(--it-text-secondary);
     flex-shrink: 0;
 }
@@ -613,6 +618,7 @@
 
 .ie-opacity-row input[type="range"] {
     flex: 1;
+    min-width: 0;
 }
 
 #ie-layer-opacity-label {

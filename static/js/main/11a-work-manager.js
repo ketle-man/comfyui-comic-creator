@@ -467,7 +467,7 @@ async function _renderGroupList(grid) {
     let trashCount = 0;
     try { trashCount = (await dbGetAll('trash')).length; } catch (_) { /* 取得失敗時は0件表示 */ }
     grid.appendChild(makeItem(TRASH_GROUP,
-        `🗑 ${_trashGroupLabel()} <span style="color:var(--text-secondary); font-size:11px;">${t('page.pageCountSuffix', trashCount)}</span>`));
+        `<i data-ic="trash-2"></i> ${_trashGroupLabel()} <span style="color:var(--text-secondary); font-size:11px;">${t('page.pageCountSuffix', trashCount)}</span>`));
 }
 
 /**

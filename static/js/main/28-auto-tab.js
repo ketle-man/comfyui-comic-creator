@@ -485,7 +485,7 @@ function renderScript() {
                     <input type="text" data-field="character" value="${esc(d.character)}" placeholder="${esc(t('auto.characterPlaceholder'))}" />
                     <input type="text" data-field="text" value="${esc(d.text)}" placeholder="${esc(t('auto.dialoguePlaceholder'))}" />
                     <select data-field="bubbleType">${bubbleOpts(d.bubbleType)}</select>
-                    <button class="auto-mini-btn danger" data-act="del-dialogue" title="${esc(t('auto.deleteDialogue'))}">✕</button>
+                    <button class="auto-mini-btn danger" data-act="del-dialogue" title="${esc(t('auto.deleteDialogue'))}" data-ic="x"></button>
                 </div>`).join('');
             return `
                 <div class="auto-panel" data-c="${ci}">
@@ -493,7 +493,7 @@ function renderScript() {
                         <span class="auto-panel-title">${esc(t('auto.panelTitle', ci + 1))}</span>
                         <span>
                             <select data-field="importance">${importanceOpts(panel.importance)}</select>
-                            <button class="auto-mini-btn danger" data-act="del-panel" title="${esc(t('auto.deletePanel'))}">✕</button>
+                            <button class="auto-mini-btn danger" data-act="del-panel" title="${esc(t('auto.deletePanel'))}" data-ic="x"></button>
                         </span>
                     </div>
                     <div class="auto-field-label">${esc(t('auto.actionLabel'))}</div>
@@ -509,7 +509,7 @@ function renderScript() {
             <div class="auto-page" data-p="${pi}">
                 <div class="auto-page-head">
                     <span class="auto-page-title">${esc(t('auto.pageTitle', pi + 1))}</span>
-                    <button class="auto-mini-btn danger" data-act="del-page" title="${esc(t('auto.deletePage'))}">✕</button>
+                    <button class="auto-mini-btn danger" data-act="del-page" title="${esc(t('auto.deletePage'))}" data-ic="x"></button>
                 </div>
                 ${panelsHtml}
                 <div><button class="auto-mini-btn" data-act="add-panel">${esc(t('auto.addPanel'))}</button></div>

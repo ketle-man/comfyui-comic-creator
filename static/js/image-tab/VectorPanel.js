@@ -132,7 +132,8 @@ export function buildVectorPanel(container, partsContainer, o) {
                 const isGroup = e.localName === "g" && childParts(e).length > 0;
                 const open = isGroup && expanded.has(e), hidden = e.getAttribute("display") === "none", name = partName(e);
                 const twist = el("span", { className: "ie-vec-twist", textContent: isGroup ? (open ? "▼" : "▶") : "" });
-                const eye   = el("button", { type: "button", className: "ie-layer-vis-btn", textContent: hidden ? "🚫" : "👁", title: tr("toggle") });
+                const eye   = el("button", { type: "button", className: "ie-layer-vis-btn", title: tr("toggle") });
+                eye.dataset.ic = hidden ? "eye-off" : "eye";
                 const item  = el("div", {
                     className: `ie-vec-item${tool.selection.includes(e) ? " active" : ""}`, title: `${name}\n${tr("renameHint")}`,
                 }, twist, eye, el("span", { className: "ie-layer-name", textContent: name }));
