@@ -12,12 +12,12 @@
 // ============================================================
 
 import { t } from '../i18n.js';
-import { getAutoWork, saveAutoWork } from './28-auto-tab.js';
+import { getAutoWork, saveAutoWork, renderSteps } from './28-auto-tab.js';
 import { LAYOUT_STYLES, READING_ORDERS, bubbleTypeToBalloonShape, quadsToPageLayout, contentAreaFromMargins, layoutPanels, splitQuadManual, quadToPagePoints } from '../auto-layout-core.js';
 import { blankDialogue, BUBBLE_TYPES } from '../auto-story-core.js';
 import { generateAutoImage } from './28a-auto-image.js';
 import { getCharChoices, describeAutoPanelChars } from '../moss-char-ref.js';
-import { loadAiSettings, validateAiSettings } from '../auto-ai-client.js';
+import { loadAiSettings } from '../auto-ai-client.js';
 import { attachTranslateButton, refreshTranslateButtons } from '../prompt-translate.js';
 import { state, switchTab } from './01-state.js';
 import { dbGet, dbPut } from './00-db.js';
@@ -43,11 +43,6 @@ function setStatus(id, kind, text) {
     el.textContent = text || '';
 }
 
-// validateAiSettings()のエラーコード → 表示メッセージ（28-auto-tab.jsのsettingsProblemMessageと同じ変換）
-function settingsProblemMessage(code) {
-    return { noModel: t('auto.errNoModel'), invalidUrl: t('auto.errInvalidUrl'), noGeminiModel: t('auto.errNoGeminiModel') }[code] || code;
-}
-
 // 表示用の基準スケール（work.layout.pageWidth pxを、だいたいこの幅で表示する。zoomで倍率をかける）
 const PREVIEW_BASE_WIDTH = 340;
 
@@ -60,6 +55,7 @@ const alo = {
     selectedPanel: null,       // 現在ページ内のコマindex
     pages: [],                 // pages[i] = { quads: [[{x,y}x4]...] } | { template: templateRecord }
     busy: false,
+    batch: null,               // 画像の一括生成中だけ { cancel, page, panel }（page・panel は描いているコマのindex）
     lastWorkId: null,          // 作品バーで別の作品に切り替えたら pages キャッシュを破棄するための追跡
     seedBase: null,            // asymmetric/diagonalスタイルの疑似乱数シード基点。「生成」ボタンを
                                // 押すたびに新しい値へ更新し、押すたび毎回違うレイアウトになるようにする
@@ -98,18 +94,19 @@ function generateAllPages() {
     }));
     alo.pageIndex = Math.min(alo.pageIndex, Math.max(0, pages.length - 1));
     alo.selectedPanel = null;
+    renderSteps();
 }
 
 // 脚本が他タブ（脚本エディタ）で編集されコマ数が変わっていたら、そのページだけ作り直す
-function ensurePageLayoutFresh() {
-    const scriptPage = currentScriptPage();
+function ensurePageLayoutFresh(pageIndex = alo.pageIndex) {
+    const scriptPage = scriptPages()[pageIndex];
     if (!scriptPage) return;
-    const st = alo.pages[alo.pageIndex];
+    const st = alo.pages[pageIndex];
     if (st?.template) return; // テンプレート指定ページはコマ数不一致を許容（警告表示のみ）
     if (st && st.quads.length === scriptPage.panels.length) return;
     const L = work().layout;
     if (!alo.seedBase) alo.seedBase = newSeedBase();
-    alo.pages[alo.pageIndex] = { quads: layoutPanels(scriptPage.panels, layoutOptsFor(L), `${work().id}:${alo.pageIndex}:${alo.seedBase}`) };
+    alo.pages[pageIndex] = { quads: layoutPanels(scriptPage.panels, layoutOptsFor(L), `${work().id}:${pageIndex}:${alo.seedBase}`) };
 }
 
 // ============================================================
@@ -392,6 +389,30 @@ function pageDims() {
     return { width: work().layout.pageWidth, height: work().layout.pageHeight };
 }
 
+// ページのコマの形（points）を、表示する順に返す
+function panelPointsList(st) {
+    if (st.template) return st.template.panels.map((p) => p.points);   // テンプレートは絶対座標＋自前の余白を持つため、gapは適用しない
+    const L = work().layout;
+    const content = contentAreaFromMargins(L);
+    return st.quads.map((q) => quadToPagePoints(q, content.width, content.height, L.gapPx, content.offsetX, content.offsetY));
+}
+
+// 脚本のコマに対応する、表示順でのコマの番号（テンプレートは転送時と同じくコマ番号の順に対応させる）。なければ -1
+function displayIndexOf(st, scriptPage, panelIndex) {
+    if (!st.template) return panelIndex;
+    const item = mapScriptPageToPanels(scriptPage, st.template.panels).mapped.find((m) => m.scriptPanelIndex === panelIndex);
+    return item ? st.template.panels.findIndex((p) => p.id === item.panelId) : -1;
+}
+
+// コマの幅/高さ（画像をコマの形に合わせて描くため）。分からなければ 0（設定のサイズのまま）
+function panelAspect(pageIndex, panelIndex) {
+    ensurePageLayoutFresh(pageIndex);
+    const st = alo.pages[pageIndex];
+    const points = st && panelPointsList(st)[displayIndexOf(st, scriptPages()[pageIndex], panelIndex)];
+    const box = points ? getBoundingBoxFromPoints(points) : null;
+    return box && box.height > 0 ? box.width / box.height : 0;
+}
+
 function renderPageNav() {
     const pages = scriptPages();
     $('alo-page-label').textContent = `${pages.length ? alo.pageIndex + 1 : 0}/${pages.length}`;
@@ -416,24 +437,26 @@ function renderCanvas() {
     svg.style.width = `${Math.round(width * scale)}px`;
     svg.style.height = `${Math.round(height * scale)}px`;
 
-    let pointsList;
-    if (st.template) {
-        // テンプレートは既にpx絶対座標＋自前の余白を持つため、追加のgapは適用しない
-        pointsList = st.template.panels.map((p) => p.points);
-    } else {
-        const L = work().layout;
-        const content = contentAreaFromMargins(L);
-        pointsList = st.quads.map((q) => quadToPagePoints(q, content.width, content.height, L.gapPx, content.offsetX, content.offsetY));
-    }
+    const pointsList = panelPointsList(st);
+
+    // 割り当て済みの画像は、転送後と同じくコマの形で切り抜いて見せる
+    const imagesHtml = scriptPage.panels.map((panel, i) => {
+        const points = panel.imageUrl && pointsList[displayIndexOf(st, scriptPage, i)];
+        const box = points ? getBoundingBoxFromPoints(points) : null;
+        if (!box) return '';
+        return `<clipPath id="alo-clip-${i}"><polygon points="${esc(points)}"></polygon></clipPath>` +
+               `<image class="alo-panel-image" href="${esc(panel.imageUrl)}" x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" preserveAspectRatio="xMidYMid slice" clip-path="url(#alo-clip-${i})"></image>`;
+    }).join('');
+    const drawing = alo.batch && alo.batch.page === alo.pageIndex ? displayIndexOf(st, scriptPage, alo.batch.panel) : -1;
 
     // ページの実寸（0.01mm単位、数万オーダーのことがある）に対して視認できる大きさにする
     // （CSSの固定font-sizeだとテンプレートによっては極端に小さく/大きくなってしまうため）
-    const numFontSize = Math.max(1, width / 55);
-    svg.innerHTML = pointsList.map((points, i) => {
+    const numFontSize = Math.max(1, width / 22);
+    svg.innerHTML = imagesHtml + pointsList.map((points, i) => {
         const nums = points.trim().split(/\s+/).map((s) => s.split(',').map(Number));
         const cx = nums.reduce((s, p) => s + p[0], 0) / nums.length;
         const cy = nums.reduce((s, p) => s + p[1], 0) / nums.length;
-        const selected = alo.selectedPanel === i ? ' selected' : '';
+        const selected = (alo.selectedPanel === i ? ' selected' : '') + (drawing === i ? ' drawing' : '');
         return `<polygon class="alo-panel-rect${selected}" data-idx="${i}" points="${esc(points)}"></polygon>` +
                `<text class="alo-panel-num" data-idx="${i}" x="${cx}" y="${cy}" font-size="${numFontSize.toFixed(1)}" text-anchor="middle" dominant-baseline="middle">${i + 1}</text>`;
     }).join('');
@@ -571,6 +594,7 @@ function onImageGalleryClick(e) {
     if (!panel) return;
     panel.imageUrl = url;
     saveAutoWork();
+    renderCanvas();
     renderProperties();
 }
 
@@ -580,6 +604,7 @@ function onImageClear() {
     if (!panel) return;
     panel.imageUrl = '';
     saveAutoWork();
+    renderCanvas();
     renderProperties();
 }
 
@@ -628,17 +653,18 @@ async function onImageGenerate() {
     if (!panel) return;
     const prompt = $('alo-prop-image-prompt').value.trim();
     if (!prompt) { setStatus('alo-prop-image-status', 'error', t('alo.propImagePromptEmpty')); return; }
-    const settings = loadAiSettings();
-    const problem = validateAiSettings(settings);
-    if (problem) { setStatus('alo-prop-image-status', 'error', settingsProblemMessage(problem)); return; }
     if (alo.busy) return;
+    const settings = loadAiSettings();
+    const aspect = panelAspect(alo.pageIndex, alo.selectedPanel);
     alo.busy = true;
+    updateBatchButtons();
     setStatus('alo-prop-image-status', 'busy', t('auto.imgGenerating'));
     try {
         // MOSS-Image のときは、このコマのセリフの話者名と選択からキャラ参照を決める
-        const image = await generateAutoImage(settings, prompt, { names: panelSpeakers(panel), charId: panel.charRefId || '' });
+        const image = await generateAutoImage(settings, prompt, { names: panelSpeakers(panel), charId: panel.charRefId || '' }, aspect);
         panel.imageUrl = image.url;
         saveAutoWork();
+        renderCanvas();
         renderProperties();
         setStatus('alo-prop-image-status', 'ok', t('auto.imgDone', image.filename));
     } catch (e) {
@@ -646,7 +672,102 @@ async function onImageGenerate() {
         setStatus('alo-prop-image-status', 'error', e.message || String(e));
     } finally {
         alo.busy = false;
+        updateBatchButtons();
     }
+}
+
+// ============================================================
+// 画像の一括生成（このページ / 全ページ / 画像のないコマだけ）
+// コマの描写（action）をプロンプトにして、1コマずつ順に描く。エンジン・設定は1コマずつの生成と同じ。
+// 中止は、描いている途中のコマが終わってから止まる（課金済みの画像を捨てず、ほかの実行中の生成も巻き込まない）。
+// ============================================================
+
+const BATCH_MAX_FAILS = 3;   // 続けてこの回数失敗したら止める（未接続・キー未設定などで、残り全部の失敗を待たせない）
+
+function updateBatchButtons() {
+    document.querySelectorAll('[data-alo-batch]').forEach((b) => { b.disabled = alo.busy; });
+    ['alo-prop-image-generate-btn', 'alo-transfer-btn'].forEach((id) => { $(id).disabled = alo.busy; });
+    $('alo-batch-cancel-btn').style.display = alo.batch ? '' : 'none';
+    $('alo-batch-cancel-btn').disabled = !!alo.batch?.cancel;
+    $('alo-batch-progress').style.display = alo.batch ? '' : 'none';
+}
+
+function imageEngineLabel(settings) {
+    return t({ gemini: 'auto.imgEngineGemini', moss: 'auto.imgEngineMoss' }[settings.imageEngine] || 'auto.imgEngineLocal');
+}
+
+async function onBatchGenerate(scope) {
+    if (alo.busy) return;
+    const w = work();
+    const all = scriptPages().flatMap((page, pi) => page.panels.map((panel) => ({ panel, page: pi })))
+        .filter(({ panel, page }) => (scope === 'page' ? page === alo.pageIndex : scope === 'missing' ? !panel.imageUrl : true));
+    const targets = all.filter(({ panel }) => panel.action.trim());
+    const noPrompt = all.length - targets.length;
+    if (!targets.length) {
+        const key = !scriptPages().length ? 'alo.msgNoScript' : noPrompt ? 'alo.batchNoPrompt' : 'alo.batchNothing';
+        setStatus('alo-batch-status', noPrompt || key === 'alo.msgNoScript' ? 'error' : 'ok', t(key));
+        return;
+    }
+    const settings = loadAiSettings();
+    const replaced = targets.filter(({ panel }) => panel.imageUrl).length;
+    const question = [t('alo.batchConfirm', targets.length, imageEngineLabel(settings))];
+    if (replaced) question.push(t('alo.batchConfirmReplace', replaced));
+    if (noPrompt) question.push(t('alo.batchSkipped', noPrompt));
+    if (settings.imageEngine === 'gemini') question.push(t('alo.batchConfirmPaid'));
+    if (!confirm(question.join('\n'))) return;
+
+    alo.busy = true;
+    const batch = alo.batch = { cancel: false, page: -1, panel: -1 };
+    const bar = $('alo-batch-progress');
+    bar.max = targets.length;
+    let done = 0, failed = 0, inRow = 0, lastError = '', stopped = false;
+    updateBatchButtons();
+    try {
+        for (let i = 0; i < targets.length; i++) {
+            const { panel } = targets[i];
+            if (batch.cancel || work() !== w || inRow >= BATCH_MAX_FAILS) { stopped = true; break; }
+            // 生成中に脚本が編集されることがあるので、いまの位置を探し直す（消えたコマは飛ばす）
+            const page = scriptPages().findIndex((p) => p.panels.includes(panel));
+            if (page < 0 || !panel.action.trim()) continue;
+            batch.page = page;
+            batch.panel = scriptPages()[page].panels.indexOf(panel);
+            bar.value = i;
+            setStatus('alo-batch-status', 'busy', t('alo.batchRunning', i + 1, targets.length, page + 1, batch.panel + 1));
+            renderCanvas();
+            try {
+                const image = await generateAutoImage(settings, panel.action.trim(),
+                    { names: panelSpeakers(panel), charId: panel.charRefId || '' }, panelAspect(page, batch.panel));
+                if (work() !== w) { stopped = true; break; }   // 別の作品に切り替えた（ファイルは保存済み）
+                panel.imageUrl = image.url;
+                done++;
+                inRow = 0;
+                saveAutoWork();
+                if (selectedScriptPanel() === panel) renderProperties();
+            } catch (e) {
+                console.error('[AutoLayout] batch image error:', e);
+                failed++;
+                inRow++;
+                lastError = e.message || String(e);
+            }
+        }
+    } finally {
+        alo.busy = false;
+        alo.batch = null;
+        setStatus('alo-transfer-status', '', '');   // 生成中に転送を押したときの案内を消す
+        updateBatchButtons();
+        renderCanvas();
+    }
+    const parts = [t(stopped ? 'alo.batchStopped' : 'alo.batchDone', done, targets.length)];
+    if (failed) parts.push(t('alo.batchFailed', failed, lastError));
+    if (noPrompt) parts.push(t('alo.batchSkipped', noPrompt));
+    setStatus('alo-batch-status', failed ? 'error' : 'ok', parts.join('\n'));
+}
+
+function onBatchCancel() {
+    if (!alo.batch) return;
+    alo.batch.cancel = true;
+    updateBatchButtons();
+    setStatus('alo-batch-status', 'busy', t('alo.batchCancelling'));
 }
 
 // ============================================================
@@ -692,7 +813,11 @@ async function insertBalloonsAndImages(scriptPage) {
             const img = await loadImageEl(dataUrl);
             state.selectedPanelId = item.panelId;
             state.selectedOverlay = false;
-            await insertImage(dataUrl, img.width, img.height, { preserveAspectRatio: 'none' }, { x: bbox.x, y: bbox.y, width: bbox.width, height: bbox.height });
+            // 縦横比を保ったままコマいっぱいに広げ、中央に置く（はみ出しはコマの形で切り抜かれる）
+            const scale = Math.max(bbox.width / img.width, bbox.height / img.height);
+            const width = img.width * scale, height = img.height * scale;
+            await insertImage(dataUrl, img.width, img.height, { preserveAspectRatio: 'none' },
+                { x: bbox.x + (bbox.width - width) / 2, y: bbox.y + (bbox.height - height) / 2, width, height });
         } catch (e) {
             console.error('[AutoLayout] image insert error for panel', item.panelId, e);
         }
@@ -734,10 +859,14 @@ export async function transferAllPages({ ask = true } = {}) {
     const w = work();
     const pages = scriptPages();
     if (!pages.length) { setStatus('alo-transfer-status', 'error', t('alo.msgNoScript')); return { ok: false, message: t('alo.msgNoScript') }; }
-    if (alo.busy) return { ok: false, message: t('alo.msgTransferring') };
+    if (alo.busy) {
+        const message = t(alo.batch ? 'alo.batchBusy' : 'alo.msgTransferring');
+        setStatus('alo-transfer-status', 'busy', message);
+        return { ok: false, message };
+    }
     if (ask && !confirm(t('alo.confirmTransfer', pages.length))) return { ok: false, message: '' };
     alo.busy = true;
-    $('alo-transfer-btn').disabled = true;
+    updateBatchButtons();
     setStatus('alo-transfer-status', 'busy', t('alo.msgTransferring'));
     try {
         const timestamp = Date.now();
@@ -819,7 +948,7 @@ export async function transferAllPages({ ask = true } = {}) {
         return { ok: false, message };
     } finally {
         alo.busy = false;
-        $('alo-transfer-btn').disabled = false;
+        updateBatchButtons();
     }
 }
 
@@ -880,6 +1009,8 @@ function bindEvents() {
     $('alo-prop-image-clear-btn').addEventListener('click', onImageClear);
     $('alo-prop-image-gallery').addEventListener('click', onImageGalleryClick);
 
+    document.querySelectorAll('[data-alo-batch]').forEach((b) => b.addEventListener('click', () => onBatchGenerate(b.dataset.aloBatch)));
+    $('alo-batch-cancel-btn').addEventListener('click', onBatchCancel);
     $('alo-transfer-btn').addEventListener('click', () => transferAllPages());
 }
 
@@ -887,6 +1018,11 @@ function bindEvents() {
 export function forgetAutoLayout() {
     alo.pages = [];
     alo.selectedPanel = null;
+}
+
+// この作品のコマ割りができているか（工程バー用）
+export function isAutoLayoutReady() {
+    return alo.pages.length > 0 && alo.lastWorkId === work().id;
 }
 
 export function initAutoLayoutSubtab() {
@@ -910,6 +1046,8 @@ export function initAutoLayoutSubtab() {
     renderCanvas();
     renderPageNav();
     renderProperties();
+    renderSteps();
+    if (!alo.batch) setStatus('alo-batch-status', '', '');
     setStatus('alo-generate-status', '', '');
     setStatus('alo-transfer-status', '', '');
     setStatus('alo-detail-status', '', '');

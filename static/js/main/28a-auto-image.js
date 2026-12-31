@@ -18,6 +18,7 @@ import { autoTranslateTexts } from '../prompt-translate.js';
 import { getMossParams } from '../moss.js';
 import { getCharRefRequest, getCharRefRequestForAutoPanel, toMonoDescription } from '../moss-char-ref.js';
 import { prepareVramForGeneration } from '../vram-prepare.js';
+import { fitSizeToAspect, pickNanobananaResolution } from '../auto-comic-core.js';
 
 // WFS経由の生成結果は発行元ページ限りのblob URLで返ることがあるため、保存前にdata URLへ変換する
 async function urlToDataUrl(url) {
@@ -73,9 +74,10 @@ export async function listWorkflowFilenames() {
     }
 }
 
-async function generateLocal(settings, prompt) {
-    const width = Math.max(64, parseInt(settings.imgLocalWidth, 10) || 1024);
-    const height = Math.max(64, parseInt(settings.imgLocalHeight, 10) || 1024);
+async function generateLocal(settings, prompt, aspect) {
+    let width = Math.max(64, parseInt(settings.imgLocalWidth, 10) || 1024);
+    let height = Math.max(64, parseInt(settings.imgLocalHeight, 10) || 1024);
+    if (aspect) ({ width, height } = fitSizeToAspect(width, height, aspect, 64));
     const wf = { enabled: !!settings.imgLocalWfEnabled && !!settings.imgLocalWfFile, file: settings.imgLocalWfFile || '' };
     // 設定タブ「プロンプト翻訳」で自動翻訳がオンなら、送る文だけ英語に訳す（Gemini は日本語のまま理解するので訳さない）
     const [promptEn, negativeEn] = await autoTranslateTexts([prompt, settings.imgLocalNegative || '']);
@@ -84,8 +86,9 @@ async function generateLocal(settings, prompt) {
     return urlToDataUrl(result.url);
 }
 
-async function generateGemini(settings, prompt) {
-    const [width, height] = String(settings.imgGeminiResolution || '1024x1024').split('x').map(Number);
+async function generateGemini(settings, prompt, aspect) {
+    let [width, height] = String(settings.imgGeminiResolution || '1024x1024').split('x').map(Number);
+    if (aspect) ({ width, height } = pickNanobananaResolution(aspect));
     const payload = {
         model: settings.imgGeminiModel,
         prompt,
@@ -98,21 +101,27 @@ async function generateGemini(settings, prompt) {
     return normalizeImage(images[0]);
 }
 
+// コマの絵にはフキダシ・文字を後から重ねるので、絵だけを描かせる（py/mcp_server/moss_pages.py の PANEL_ARTWORK と同じ文。
+// 「No text」と書くと、かえって文字が出やすい。ネガティブは CFG=1 の高速プリセットでは効かない）
+const PANEL_ARTWORK = 'Wordless picture, artwork only: it shows just the scene.';
+const PANEL_NEGATIVE = 'text, letters, speech bubble, caption box, watermark';
+
 // MOSS-Image: モデル・LoRA・ステップ・CFG・シード等は MOSS-Image タブで選んでいる値をそのまま使う。
 // panel（オートレイアウトのコマ）: { names: セリフの話者名, charId: '' 自動 / 'none' / キャラの id }。
 // 省略時（Chat の画像生成）は MOSS-Image タブのキャラ参照欄の設定（選んだキャラ・説明だけ加えるキャラ）を使う。
-async function generateMoss(settings, prompt, panel) {
+async function generateMoss(settings, prompt, panel, aspect) {
     const base = await getMossParams();
     if (!base.unet || !base.clip || !base.vae) throw new Error(t('auto.errMossNoModel'));
-    const width = Math.max(256, parseInt(settings.imgMossWidth, 10) || 1024);
-    const height = Math.max(256, parseInt(settings.imgMossHeight, 10) || 1024);
+    let width = Math.max(256, parseInt(settings.imgMossWidth, 10) || 1024);
+    let height = Math.max(256, parseInt(settings.imgMossHeight, 10) || 1024);
+    if (aspect) ({ width, height } = fitSizeToAspect(width, height, aspect, 16));
     const cr = panel ? await getCharRefRequestForAutoPanel(panel) : await getCharRefRequest();
     // 自動翻訳がオンなら、プロンプト・外見の説明・ネガティブを訳す（MOSS-Image は英語が最も安定する）
     const [promptEn, charsEn, negativeEn] = await autoTranslateTexts([prompt, cr.promptAddition || '', base.negative_prompt || '']);
     const body = {
         ...base, width, height, num_images: 1,
-        prompt: [[promptEn, cr.mono ? toMonoDescription(charsEn) : charsEn].filter(Boolean).join('\n'), cr.mono ? cr.monoPrompt : ''].filter(Boolean).join(' '),
-        negative_prompt: [negativeEn.trim(), cr.mono ? cr.monoNegative : ''].filter(Boolean).join(', '),
+        prompt: [panel ? PANEL_ARTWORK : '', [promptEn, cr.mono ? toMonoDescription(charsEn) : charsEn].filter(Boolean).join('\n'), cr.mono ? cr.monoPrompt : ''].filter(Boolean).join(' '),
+        negative_prompt: [panel ? PANEL_NEGATIVE : '', negativeEn.trim(), cr.mono ? cr.monoNegative : ''].filter(Boolean).join(', '),
     };
     if (cr.charRef) body.char_ref = cr.charRef;
     await prepareVramForGeneration();
@@ -128,12 +137,13 @@ async function generateMoss(settings, prompt, panel) {
 
 // 画像を1枚生成し、output/cc_auto/ へ保存する。戻り値: { url, filename, engine }
 // panel は MOSS-Image のときだけ使う（generateMoss を参照）
-export async function generateAutoImage(settings, prompt, panel = null) {
+// aspect（コマの幅/高さ）を渡すと、設定のサイズの面積を保ったまま、コマの縦横比に合わせて描く
+export async function generateAutoImage(settings, prompt, panel = null, aspect = 0) {
     const engine = ['gemini', 'moss'].includes(settings.imageEngine) ? settings.imageEngine : 'local';
     let dataUrl;
-    if (engine === 'gemini') dataUrl = await generateGemini(settings, prompt);
-    else if (engine === 'moss') dataUrl = await generateMoss(settings, prompt, panel);
-    else dataUrl = await generateLocal(settings, prompt);
+    if (engine === 'gemini') dataUrl = await generateGemini(settings, prompt, aspect);
+    else if (engine === 'moss') dataUrl = await generateMoss(settings, prompt, panel, aspect);
+    else dataUrl = await generateLocal(settings, prompt, aspect);
     const saved = await saveToCcAuto(dataUrl, engine);
     return { ...saved, engine };
 }
