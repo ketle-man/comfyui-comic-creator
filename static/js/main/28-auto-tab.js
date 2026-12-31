@@ -732,7 +732,7 @@ async function refreshGeminiStatus() {
     const { hasKey } = await getGeminiKeyStatus();
     const el = $('auto-gemini-key-status');
     el.textContent = hasKey ? t('auto.geminiKeyOk') : t('auto.geminiKeyMissing');
-    el.style.color = hasKey ? '' : '#e57373';
+    el.style.color = hasKey ? '' : 'var(--err-text)';
     return hasKey;
 }
 
@@ -834,7 +834,7 @@ function renderDecisionInfo() {
     const d = getDecisionSettings();
     const el = $('auto-decision-info');
     el.textContent = d.configured ? t('auto.decisionInfo', d.backendLabel, d.model, d.threshold) : t('auto.decisionNotConfigured');
-    el.style.color = d.configured ? '' : '#e57373';
+    el.style.color = d.configured ? '' : 'var(--err-text)';
 }
 
 function updateDecideButton() {

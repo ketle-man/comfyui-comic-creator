@@ -114,7 +114,7 @@ function initGmicSettings() {
     const showStatus = (msg, isError) => {
         if (!statusEl) return;
         statusEl.textContent = msg;
-        statusEl.style.color = isError ? '#e57373' : '#888';
+        statusEl.style.color = isError ? 'var(--err-text)' : 'var(--text-dim)';
     };
 
     // 保存済み設定を反映

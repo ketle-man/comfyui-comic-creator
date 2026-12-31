@@ -180,6 +180,7 @@ A manga page creation SPA (single-page application) that runs on top of ComfyUI.
 <details>
 <summary><strong>Other</strong></summary>
 
+- **Themes and tab layout** — In the Settings tab, choose the colors of the screen (the standard dark theme and the same 13 themes as Workflow Studio, with individual colors you can change) and which top tabs are shown and in what order. Saved in the browser and included in backups (your artwork and exported files do not change)
 - **Multilingual UI (i18n)** — Switch between Japanese, English, and Chinese in the Settings tab (the entire Help tab is also available in all three languages)
 - **Help tab** — A searchable, comprehensive in-app reference covering every feature
 

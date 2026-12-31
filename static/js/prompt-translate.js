@@ -180,7 +180,7 @@ export function attachTranslateButton(ta, opts = {}) {
     restore.title = t('pt.restoreTitle');
     restore.style.display = 'none';
     const status = document.createElement('span');
-    status.style.cssText = 'font-size:11px; color:#888;';
+    status.style.cssText = 'font-size:11px; color:var(--text-dim);';
     wrap.append(btn, restore, status);
     ta.insertAdjacentElement('afterend', wrap);
     const entry = { ta, wrap, restore, opts };
@@ -189,7 +189,7 @@ export function attachTranslateButton(ta, opts = {}) {
     let statusTimer = 0;
     const showStatus = (text, color) => {
         status.textContent = text;
-        status.style.color = color || '#888';
+        status.style.color = color || 'var(--text-dim)';
         clearTimeout(statusTimer);
         if (text) statusTimer = setTimeout(() => { status.textContent = ''; }, 6000);
     };
@@ -206,7 +206,7 @@ export function attachTranslateButton(ta, opts = {}) {
             _history.set(ta, { original, translated });
             updateRestore(entry);
         } catch (e) {
-            showStatus(t('pt.errorBtn', e.message || String(e)), '#e66');
+            showStatus(t('pt.errorBtn', e.message || String(e)), 'var(--err-text)');
         } finally {
             btn.disabled = false;
             btn.textContent = '🌐';
@@ -243,12 +243,12 @@ let _settingsInited = false;
 function renderSettingsStatus() {
     const el = document.getElementById('settings-pt-status');
     if (!el) return;
-    if (!_info) { el.textContent = t('pt.checking'); el.style.color = '#888'; return; }
-    if (!_info.available) { el.textContent = t('pt.statusMissing'); el.style.color = '#e0a040'; return; }
+    if (!_info) { el.textContent = t('pt.checking'); el.style.color = 'var(--text-dim)'; return; }
+    if (!_info.available) { el.textContent = t('pt.statusMissing'); el.style.color = 'var(--warn-text)'; return; }
     const c = _info.config;
     const device = c.prompt_translate_device === 'cpu' ? t('pt.deviceCpu') : t('pt.deviceGpu');
     el.textContent = t('pt.statusOk', c.prompt_translate_model || '?', device);
-    el.style.color = '#6c6';
+    el.style.color = 'var(--ok-text)';
 }
 
 export function initPromptTranslateSettings() {

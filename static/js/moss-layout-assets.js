@@ -70,14 +70,14 @@ async function onSave() {
     const same = layouts.find((l) => l.name === name);
     if (same && !confirm(t('mossLayout.confirmOverwrite', name))) return;
     const snap = await getMossLayoutSnapshot();
-    if (!snap.items.length) { setStatus(t('mossLayout.emptyEditor'), '#e0a040'); return; }
+    if (!snap.items.length) { setStatus(t('mossLayout.emptyEditor'), 'var(--warn-text)'); return; }
     const rec = { id: same ? same.id : `${ID_PREFIX}${Date.now()}`, name, savedAt: Date.now(), ...snap };
     if (groupOf(same)) rec.group = same.group;   // 上書き保存でもグループは引き継ぐ
     await dbPut('settings', rec);
     _selectedId = rec.id;
     if (rec.group) _expandedGroups.add(rec.group);   // 保存したカードが見えるようにグループを開く
     if (input) input.value = '';
-    setStatus(t('mossLayout.saved', name), '#6c6');
+    setStatus(t('mossLayout.saved', name), 'var(--ok-text)');
     await refreshAll();
 }
 
@@ -86,7 +86,7 @@ async function loadLayout(id) {
     if (!rec) return false;
     if (await mossLayoutHasItems() && !confirm(t('mossLayout.confirmLoad', rec.name))) return false;
     await applyMossLayoutSnapshot(rec);
-    setStatus(t('mossLayout.loaded', rec.name), '#6c6');
+    setStatus(t('mossLayout.loaded', rec.name), 'var(--ok-text)');
     return true;
 }
 
@@ -410,7 +410,7 @@ function applyMossAssetPanel(tabId) {
 function initMossLayoutAssets() {
     if (_inited) return;
     _inited = true;
-    $('moss-layout-asset-save-btn')?.addEventListener('click', () => onSave().catch((e) => setStatus(t('mossLayout.failed', e.message || String(e)), '#e66')));
+    $('moss-layout-asset-save-btn')?.addEventListener('click', () => onSave().catch((e) => setStatus(t('mossLayout.failed', e.message || String(e)), 'var(--err-text)')));
     $('moss-layout-asset-name')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('moss-layout-asset-save-btn')?.click(); });
     $('moss-layout-asset-load-btn')?.addEventListener('click', () => { if (_selectedId) loadLayout(_selectedId); });
     $('moss-layout-asset-list')?.addEventListener('click', onListClick);

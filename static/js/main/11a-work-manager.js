@@ -566,7 +566,7 @@ const _BACKUP_LS_KEYS = [
     // 作品・グループ・テンプレートグループ
     'work_meta', 'work_size_presets', 'active_work', 'page_groups', 'template_groups',
     // 表示・出力設定
-    'layout_preview_size', 'output_sort_criterion', 'ccc_ui_lang', 'ccc_export_meta', 'ccc_export_dpi',
+    'layout_preview_size', 'output_sort_criterion', 'ccc_ui_lang', 'ccc_ui_theme', 'ccc_tab_layout', 'ccc_export_meta', 'ccc_export_dpi',
     // 連携設定（Eagle / I2I・T2I・Inpaint・Outpaintのデフォルトワークフロー / PixiJS FX）
     'eagle_settings', 'ccc_i2i_settings', 'ccc_t2i_settings', 'ccc_inpaint_settings', 'ccc_outpaint_settings',
     'cccPixiFxSettings', 'cccPixiFxMultiPresets',

@@ -1436,7 +1436,7 @@ function initNanobananaSettingsUi() {
         const { connected, text } = await checkNanobananaKeyStatus();
         if (statusEl) {
             statusEl.textContent = text;
-            statusEl.style.color = connected ? '#4caf50' : '#e57373';
+            statusEl.style.color = connected ? 'var(--ok-text)' : 'var(--err-text)';
         }
     };
     sel.addEventListener('change', () => setNanobananaEngine(sel.value));
