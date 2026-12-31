@@ -61,9 +61,9 @@ For example, page 1 of the sample could look like this:
 
 | Operation | How |
 | --- | --- |
-| Move between pages | ◀ ▶ |
+| Move between pages | < > |
 | Add / delete pages | "+ Add Page" / "Delete Page" |
-| Change the number of panels | ▲ ▼ next to "Panels:" (4 panels at first) |
+| Change the number of panels | The up and down buttons next to "Panels:" (4 panels at first) |
 | Match the panel count to the layout | "Get from Layout". Matches the panel count of the page shown in the Layout tab |
 | Add / remove dialogue lines | Click a row to select it, then "+" / "−" for dialogue |
 

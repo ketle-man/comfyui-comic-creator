@@ -30,7 +30,7 @@ Place a 3D model in VRM, GLB, or GLTF format in a panel, pose it, and put it int
 | --- | --- |
 | Rotate / pan / zoom the camera | Left drag / right drag / wheel |
 | Rotate joints | Drag a blue sphere (left-right = Y axis, up-down = X axis, Alt + up-down = Z axis) |
-| Mirror the pose | "↔ Mirror" |
+| Mirror the pose | "Mirror" |
 | Save / load poses | "Save Pose" (downloads JSON) / "Load Pose" |
 | Detailed editing | "🎛 Editor": pose library, lights, expressions, keyframes, and more |
 
@@ -134,7 +134,7 @@ Open the screen of the image processor "G'MIC" (G'MIC Qt) and apply its many fil
 
 1. Install G'MIC Qt on your PC.
 2. In the "Settings" tab, enter the full path (including folders) of the G'MIC Qt executable (`gmic_qt.exe`) in "G'MIC Settings" and save. No ComfyUI restart is needed.
-3. In the Layout tab, select an image and press "Edit in G'MIC GUI" in the "Image" sub-tab. In the Image tab, use the Filter (★) tool.
+3. In the Layout tab, select an image and press "Edit in G'MIC GUI" in the "Image" sub-tab. In the Image tab, use the Filter (fx) tool.
 4. Choose and apply a filter in G'MIC, then close it.
 5. In the Layout tab, press "Insert Result" to add the result to the panel as a new image (the original remains).
 

@@ -76,9 +76,9 @@ At the top of the asset panel is a row of one-letter tabs. Hover over one to see
 | I | Image | Image projects saved in the Image tab |
 | L | MOSS-Image layouts | Layouts saved in the MOSS-Image tab (Chapter 10, 10-6). Shown only in the MOSS-Image tab |
 
-If a list is out of date, press "↺" (Refresh asset list) at the top right.
+If a list is out of date, press "↻" (Refresh asset list) at the top right.
 
-The asset panel is not shown on the "Page" tab. On the "Image" tab only A, F, and I are shown; on the "Script" tab only S (Saved Works / Page Works); on the "MOSS-Image" tab only L (saved layouts). On the Layout, Image, and MOSS-Image tabs, the asset panel can be collapsed and opened with ◀ / ▶ at its top right (it starts open on the Layout and Image tabs and collapsed on the MOSS-Image tab). Collapsing it gives the preview more room.
+The asset panel is not shown on the "Page" tab. On the "Image" tab only A, F, and I are shown; on the "Script" tab only S (Saved Works / Page Works); on the "MOSS-Image" tab only L (saved layouts). On the Layout, Image, and MOSS-Image tabs, the asset panel can be collapsed and opened with the button at its top right (a square with a bar on the left) (it starts open on the Layout and Image tabs and collapsed on the MOSS-Image tab). Collapsing it gives the preview more room.
 
 ### ② Tool pane
 
@@ -98,11 +98,11 @@ The tool pane is shown only on the Layout tab. Pressing a button switches the se
 
 ### ③ Control bar
 
-The control bar fits on one row, and most buttons are shown as icons. Hover over an icon to see its name and description. This book writes them as an icon followed by the name, such as "🗑 (Delete Page)".
+The control bar fits on one row, and most buttons are shown as icons. Hover over an icon to see its name and description. This book writes them as a similar-looking symbol followed by the name, such as "🗑 (Delete Page)".
 
 | Item | What it does |
 | --- | --- |
-| Page: ◀ ▶ | Switch to the previous or next page of the current work |
+| Page: < > | Switch to the previous or next page of the current work |
 | "3 / 12" display | Current page number / number of pages in the work |
 | 🗑 (Delete Page) | Move the current page to the trash |
 | Panel: | Choose the panel to work on (you can also click a panel in the preview) |
@@ -114,7 +114,7 @@ The control bar fits on one row, and most buttons are shown as icons. Hover over
 | ⊕ (OC) | Move the selected object to the center of the panel (or of the page, for the overlay) |
 | ✨Generate | Generate images with Workflow Studio (Chapter 10) |
 | 💾 (Save) | Save the current page and register it to the work (far right) |
-| ⏏ (Close work) | Close the current work. Saved data is not lost (far right) |
+| → (Close work; an arrow leaving a frame) | Close the current work. Saved data is not lost (far right) |
 
 > **Tip**
 > You can also add images by dragging and dropping them from a folder on your PC onto the preview.
@@ -160,7 +160,7 @@ The "Help" tab is a manual built into Comic Creator. It covers features in even 
 Help is available in Japanese, English, and Chinese, and follows the language chosen in the "Settings" tab.
 
 > **Tip**
-> This book is based on v1.99.0. If button names or positions differ from this book, search the Help tab to find the explanation for your current version.
+> This book is based on v1.100.0. If button names or positions differ from this book, search the Help tab to find the explanation for your current version.
 
 > **Chapter summary**
 > - The twelve tabs fall into three groups: "Create", "Create with AI", and "Support". The ones you use most are "Page" and "Layout"

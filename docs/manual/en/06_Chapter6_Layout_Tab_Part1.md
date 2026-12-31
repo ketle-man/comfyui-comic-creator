@@ -171,7 +171,7 @@ ComfyUI/custom_nodes/comfyui-comic-creator/assets/
 ```
 
 1. Create a folder inside the `assets` folder and put images (PNG, JPEG, WebP, SVG) in it. Images placed directly in `assets` are not shown.
-2. Press "↺" in the asset panel to show them in the list.
+2. Press "↻" in the asset panel to show them in the list.
 3. Click an asset to select it and press "Insert into Panel".
 
 > **Caution**
@@ -232,7 +232,7 @@ The Image sub-tab also has these buttons:
 
 | Button | Description | Chapter |
 | --- | --- | --- |
-| ↔ ↕ | Flip the image horizontally / vertically | — |
+| Flip horizontal / flip vertical (icons of two facing triangles) | Flip the image horizontally / vertically | — |
 | Edit in G'MIC GUI / Insert Result | Edit the image in the external software G'MIC | Chapter 12 |
 | ✨ PixiJS FX | Add particle and filter effects | Chapter 12 |
 | 🎨 Halftone | Turn into halftone dots (screentone style) | Chapter 7 |

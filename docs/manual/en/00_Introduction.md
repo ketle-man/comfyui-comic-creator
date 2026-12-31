@@ -30,7 +30,7 @@ Many integration features require another custom node or external software. For 
 
 ## Target Version
 
-This book is based on **Comic Creator v1.99.0**.
+This book is based on **Comic Creator v1.100.0**.
 Comic Creator is updated frequently, so in other versions button positions or names may differ. In that case, also check the in-app "Help" tab (Chapter 3).
 
 ## Notation
@@ -38,6 +38,7 @@ Comic Creator is updated frequently, so in other versions button positions or na
 | Notation | Meaning | Example |
 | --- | --- | --- |
 | **Bold** or "quotes" | Names of buttons, tabs, and items shown on screen | the "Save" button, the "Page" tab |
+| 🗑 👁 🔒 etc. | Icons on screen. The app draws them as single-color line icons, so this book uses similar-looking symbols | "🗑" (Delete Page) |
 | `monospace` | Folder names, file names, and text you type | `ComfyUI/custom_nodes/` |
 | > | Follow menus or tabs in order | "Page" tab > "Works" |
 

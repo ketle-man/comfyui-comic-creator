@@ -282,7 +282,7 @@ Manga effects are in two places.
 | --- | --- | --- |
 | "Image" in the tool pane | 🎨 Halftone | Turn an image into halftone dots, or make a dot pattern |
 | "Manga" in the tool pane | ✨ Manga Effects | Vignette (darkened edges), screentone noise, speed lines |
-| "Manga" in the tool pane | 🎴 Background Pattern | Stripes, dots, Japanese patterns, and other backgrounds |
+| "Manga" in the tool pane | Background Pattern | Stripes, dots, Japanese patterns, and other backgrounds |
 
 Each button opens a window with a preview. Switch the preview background with "Selected image / Default / White" above it to check how the effect looks when layered.
 

@@ -136,7 +136,7 @@ Press "💾" (Save) at the right end of the control bar. The current page is sav
 2. Press "Insert as Page". Page 2 is created and the page number becomes "2 / 2".
 3. Add images and a balloon as in 4-4 and 4-5, then press "Save".
 
-Use "◀" and "▶" in the control bar to move between pages 1 and 2.
+Use "<" and ">" in the control bar to move between pages 1 and 2.
 
 ## 4-7 Export as PNG
 

@@ -38,7 +38,7 @@ You can hide the tabs you do not use and move the ones you use most to the front
 | What you want to do | How |
 | --- | --- |
 | Hide a tab | Uncheck it. Check it again to bring it back |
-| Change the order | Drag the row, or click ▲▼ |
+| Change the order | Drag the row, or click the up and down buttons on the right |
 | Go back to the original state | Click "Reset to default" |
 
 - When you open Comic Creator, the first visible tab opens.

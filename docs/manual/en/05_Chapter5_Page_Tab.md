@@ -77,7 +77,7 @@ Work with pages in the center page list.
 | ↑ ↓ | Move the selected page earlier or later (only when one page is selected) |
 | Bulk Delete | Move all selected pages to the trash |
 
-The order set here is the order of "◀" and "▶" in the Layout tab, the page that "Open" shows first, and the export order.
+The order set here is the order of "<" and ">" in the Layout tab, the page that "Open" shows first, and the export order.
 
 ### Page operations (right panel)
 

@@ -20,7 +20,7 @@ The "Image" tab is an image editor that works with stacked layers. You work on a
 
 Press "Fit" below the canvas to fit it to the screen, or "100%" for actual size. Hold Space and drag to pan the view.
 
-The asset panel (A, F, I) also appears on the left. Assets in "A" can be added as a new layer with "Insert as Layer". To make the work area wider, collapse the asset panel with ◀ at its top right (▶ opens it).
+The asset panel (A, F, I) also appears on the left. Assets in "A" can be added as a new layer with "Insert as Layer". To make the work area wider, collapse the asset panel with the button at its top right (a square with a bar on the left; press it again to open the panel).
 
 ## 9-2 Adding Text to a Single Image
 
@@ -32,7 +32,7 @@ First, let's go through the most common task: adding text to an image and saving
 4. In the options bar, choose Color, Size, and Font. Check "Vertical" for vertical text.
 5. Click where you want the text. An input box opens; type the text and press "OK".
 
-6. To reposition the text, press "▲" (Select) and drag the text.
+6. To reposition the text, press the arrow (Select) and drag the text.
 7. To add an outline or shadow, select the text and press "Style" in the options bar (the same window as in Chapter 7, 7-2).
 8. Press "PNG" in the action bar to save.
 
@@ -66,17 +66,17 @@ First, let's go through the most common task: adding text to an image and saving
 
 | Button | Tool | Key | What it does |
 | --- | --- | --- | --- |
-| ▲ | Select | V | Select, move, resize, and rotate layers. Crop and add margins |
+| Arrow | Select | V | Select, move, resize, and rotate layers. Crop and add margins |
 | ✏ | Draw | B | Paint with a brush |
 | T | Text | T | Add text |
-| ◪ | 3D Text | — | 3D lettering (requires comfyui-vrm-pose-editor; Chapter 12) |
-| □ | Shape | S | Draw shapes |
-| ⬡ | Vector | P | Edit an SVG part by part (9-8) |
+| "3D" with a shadow | 3D Text | — | 3D lettering (requires comfyui-vrm-pose-editor; Chapter 12) |
+| Overlapping circle, triangle and square | Shape | S | Draw shapes |
+| Points and a line with a "v" | Vector | P | Edit an SVG part by part (9-8) |
 | 🪣 | Fill | G | Bucket fill (solid or gradient) |
 | 🎭 | Mask | — | Create masks |
 | ≈ | Blur | — | Blur / mosaic |
-| ★ | Filter | — | G'MIC filters (Chapter 12) |
-| ⬚ | BG Remove | — | Remove the background |
+| fx | Filter | — | G'MIC filters (Chapter 12) |
+| A person in a dotted frame | BG Remove | — | Remove the background |
 | ⤢ | Upscale | — | Enlarge, denoise, sharpen |
 
 ### Select: cropping and adding margins
@@ -226,7 +226,7 @@ Save and send buttons are on the right side of the action bar.
 
 A vector layer keeps a picture as shapes (SVG) instead of a grid of dots. It is redrawn whenever you resize it, so its edges do not become rough. It suits crisp pictures such as logos, decorative lettering, and marks.
 
-Edit it with "⬡" (Vector, the P key) in the toolbar. On the right are the settings ("VECTOR") and the list of parts ("Parts").
+Edit it with Vector (points and a line with a "v", the P key) in the toolbar. On the right are the settings ("VECTOR") and the list of parts ("Parts").
 
 ### Three ways to make one
 
@@ -284,7 +284,7 @@ With the AI model Unlimited-SVG, you can convert an ordinary image to SVG. It ne
 | Save SVG / Copy | Saves / copies the selected layer as SVG |
 | All vectors as one SVG | Saves all visible vector layers together (image layers are not included) |
 
-Handle the resulting group with the buttons on its heading in the layer panel: "🔗" sets whether moving, resizing and rotating with the Select tool apply to all the layers together, "⊕" joins them back into one, and "⤓" saves the group as SVG. While 🔗 is on, a frame with handles surrounds the whole group. Flipping and typing an angle affect only the selected layer, even when 🔗 is on.
+Handle the resulting group with the buttons on its heading in the layer panel: "🔗" sets whether moving, resizing and rotating with the Select tool apply to all the layers together, and the two buttons to its right join them back into one and save the group as SVG (the down arrow). While 🔗 is on, a frame with handles surrounds the whole group. Flipping and typing an angle affect only the selected layer, even when 🔗 is on.
 
 > **Caution**
 > You cannot use the brush or bucket fill on a vector layer. To paint, add a new layer or convert it with "Rasterize". Using blur, background removal, upscaling, and so on turns it into an image layer automatically ("↩" brings it back).
@@ -295,4 +295,4 @@ Handle the resulting group with the buttons on its heading in the layer panel: "
 > - Use Select's "✂ Crop" to crop and "⛶ Extend Canvas" to add margins
 > - Save with "PNG", or "Project" if you will revise it. "Layout" sends it back to a panel
 > - Extract the outline of a picture with Mask > "Vector" > "Trace", and use it for cut-outs and masks
-> - Edit the colors and shapes of an SVG with "⬡" (Vector). Converting an image to SVG is an AI redraw, so details change
+> - Edit the colors and shapes of an SVG with the Vector tool. Converting an image to SVG is an AI redraw, so details change

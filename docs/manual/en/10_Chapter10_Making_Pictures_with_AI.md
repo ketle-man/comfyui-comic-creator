@@ -354,7 +354,7 @@ A status line at the top of the tab shows one of "MOSS-Image: ready", "model not
 
 ### The screen
 
-- **Far left**: the asset panel ("L", saved layouts). ▶ opens it and ◀ collapses it (see "Saving layouts" below).
+- **Far left**: the asset panel ("L", saved layouts). The button at the top opens and collapses it (see "Saving layouts" below).
 - **Left**: the layout editor, where you draw boxes to place objects, characters, and text.
 - **Middle**: three tabs, "Prompt", "JSON", and "Model / Sampler".
 - **Right**: the generate button, the seed, the results, and the buttons that place an image in the page.
@@ -478,7 +478,7 @@ Each card shows the box arrangement in the kind colors (object = green, characte
 > Loading replaces every box in the editor (you are asked first when there are boxes). Save the current layout first if you want to keep it. Loading cannot be reverted with "Undo".
 
 > **Tip**
-> While the asset panel is open, the generate column on the right is hidden so the layout editor gets more room. To generate, collapse the panel with "◀" and the generate column comes back. The open/closed state is remembered.
+> While the asset panel is open, the generate column on the right is hidden so the layout editor gets more room. To generate, collapse the panel with the button at the top and the generate column comes back. The open/closed state is remembered.
 
 Saved layouts are stored in the browser and are included in the backup in the "Settings" tab (Chapter 13).
 
