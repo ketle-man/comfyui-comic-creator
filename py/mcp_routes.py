@@ -101,7 +101,7 @@ async def handle_mcp(request: web.Request) -> web.Response:
 # ── Settings tab API ──────────────────────────────────────────────────────
 
 def _token_hint(tok: str) -> str:
-    return f"{tok[:8]}…{tok[-4:]}" if len(tok) > 16 else ""
+    return "ccc_…" if tok else ""   # only that a token exists, no part of it
 
 
 def _management_denied(request):
@@ -110,6 +110,23 @@ def _management_denied(request):
                        request.headers.get("Origin"), request.headers.get("Host"))
         return web.json_response({"error": "Origin or Host not allowed (open Comic Creator via localhost or an IP "
                                            "address, or list the host name in CCC_MCP_ALLOWED_HOSTS)"}, status=403)
+    return None
+
+
+def _remote_denied(request):
+    """The token and the MCP switches are for the person at the ComfyUI machine: with --listen, any device on the
+    network could otherwise ask for the token."""
+    denied = _management_denied(request)
+    if denied:
+        return denied
+    transport = request.transport
+    peer = transport.get_extra_info("peername") if transport else None
+    own = transport.get_extra_info("sockname") if transport else None
+    if not (peer and own and security.from_this_machine(peer[0], own[0], request.headers)):
+        logger.warning("[CCC MCP] token/config request from another device rejected: %s", peer[0] if peer else "?")
+        return web.json_response({"error": "The MCP token and switches are available only in a browser on the machine "
+                                           "that runs ComfyUI (open it via 127.0.0.1). Otherwise edit mcp_config.json "
+                                           "and mcp_token.txt in the plugin folder"}, status=403)
     return None
 
 
@@ -139,7 +156,7 @@ async def _read_json_object(request):
 
 
 async def handle_config(request):
-    denied = _management_denied(request)
+    denied = _remote_denied(request)
     if denied:
         return denied
     body, err = await _read_json_object(request)
@@ -159,7 +176,7 @@ async def handle_config(request):
 
 
 async def handle_token(request):
-    denied = _management_denied(request)
+    denied = _remote_denied(request)
     if denied:
         return denied
     body, err = await _read_json_object(request)

@@ -729,9 +729,9 @@ async function refreshLocalModels(silent) {
 }
 
 async function refreshGeminiStatus() {
-    const { hasKey, masked } = await getGeminiKeyStatus();
+    const { hasKey } = await getGeminiKeyStatus();
     const el = $('auto-gemini-key-status');
-    el.textContent = hasKey ? t('auto.geminiKeyOk', '…' + masked.slice(-4)) : t('auto.geminiKeyMissing');
+    el.textContent = hasKey ? t('auto.geminiKeyOk') : t('auto.geminiKeyMissing');
     el.style.color = hasKey ? '' : '#e57373';
     return hasKey;
 }

@@ -123,6 +123,30 @@ def _is_loopback_host(host: str) -> bool:
         return False
 
 
+_FORWARD_HEADERS = ("Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Real-IP", "Via")
+
+
+def from_this_machine(peer: str, own: str, headers) -> bool:
+    """True when the request comes from a browser on the ComfyUI machine itself: a loopback peer, or a peer with the
+    same address as our end of the socket (--listen 192.168.x.x opened on the same machine).
+    A relay on this machine (reverse proxy, tailscale serve) also looks like a loopback peer, so forwarding headers
+    are refused and the Host must be loopback, our own address, or a name listed in CCC_MCP_ALLOWED_HOSTS."""
+    def ip(value):
+        try:
+            a = ipaddress.ip_address((value or "").split("%")[0])
+        except ValueError:
+            return None
+        return getattr(a, "ipv4_mapped", None) or a
+    a = ip(peer)
+    if a is None or not (a.is_loopback or a == ip(own)) or any(h in headers for h in _FORWARD_HEADERS):
+        return False
+    try:
+        host = urlsplit("//" + headers.get("Host", "")).hostname or ""
+    except ValueError:
+        return False
+    return _is_loopback_host(host) or host in _allowed_host_names() or (ip(host) is not None and ip(host) == ip(own))
+
+
 def _allowed_host_names() -> set:
     raw = os.environ.get("CCC_MCP_ALLOWED_HOSTS", "")
     return {h.strip().lower() for h in raw.split(",") if h.strip()}
