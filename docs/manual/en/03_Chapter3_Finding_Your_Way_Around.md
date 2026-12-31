@@ -47,6 +47,9 @@ Tabs that help your work.
 > **Tip**
 > "ws reload" and "Open ws in new tab" at the right end of the tab bar are buttons for Workflow Studio. If you do not use Workflow Studio, you can ignore them.
 
+> **Tip**
+> You can hide the tabs you do not use and change their order (from v1.99.0; Chapter 13, 13-1). This book uses the original order.
+
 ## 3-2 The Layout Tab Screen
 
 The tab you will use the longest is the "Layout" tab. From left to right, the screen is divided as follows.
@@ -157,7 +160,7 @@ The "Help" tab is a manual built into Comic Creator. It covers features in even 
 Help is available in Japanese, English, and Chinese, and follows the language chosen in the "Settings" tab.
 
 > **Tip**
-> This book is based on v1.98.3. If button names or positions differ from this book, search the Help tab to find the explanation for your current version.
+> This book is based on v1.99.0. If button names or positions differ from this book, search the Help tab to find the explanation for your current version.
 
 > **Chapter summary**
 > - The twelve tabs fall into three groups: "Create", "Create with AI", and "Support". The ones you use most are "Page" and "Layout"

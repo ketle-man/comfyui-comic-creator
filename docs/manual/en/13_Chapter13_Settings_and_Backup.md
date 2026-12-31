@@ -9,6 +9,8 @@ The "Settings" tab has the following items, from top to bottom.
 | Item | Description | Chapter |
 | --- | --- | --- |
 | Language | Display language (日本語 / English / 中文). The screen reloads when you switch | Chapter 2 |
+| Theme | Choose the colors of the screen | Below |
+| Tabs: show, hide and order | Hide or reorder the tabs at the top | Below |
 | Backup & Restore | Save all data to a zip / restore from a zip | 13-2 in this chapter |
 | VRAM Management (Ollama) | Unload Ollama's models before image generation to free GPU memory | Table below |
 | Prompt Translation (Workflow Studio) | Turn on or off translating prompts in your own language into English before sending | Below, and Chapter 10 |
@@ -19,6 +21,31 @@ The "Settings" tab has the following items, from top to bottom.
 | G'MIC Settings | Location of the G'MIC Qt executable | Chapter 12 |
 | Inpaint Settings | Workflow used by Inpaint in the Image tab | Chapter 10 |
 | Outpaint Settings | Workflow used by Outpaint in the Image tab | Chapter 10 |
+
+### Theme
+
+This setting chooses the colors of the screen (from v1.99.0). Besides "Standard (dark)" there are 13 themes, including light ones. Click a card and the colors change right away. The artwork on your pages and the images and PDFs you export do not change.
+
+To use your own colors, open "Change colors". You can change six of them: background, panels, input boxes, borders, text, and the main color (buttons, selection). Secondary text and similar items are adjusted automatically so that they stay readable on the background. Your colors stay in place even if you choose another theme. To remove them, click "Undo color changes".
+
+> **Tip**
+> The screen inside the workflow studio tab uses the theme chosen in Workflow Studio itself. The PixiJS FX screen and the 3D text settings stay dark in every theme.
+
+### Tabs: show, hide and order
+
+You can hide the tabs you do not use and move the ones you use most to the front (from v1.99.0).
+
+| What you want to do | How |
+| --- | --- |
+| Hide a tab | Uncheck it. Check it again to bring it back |
+| Change the order | Drag the row, or click ▲▼ |
+| Go back to the original state | Click "Reset to default" |
+
+- When you open Comic Creator, the first visible tab opens.
+- The "Settings" tab cannot be hidden.
+- A hidden tab still opens when a button on another screen leads to it. It appears in the top row only while it is open.
+
+The theme and tab settings are saved in the browser and are included in backups.
 
 ### VRAM Management (Ollama)
 
@@ -139,7 +166,7 @@ As explained in Chapter 1, Comic Creator stores your works inside the browser. I
 | Nanobanana+, MOSS-Image, and OCR tab settings (including layouts saved in MOSS-Image, and character reference characters with their pictures) | |
 | The Image tab Draw palette | |
 | Your own AI Chat skills | |
-| Display language, export settings, etc. | |
+| Display language, theme, tab visibility and order, export settings, etc. | |
 
 > **Caution**
 > The "not included" items cannot be protected by Comic Creator's backup. In particular, copy the `ComfyUI/custom_nodes/comfyui-comic-creator/assets/` folder (assets and Image tab projects) somewhere else.
@@ -166,7 +193,7 @@ Restore merges data: items with the same name are overwritten by the zip content
 > Restore in your usual browser at your usual address. If you restore while opened at a different address, the data is saved for that address (Chapter 1).
 
 > **Chapter summary**
-> - The "Settings" tab has language, backup, VRAM Management, prompt translation, MCP server, Eagle, G'MIC, and Inpaint/Outpaint settings
+> - The "Settings" tab has language, theme, tab visibility and order, backup, VRAM Management, prompt translation, MCP server, Eagle, G'MIC, and Inpaint/Outpaint settings
 > - Turn on "MCP Server" to ask AI agents such as Claude Code to generate images, lay out panels, and more. Treat the token like a password
 > - "Backup" saves all data inside the browser (including layouts saved in MOSS-Image) to one zip. The save location is chosen first
 > - Copy the `assets` folder (assets, Image tab projects) and the images in `output` separately

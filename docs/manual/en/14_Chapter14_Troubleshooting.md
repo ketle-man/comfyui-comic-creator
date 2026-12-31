@@ -23,6 +23,7 @@ When something does not work, try these three things first. They solve most prob
 | Works you made before are missing | Opened in a different browser or at a different address (`127.0.0.1` vs `localhost`, port number) | Open it in your usual browser at your usual address (Chapter 1) |
 | Shown in Japanese though you want English | You chose Japanese before, or your browser language is Japanese or one that is not supported (the first time, it follows the browser language) | Choose English in "設定" (Settings) > "言語" (Language) |
 | Some text stays in Japanese / some names stay in English | Some parts of the app, such as tool and button names in the Image tab, are not translated | This is how v1.59.0 works. This book follows the screen |
+| Some tabs at the top are missing | They are hidden in the Settings tab | Check them in "Settings" > "Tabs: show, hide and order" (Chapter 13, 13-1) |
 
 ### Works and pages
 
