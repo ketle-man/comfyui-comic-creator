@@ -312,7 +312,7 @@ claude mcp add --transport http comic-creator http://127.0.0.1:8188/ccc/mcp --he
 - **文字的方式**：`text_mode=model`（默认）由 MOSS-Image 连文字一起绘制。`text_mode=overlay` 先生成没有文字的画面，再用 ComfyUI 所在电脑的字体绘制分格边框、对话框（形状、尾巴）和文字（字体、大小、粗体、描边）。文字不会出错，`letter_page` 可以只替换台词，`psd` 可以保存画面、边框、对话框、文字分图层的 PSD（文字为图像图层）。可用字体见 `list_fonts`。
 - **检查与修正**：`verify_text` 用 Ollama 的 OCR 模型（PaddleOCR-VL、GLM-OCR、LightOnOCR）读回文字，只重画有误的分格。`moss_redraw_panel` 只重画指定的一个分格。对话框挡住脸时，把脸部位置写入 `layout.avoid` 并调用 `letter_page`，就只会移动对话框。`get_output_image` 的 `original` 返回原尺寸图像，`bundle_images` 生成 zip。
 - **连接方式**：Streamable HTTP（`POST /ccc/mcp`，仅 JSON 响应）。无法注册 URL 的应用（如 Claude Desktop）请使用附带的 stdio 桥接 `tools/ccc_mcp_stdio.py`（仅用标准库，Python 3.9 以上）。设置标签中会显示配置示例。
-- **安全限制**：连接时始终需要令牌（Bearer）。浏览器中打开的其他网站（Origin 不是 localhost）的连接会被拒绝。令牌和设置保存在插件文件夹的 `mcp_token.txt`・`mcp_config.json` 中，不纳入 git。如果用 `--listen` 将 ComfyUI 公开到局域网，同一局域网内的设备只要有令牌也能连接。令牌的显示・重新生成以及 MCP 开关的更改，只能在运行 ComfyUI 的电脑上、用 `127.0.0.1` 等该电脑自身的地址打开的页面中进行（经由代理的页面不行）。在 Docker 等无法这样打开的环境中，请直接编辑插件文件夹中的 `mcp_config.json`（`{"enabled": true, "allow_write": false}`）和 `mcp_token.txt`（不易猜到的长字符串）。若使用 localhost・IP 地址以外的主机名打开并修改这些设置，请在环境变量 `CCC_MCP_ALLOWED_HOSTS`（逗号分隔）中写入主机名。
+- **安全限制**：连接时始终需要令牌（Bearer）。浏览器中打开的其他网站（Origin 不是 localhost）的连接会被拒绝。令牌和设置保存在插件文件夹的 `mcp_token.txt`・`mcp_config.json` 中，不纳入 git。如果用 `--listen` 将 ComfyUI 公开到局域网，同一局域网内的设备只要有令牌也能连接。令牌的显示・重新生成以及 MCP 开关的更改，需要输入 操作时写入插件文件夹 `mcp_code.txt` 的确认码（输入一次后 10 分钟内有效）。在无法使用设置标签的环境中，请直接编辑插件文件夹中的 `mcp_config.json`（`{"enabled": true, "allow_write": false}`）和 `mcp_token.txt`（不易猜到的长字符串）。若使用 localhost・IP 地址以外的主机名打开并修改这些设置，请在环境变量 `CCC_MCP_ALLOWED_HOSTS`（逗号分隔）中写入主机名。
 
 ### 可选依赖
 
@@ -441,7 +441,7 @@ comfyui-comic-creator/
 | POST | `/api/ccc/eagle/add` | 保存图像到 Eagle |
 | POST | `/api/ccc/vram/prepare` | 图像生成前的显存调整（卸载 Ollama 模型） |
 | POST | `/ccc/mcp` | MCP 服务器（Streamable HTTP，需要令牌） |
-| GET/POST | `/api/ccc/mcp/status` `config` `token` | 设置标签的 MCP 服务器栏（状态・启用・令牌） |
+| GET/POST | `/api/ccc/mcp/status` `config` `token` `unlock` | 设置标签的 MCP 服务器栏（状态・启用・令牌） |
 | POST | `/api/ccc/local-gmic/open_in_gui_b64` | 启动 G'MIC Qt GUI |
 | GET | `/api/ccc/local-gmic/status/{job_id}` | 获取 G'MIC 任务状态 |
 

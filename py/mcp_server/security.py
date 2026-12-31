@@ -11,12 +11,14 @@ import json
 import os
 import secrets
 import threading
+import time
 from urllib.parse import urlsplit
 
 from ..config import PLUGIN_DIR
 
 TOKEN_FILE = PLUGIN_DIR / "mcp_token.txt"
 CONFIG_FILE = PLUGIN_DIR / "mcp_config.json"
+CODE_FILE = PLUGIN_DIR / "mcp_code.txt"
 _lock = threading.Lock()
 
 
@@ -123,28 +125,57 @@ def _is_loopback_host(host: str) -> bool:
         return False
 
 
-_FORWARD_HEADERS = ("Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Real-IP", "Via")
+# ── confirmation code for the Settings tab ────────────────────────────────
+# Showing the token and changing the switches need a code that only a person who can open the plugin folder can read.
+# Peer addresses and headers cannot prove that: a relay on this machine (reverse proxy, tailscale serve) looks local.
+# Not on the console: ComfyUI serves its console output to anyone at /internal/logs, and launchers may drop lines.
+
+_CODE_CHARS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"   # no 0/O, 1/I
+CODE_TTL = 300
+SESSION_TTL = 600
+_code = None        # (code, expiry)
+_sessions = {}      # session -> expiry
 
 
-def from_this_machine(peer: str, own: str, headers) -> bool:
-    """True when the request comes from a browser on the ComfyUI machine itself: a loopback peer, or a peer with the
-    same address as our end of the socket (--listen 192.168.x.x opened on the same machine).
-    A relay on this machine (reverse proxy, tailscale serve) also looks like a loopback peer, so forwarding headers
-    are refused and the Host must be loopback, our own address, or a name listed in CCC_MCP_ALLOWED_HOSTS."""
-    def ip(value):
+def request_code() -> bool:
+    """Write a one-time code to CODE_FILE. A code that is still valid is written again rather than replaced, so other
+    clients cannot invalidate it by asking. False when the file cannot be written."""
+    global _code
+    with _lock:
+        now = time.monotonic()
+        if not _code or _code[1] <= now:
+            _code = ("".join(secrets.choice(_CODE_CHARS) for _ in range(8)), now + CODE_TTL)
         try:
-            a = ipaddress.ip_address((value or "").split("%")[0])
-        except ValueError:
-            return None
-        return getattr(a, "ipv4_mapped", None) or a
-    a = ip(peer)
-    if a is None or not (a.is_loopback or a == ip(own)) or any(h in headers for h in _FORWARD_HEADERS):
-        return False
-    try:
-        host = urlsplit("//" + headers.get("Host", "")).hostname or ""
-    except ValueError:
-        return False
-    return _is_loopback_host(host) or host in _allowed_host_names() or (ip(host) is not None and ip(host) == ip(own))
+            _write_private(CODE_FILE, f"{_code[0][:4]}-{_code[0][4:]}\n")
+        except OSError:
+            return False
+        return True
+
+
+def redeem_code(value) -> str:
+    """The right code (usable once) -> a session for the management API, else ''. 32^8 codes and 5 minutes: guessing
+    is hopeless, so wrong tries do not cancel the code (that would let others block it)."""
+    global _code
+    given = "".join(c for c in str(value or "")[:40].upper() if c.isalnum())
+    with _lock:
+        now = time.monotonic()
+        if not _code or _code[1] <= now or not hmac.compare_digest(given.encode("utf-8"), _code[0].encode("utf-8")):
+            return ""
+        _code = None
+        try:
+            CODE_FILE.unlink(missing_ok=True)
+        except OSError:
+            pass   # the code in it no longer works
+        for k in [k for k, exp in _sessions.items() if exp <= now]:
+            del _sessions[k]
+        session = secrets.token_urlsafe(32)
+        _sessions[session] = now + SESSION_TTL
+        return session
+
+
+def session_valid(session: str) -> bool:
+    with _lock:
+        return bool(session) and _sessions.get(session, 0) > time.monotonic()
 
 
 def _allowed_host_names() -> set:

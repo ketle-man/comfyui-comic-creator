@@ -3,7 +3,8 @@
 POST /ccc/mcp              MCP Streamable HTTP endpoint (JSON responses, no sessions)
 GET|DELETE /ccc/mcp        405 (no server-initiated SSE stream, no sessions)
 GET  /api/ccc/mcp/status   enabled / allow_write / token hint for the Settings tab
-POST /api/ccc/mcp/config   {enabled?, allow_write?}
+POST /api/ccc/mcp/unlock   {} writes a one-time code to mcp_code.txt; {code} -> {session}
+POST /api/ccc/mcp/config   {enabled?, allow_write?}   (config and token need the header X-CCC-MCP-Session)
 POST /api/ccc/mcp/token    {action: "show" | "regenerate"} -> {token}
 
 AI chat panel (works with the MCP server switched off, see mcp_server/chat_tools.py):
@@ -36,11 +37,12 @@ def setup_routes(app):
     app.router.add_get("/api/ccc/mcp/status", handle_status)
     app.router.add_post("/api/ccc/mcp/config", handle_config)
     app.router.add_post("/api/ccc/mcp/token", handle_token)
+    app.router.add_post("/api/ccc/mcp/unlock", handle_unlock)
     app.router.add_get("/api/ccc/chat-tools", handle_chat_tools)
     app.router.add_post("/api/ccc/chat-tools/call", handle_chat_tool_call)
     app.router.add_post("/api/ccc/chat-tools/app", handle_chat_app_call)
     return ({"mcp/status": handle_status, "chat-tools": handle_chat_tools},
-            {"mcp/config": handle_config, "mcp/token": handle_token, "chat-tools/call": handle_chat_tool_call,
+            {"mcp/config": handle_config, "mcp/token": handle_token, "mcp/unlock": handle_unlock, "chat-tools/call": handle_chat_tool_call,
              "chat-tools/app": handle_chat_app_call})
 
 
@@ -113,21 +115,32 @@ def _management_denied(request):
     return None
 
 
-def _remote_denied(request):
-    """The token and the MCP switches are for the person at the ComfyUI machine: with --listen, any device on the
-    network could otherwise ask for the token."""
+def _unconfirmed(request):
+    """Token and switches: only after the one-time code was entered (see handle_unlock)."""
     denied = _management_denied(request)
     if denied:
         return denied
-    transport = request.transport
-    peer = transport.get_extra_info("peername") if transport else None
-    own = transport.get_extra_info("sockname") if transport else None
-    if not (peer and own and security.from_this_machine(peer[0], own[0], request.headers)):
-        logger.warning("[CCC MCP] token/config request from another device rejected: %s", peer[0] if peer else "?")
-        return web.json_response({"error": "The MCP token and switches are available only in a browser on the machine "
-                                           "that runs ComfyUI (open it via 127.0.0.1). Otherwise edit mcp_config.json "
-                                           "and mcp_token.txt in the plugin folder"}, status=403)
+    if not security.session_valid(request.headers.get("X-CCC-MCP-Session", "")):
+        return web.json_response({"error": "Confirmation code required", "code": "confirm_required"}, status=401)
     return None
+
+
+async def handle_unlock(request):
+    denied = _management_denied(request)
+    if denied:
+        return denied
+    body, err = await _read_json_object(request)
+    if err:
+        return err
+    if "code" not in body:
+        if not await asyncio.to_thread(security.request_code):
+            return web.json_response({"error": "The confirmation code could not be saved. Edit mcp_config.json and "
+                                               "mcp_token.txt in the plugin folder instead", "code": "code_not_saved"}, status=503)
+        return web.json_response({"status": "code_saved", "file": str(security.CODE_FILE)})
+    session = security.redeem_code(body["code"])
+    if not session:
+        return web.json_response({"error": "Wrong or expired code", "code": "wrong_code"}, status=403)
+    return web.json_response({"session": session})
 
 
 async def handle_status(request):
@@ -156,7 +169,7 @@ async def _read_json_object(request):
 
 
 async def handle_config(request):
-    denied = _remote_denied(request)
+    denied = _unconfirmed(request)
     if denied:
         return denied
     body, err = await _read_json_object(request)
@@ -176,7 +189,7 @@ async def handle_config(request):
 
 
 async def handle_token(request):
-    denied = _remote_denied(request)
+    denied = _unconfirmed(request)
     if denied:
         return denied
     body, err = await _read_json_object(request)

@@ -6,6 +6,7 @@ settings.json
 
 # 組み込み MCP サーバーのトークンと有効/無効の設定（py/mcp_server/security.py）
 mcp_token.txt
+mcp_code.txt
 mcp_config.json
 mcp_*.tmp
 

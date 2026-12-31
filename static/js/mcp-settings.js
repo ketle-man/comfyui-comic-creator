@@ -4,24 +4,82 @@
 //   AI エージェントはブラウザを介さず POST /ccc/mcp へ直接つなぐため、設定もサーバーが持つ。
 // ・トークンはサーバー側の mcp_token.txt にあり、「表示」「コピー」を押したときだけ取得する。
 // ・管理 API（/api/ccc/mcp/*）はサーバー側で Origin / Host を検査している（他サイトからトークンを読まれないため）。
+//   トークンと設定の変更には、プラグインフォルダの mcp_code.txt に書かれる確認コードも要る（一度入力すると10分間有効）。
 
 import { t } from './i18n.js';
 
 let _status = null;
 let _token = '';   // 「表示」「コピー」「再発行」のあとだけ持つ
 let _inited = false;
+let _session = ''; // 確認コードと引き換えに受け取る。保存はしない
+let _asking = null; // 確認コードの入力待ち
 
 const $ = (id) => document.getElementById(id);
 
-async function api(path, body) {
+async function request(path, body) {
     const res = await fetch(path, body === undefined ? {} : {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(_session ? { 'X-CCC-MCP-Session': _session } : {}) },
         body: JSON.stringify(body),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { code: data.code });
     return data;
+}
+
+async function api(path, body) {
+    try {
+        return await request(path, body);
+    } catch (e) {
+        if (e.code !== 'confirm_required') throw e;
+        _session = '';
+        await (_asking ??= askCode().finally(() => { _asking = null; }));
+        return request(path, body);
+    }
+}
+
+// 確認コードをファイルに書き出させ、入力欄を開いて、正しいコードが入るまで待つ
+async function askCode() {
+    let file = '';
+    try {
+        ({ file } = await request('/api/ccc/mcp/unlock', {}));
+    } catch (e) {
+        throw e.code === 'code_not_saved' ? new Error(t('mcp.codeNotSaved')) : e;
+    }
+    const box = $('settings-mcp-code-box'), input = $('settings-mcp-code'), msg = $('settings-mcp-code-msg');
+    $('settings-mcp-code-file').textContent = file;
+    input.value = '';
+    msg.textContent = '';
+    setStatus('');
+    box.style.display = '';
+    input.focus();
+    box.scrollIntoView({ block: 'nearest' });
+    try {
+        await new Promise((resolve, reject) => {
+            const submit = async () => {
+                if (!input.value.trim()) return;
+                try {
+                    _session = (await request('/api/ccc/mcp/unlock', { code: input.value })).session;
+                    resolve();
+                } catch (e) {
+                    msg.textContent = e.code === 'wrong_code' ? t('mcp.codeWrong') : e.message;
+                }
+            };
+            $('settings-mcp-code-ok').onclick = submit;
+            input.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) submit(); };
+            $('settings-mcp-code-resend').onclick = async () => {
+                try {
+                    await request('/api/ccc/mcp/unlock', {});
+                    msg.textContent = t('mcp.codeResent');
+                } catch (e) {
+                    msg.textContent = e.message;
+                }
+            };
+            $('settings-mcp-code-cancel').onclick = () => reject(Object.assign(new Error(t('mcp.codeCancelled')), { cancelled: true }));
+        });
+    } finally {
+        box.style.display = 'none';
+    }
 }
 
 export async function copyText(text) {
@@ -104,7 +162,7 @@ export async function initMcpSettings() {
             setStatus(t(key === 'enabled' ? (value ? 'mcp.enabledOn' : 'mcp.enabledOff') : 'mcp.saved'), '#6c6');
         } catch (e) {
             el.checked = !value;
-            setStatus(t('mcp.saveError', e.message), '#e66');
+            setStatus(e.cancelled ? e.message : t('mcp.saveError', e.message), e.cancelled ? '#888' : '#e66');
         }
     };
     $('settings-mcp-enabled').addEventListener('change', (e) => saveFlag('enabled', e.target));
@@ -124,8 +182,8 @@ export async function initMcpSettings() {
             await copyText(_token || await fetchToken('show'));
             render();
             setStatus(t('mcp.copied'), '#6c6');
-        } catch {
-            setStatus(t('mcp.copyFailed'), '#e66');
+        } catch (e) {
+            setStatus(e.message === 'copy' ? t('mcp.copyFailed') : e.message, '#e66');
         }
     });
     $('settings-mcp-token-regen').addEventListener('click', async () => {
@@ -135,7 +193,7 @@ export async function initMcpSettings() {
             render();
             setStatus(t('mcp.regenerated'), '#6c6');
         } catch (e) {
-            setStatus(t('mcp.saveError', e.message), '#e66');
+            setStatus(e.cancelled ? e.message : t('mcp.saveError', e.message), e.cancelled ? '#888' : '#e66');
         }
     });
     document.querySelectorAll('#settings-mcp [data-mcp-copy]').forEach((btn) => {
@@ -145,8 +203,8 @@ export async function initMcpSettings() {
                 await copyText(snippets(tok)[btn.dataset.mcpCopy]);
                 render();
                 setStatus(t('mcp.copiedWithToken'), '#6c6');
-            } catch {
-                setStatus(t('mcp.copyFailed'), '#e66');
+            } catch (e) {
+                setStatus(e.message === 'copy' ? t('mcp.copyFailed') : e.message, '#e66');
             }
         });
     });
