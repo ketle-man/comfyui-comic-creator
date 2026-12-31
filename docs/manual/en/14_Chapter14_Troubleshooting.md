@@ -110,9 +110,14 @@ When something does not work, try these three things first. They solve most prob
 | The AI Chat only replies and does no work | "Use CC tools" is off, or the model does not support tool calling or is too small | Turn it on and be specific, such as "in panel 2". If that does not help, choose a larger model (Chapter 11, 11-7) |
 | "Draw finished pages" fills the artwork with balloons of broken text | In v1.96.0, scene descriptions could reach MOSS-Image in Japanese or another language | Update to v1.96.1 or later, restart ComfyUI, and draw the page again |
 | "Draw finished pages" adds letters or sound effects you did not ask for | The AI that draws the artwork sometimes adds them | Ask to redraw the panel, such as "Redraw panel 3 of m1" (Chapter 11, 11-7) |
+| Auto says "This is not valid JSON" | The JSON is broken (missing brackets or commas, extra sentences around it, and so on) | Fix it according to the reason shown. Use the output of "Copy JSON" as a model (Chapter 11, 11-5) |
+| Auto says "No script panels found" | The JSON does not have the form `pages` → `panels` | Match the example in Chapter 11, 11-5 |
+| "Generate images" stops partway | Three panels failed in a row | Check the reason shown, fix it, and continue with "Missing panels only" (Chapter 11, 11-6) |
 | In pages drawn by an AI agent, a character changes its looks, or other panels get mixed in | The page is drawn all at once as one picture | Ask it to "draw panel by panel" and describe the characters (Chapter 13; from v1.97.0) |
 | An AI agent (such as Claude Code) cannot connect to Comic Creator | The MCP server is off, ComfyUI is not running, or the port number in the URL is wrong | Turn on "Enable the MCP server" in the Settings tab and register the address shown in "Endpoint URL" (Chapter 13) |
 | The AI agent gets a connection error (401, authentication required, etc.) | The token is wrong (it was regenerated, or the copy was incomplete) | Register again with "Copy with token" (Chapter 13) |
+| A confirmation code is requested in the MCP settings | This protects the token (from v1.98.2) | Open `mcp_code.txt` at the location shown on the screen and enter the code in it (Chapter 13) |
+| "The code is wrong or has expired (5 minutes)" appears | An old code was entered, or 5 minutes have passed | Press "Write the code again", reopen `mcp_code.txt`, and enter the code (Chapter 13) |
 | The AI agent cannot save or delete assets | "Allow write tools" is off | Turn it on (Chapter 13) |
 | G'MIC does not open, or its setting cannot be saved | The location or name of the executable is wrong, or it is inside ComfyUI's `input`, `output`, or similar folders | Check the red warning in "Settings" > "G'MIC Settings" and specify the location of `gmic_qt.exe` again (Chapter 12, 12-4) |
 
