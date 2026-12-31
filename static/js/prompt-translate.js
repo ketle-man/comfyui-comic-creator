@@ -168,7 +168,7 @@ export function attachTranslateButton(ta, opts = {}) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn small secondary';
-    btn.textContent = '🌐';
+    btn.dataset.ic = 'globe';
     btn.dataset.i18nTitle = 'pt.btnTitle';
     btn.title = t('pt.btnTitle');
     const restore = document.createElement('button');
@@ -209,7 +209,7 @@ export function attachTranslateButton(ta, opts = {}) {
             showStatus(t('pt.errorBtn', e.message || String(e)), 'var(--err-text)');
         } finally {
             btn.disabled = false;
-            btn.textContent = '🌐';
+            btn.textContent = '';
         }
     });
     restore.addEventListener('click', () => {

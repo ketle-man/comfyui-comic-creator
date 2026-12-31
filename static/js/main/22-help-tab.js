@@ -1301,6 +1301,19 @@ function _helpFilterNav(query) {
     }
 }
 
+// 説明文の絵文字を、画面のボタンと同じ線アイコンで表示する（検索は元の文字のまま）
+const _HELP_ICONS = {
+    '🗑': 'trash-2', '✕': 'x', '↶': 'undo-2', '🖼': 'image', '🖌': 'brush', '✨': 'sparkles', '💾': 'save',
+    '⏏': 'log-out', '✎': 'pencil', '👁': 'eye', '🔓': 'lock-open', '🔒': 'lock', '📦': 'package', '💬': 'message-circle',
+    '📎': 'paperclip', '🌐': 'globe', '📁': 'folder', '🎐': 'activity', '🌬': 'wind', '🧭': 'compass', '🎴': 'layout-grid',
+    '🎨': 'palette', '🎛': 'sliders-horizontal', '🔊': 'volume-2', '✥': 'move', '⚙': 'settings', '↺': 'refresh-cw',
+    '⬡': 'tool-vector', '🪣': 'paint-bucket',
+};
+const _HELP_ICON_RE = new RegExp(`(?:${Object.keys(_HELP_ICONS).join('|')})\\uFE0F?(?! Image)`, 'gu');
+function _helpIcons(html) {
+    return html.replace(_HELP_ICON_RE, (c) => `<span class="help-ic" data-ic="${_HELP_ICONS[c.replace('\uFE0F', '')]}"></span>`);
+}
+
 function _helpShowItem(id) {
     const item = _getHelpData().find(d => d.id === id);
     if (!item) return;
@@ -1318,7 +1331,7 @@ function _helpShowItem(id) {
     const sectionsHtml = item.sections.map(s => `
         <div class="help-card">
             <h3 class="help-card-heading">${_escHtml(s.heading)}</h3>
-            <div class="help-card-body">${s.body}</div>
+            <div class="help-card-body">${_helpIcons(s.body)}</div>
         </div>
     `).join('');
 

@@ -18,7 +18,7 @@ const HEX = /^#[0-9a-f]{6}$/i;
 const T = (id, key, bg, panel, field, hover, border, text, text2, primary, accent) => ({ id, key, bg, panel, field, hover, border, text, text2, primary, accent });
 
 export const THEMES = [
-    T('', 'theme.default', '#1e1e1e', '#2d2d2d', '#111111', '#3d3d3d', '#3e3e3e', '#e0e0e0', '#cccccc', '#0078d4', '#4dff91'),
+    T('', 'theme.default', '#1e1e1e', '#2d2d2d', '#111111', '#3d3d3d', '#3e3e3e', '#e0e0e0', '#cccccc', '#0078d4', '#6cb8ff'),
     T('deep-ocean', 'theme.deepOcean', '#1a1a2e', '#16213e', '#1e2a4a', '#253358', '#2a3a5c', '#e0e0e0', '#a0a0b0', '#2672d6', '#9d85ff'),
     T('pop-vibrant', 'theme.popVibrant', '#f8f9fa', '#ffffff', '#ffffff', '#f0f4ff', '#e0e0e0', '#2d2d2d', '#666666', '#ff6b6b', '#00d2d3'),
     T('light-minimalist', 'theme.lightMinimalist', '#ffffff', '#f5f5f5', '#ffffff', '#f0f4ff', '#dddddd', '#333333', '#888888', '#4a9eff', '#6366f1'),

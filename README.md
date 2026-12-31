@@ -467,5 +467,6 @@ MIT License — 詳細は [LICENSE](LICENSE) を参照。
 - **[SnapRef Moss](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4)**（Apache 2.0）— MOSS-Image タブの「キャラ参照」が使うキャラ参照アダプタ（ComfyUI-SnapRef-Moss）。同梱せず、利用者が導入して使う。白黒変換には [comfyui_controlnet_aux](https://github.com/Fannovel16/comfyui_controlnet_aux) の線画抽出と comfyui-mangascreen のトーン化を使う（いずれも同梱しない）
 - **[Ollama](https://ollama.com/)**（MIT）— OCR タブ・Auto タブ・VRAM 調整が利用するローカル LLM/VLM の実行環境
 - 同梱ライブラリ（`static/js/vendor/`、各ライセンスは同フォルダの README を参照）: [jsPDF](https://github.com/parallax/jsPDF)（MIT、PDF 出力）、[JSZip](https://github.com/Stuk/jszip)（MIT / GPLv3 デュアル、zip 保存）、[opentype.js](https://github.com/opentypejs/opentype.js)（MIT、3D テキストのフォント読込）
+- 画面のアイコン（`static/css/icons.css`）: [Lucide](https://github.com/lucide-icons/lucide)（ISC、一部は Feather の MIT。全文は `static/css/icons.LICENSE.txt`）
 - [psd-tools](https://github.com/psd-tools/psd-tools)（MIT）— Image タブの PSD 読み書き（`requirements.txt` で導入）
 - [G&#39;MIC](https://gmic.eu/) — フィルタ編集機能（G'MIC Qt GUI、外部実行ファイル連携）

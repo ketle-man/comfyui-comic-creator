@@ -138,9 +138,9 @@ function renderLayerPanel() {
             <span class="layer-item-icon">${typeLabel}</span>
             <span class="layer-item-name">${_escHtml(name)}</span>
             <div class="layer-item-btns">
-                <button class="layer-item-btn lock-btn" ${panelLocked ? 'disabled' : ''} title="${panelLocked ? t('layer.panelLockedTitle') : (individualLocked ? t('layer.unlockTitle') : t('layer.lockTitle'))}">${isLocked ? '🔒' : '🔓'}</button>
-                <button class="layer-item-btn vis-btn" title="${(isHidden ? t('layer.showTitle') : t('layer.hideTitle'))}${t('layer.visAltHint')}">${isHidden ? '🚫' : '👁'}</button>
-                <button class="layer-item-btn delete-btn" title="${t('common.delete')}">✕</button>
+                <button class="layer-item-btn lock-btn" ${panelLocked ? 'disabled' : ''} title="${panelLocked ? t('layer.panelLockedTitle') : (individualLocked ? t('layer.unlockTitle') : t('layer.lockTitle'))}" data-ic="${isLocked ? 'lock' : 'lock-open'}"></button>
+                <button class="layer-item-btn vis-btn" title="${(isHidden ? t('layer.showTitle') : t('layer.hideTitle'))}${t('layer.visAltHint')}" data-ic="${isHidden ? 'eye-off' : 'eye'}"></button>
+                <button class="layer-item-btn delete-btn" title="${t('common.delete')}" data-ic="x"></button>
             </div>
         `;
         if (!inGroup) item.prepend(makeCheckbox(shape));
@@ -226,7 +226,7 @@ function renderLayerPanel() {
         const isVector = src.startsWith('data:image/svg');
         const isPaintObject = img.dataset.cccPaintObject === '1';
         const isVideoObj = !!img.dataset.videoSrc;
-        const icon = isVideoObj ? '🎬' : (isPaintObject ? '🖌' : (isVector ? '⬡' : '🖼'));
+        const icon = isVideoObj ? 'clapperboard' : (isPaintObject ? 'brush' : (isVector ? 'vector-path' : 'image'));
         if (!img.dataset.name) {
             img.dataset.name = isVideoObj
                 ? t('layer.videoName', objIdx + 1)
@@ -242,13 +242,13 @@ function renderLayerPanel() {
         item.className = 'layer-item layer-item-shape' + (isActive ? ' active' : '') + (isHidden ? ' hidden-obj' : '') + (isLocked ? ' locked-obj' : '');
         item.style.paddingLeft = `${6 + indent * 14}px`;
         item.innerHTML = `
-            <span class="layer-item-icon">${icon}</span>
+            <span class="layer-item-icon" data-ic="${icon}"></span>
             <span class="layer-item-name">${_escHtml(name)}</span>
             <div class="layer-item-btns">
-                ${isDraftImg ? '' : `<button class="layer-item-btn addmask-btn" title="${t('layer.addMaskTitle')}">🎭</button>`}
-                <button class="layer-item-btn lock-btn" ${panelLocked ? 'disabled' : ''} title="${panelLocked ? t('layer.panelLockedTitle') : (individualLocked ? t('layer.unlockTitle') : t('layer.lockTitle'))}">${isLocked ? '🔒' : '🔓'}</button>
-                <button class="layer-item-btn vis-btn" title="${(isHidden ? t('layer.showTitle') : t('layer.hideTitle'))}${t('layer.visAltHint')}">${isHidden ? '🚫' : '👁'}</button>
-                <button class="layer-item-btn delete-btn" title="${t('common.delete')}">✕</button>
+                ${isDraftImg ? '' : `<button class="layer-item-btn addmask-btn" title="${t('layer.addMaskTitle')}" data-ic="drama"></button>`}
+                <button class="layer-item-btn lock-btn" ${panelLocked ? 'disabled' : ''} title="${panelLocked ? t('layer.panelLockedTitle') : (individualLocked ? t('layer.unlockTitle') : t('layer.lockTitle'))}" data-ic="${isLocked ? 'lock' : 'lock-open'}"></button>
+                <button class="layer-item-btn vis-btn" title="${(isHidden ? t('layer.showTitle') : t('layer.hideTitle'))}${t('layer.visAltHint')}" data-ic="${isHidden ? 'eye-off' : 'eye'}"></button>
+                <button class="layer-item-btn delete-btn" title="${t('common.delete')}" data-ic="x"></button>
             </div>
         `;
         if (!inGroup) item.prepend(makeCheckbox(img));
@@ -356,12 +356,12 @@ function renderLayerPanel() {
         item.className = 'layer-item layer-item-shape' + (isActive ? ' active' : '') + (isHidden ? ' hidden-obj' : '') + (isLocked ? ' locked-obj' : '');
         item.style.paddingLeft = `${6 + indent * 14}px`;
         item.innerHTML = `
-            <span class="layer-item-icon">✍</span>
+            <span class="layer-item-icon" data-ic="type"></span>
             <span class="layer-item-name">${_escHtml(label)}</span>
             <div class="layer-item-btns">
-                <button class="layer-item-btn lock-btn" ${panelLocked ? 'disabled' : ''} title="${panelLocked ? t('layer.panelLockedTitle') : (individualLocked ? t('layer.unlockTitle') : t('layer.lockTitle'))}">${isLocked ? '🔒' : '🔓'}</button>
-                <button class="layer-item-btn vis-btn" title="${(isHidden ? t('layer.showTitle') : t('layer.hideTitle'))}${t('layer.visAltHint')}">${isHidden ? '🚫' : '👁'}</button>
-                <button class="layer-item-btn delete-btn" title="${t('common.delete')}">✕</button>
+                <button class="layer-item-btn lock-btn" ${panelLocked ? 'disabled' : ''} title="${panelLocked ? t('layer.panelLockedTitle') : (individualLocked ? t('layer.unlockTitle') : t('layer.lockTitle'))}" data-ic="${isLocked ? 'lock' : 'lock-open'}"></button>
+                <button class="layer-item-btn vis-btn" title="${(isHidden ? t('layer.showTitle') : t('layer.hideTitle'))}${t('layer.visAltHint')}" data-ic="${isHidden ? 'eye-off' : 'eye'}"></button>
+                <button class="layer-item-btn delete-btn" title="${t('common.delete')}" data-ic="x"></button>
             </div>
         `;
         if (!inGroup) item.prepend(makeCheckbox(textEl));
@@ -444,8 +444,8 @@ function renderLayerPanel() {
         const isLocked = individualLocked || panelLocked;
         const isActive = el.id === state.selectedDrawId;
         const kind = el.getAttribute('data-shape-kind') || el.tagName.toLowerCase();
-        const iconMap = { rect: '▬', ellipse: '⬭', line: '╱', polygon: '⬠' };
-        const icon = iconMap[kind] || '◼';
+        const iconMap = { rect: 'square', ellipse: 'circle', line: 'slash', polygon: 'pentagon' };
+        const icon = iconMap[kind] || 'shapes';
         if (!el.dataset.name) {
             el.dataset.name = t('layer.shapeName', objIdx + 1);
         }
@@ -455,13 +455,13 @@ function renderLayerPanel() {
         item.className = 'layer-item layer-item-shape' + (isActive ? ' active' : '') + (isHidden ? ' hidden-obj' : '') + (isLocked ? ' locked-obj' : '');
         item.style.paddingLeft = `${6 + indent * 14}px`;
         item.innerHTML = `
-            <span class="layer-item-icon">${icon}</span>
+            <span class="layer-item-icon" data-ic="${icon}"></span>
             <span class="layer-item-name">${_escHtml(name)}</span>
             <div class="layer-item-btns">
-                <button class="layer-item-btn addmask-btn" title="${t('layer.addMaskTitle')}">🎭</button>
-                <button class="layer-item-btn lock-btn" ${panelLocked ? 'disabled' : ''} title="${panelLocked ? t('layer.panelLockedTitle') : (individualLocked ? t('layer.unlockTitle') : t('layer.lockTitle'))}">${isLocked ? '🔒' : '🔓'}</button>
-                <button class="layer-item-btn vis-btn" title="${(isHidden ? t('layer.showTitle') : t('layer.hideTitle'))}${t('layer.visAltHint')}">${isHidden ? '🚫' : '👁'}</button>
-                <button class="layer-item-btn delete-btn" title="${t('common.delete')}">✕</button>
+                <button class="layer-item-btn addmask-btn" title="${t('layer.addMaskTitle')}" data-ic="drama"></button>
+                <button class="layer-item-btn lock-btn" ${panelLocked ? 'disabled' : ''} title="${panelLocked ? t('layer.panelLockedTitle') : (individualLocked ? t('layer.unlockTitle') : t('layer.lockTitle'))}" data-ic="${isLocked ? 'lock' : 'lock-open'}"></button>
+                <button class="layer-item-btn vis-btn" title="${(isHidden ? t('layer.showTitle') : t('layer.hideTitle'))}${t('layer.visAltHint')}" data-ic="${isHidden ? 'eye-off' : 'eye'}"></button>
+                <button class="layer-item-btn delete-btn" title="${t('common.delete')}" data-ic="x"></button>
             </div>
         `;
         if (!inGroup) item.prepend(makeCheckbox(el));
@@ -546,9 +546,9 @@ function renderLayerPanel() {
             <span class="layer-item-icon">[G]</span>
             <span class="layer-item-name">${_escHtml(name)}</span>
             <div class="layer-item-btns">
-                <button class="layer-item-btn save-asset-btn" title="${t('layer.saveAssetTitle')}">📦</button>
+                <button class="layer-item-btn save-asset-btn" title="${t('layer.saveAssetTitle')}" data-ic="package"></button>
                 <button class="layer-item-btn ungroup-btn" title="${t('layer.ungroupTitle')}">G-</button>
-                <button class="layer-item-btn delete-btn" title="${t('layer.deleteGroupTitle')}">✕</button>
+                <button class="layer-item-btn delete-btn" title="${t('layer.deleteGroupTitle')}" data-ic="x"></button>
             </div>
         `;
         item.addEventListener('click', (e) => {
@@ -624,14 +624,14 @@ function renderLayerPanel() {
         item.className = 'layer-item layer-item-shape' + (isActive ? ' active' : '') + (ml.visible ? '' : ' hidden-obj');
         item.style.paddingLeft = `${6 + indent * 14}px`;
         item.innerHTML = `
-            <span class="layer-item-icon">🎭</span>
+            <span class="layer-item-icon" data-ic="drama"></span>
             <span class="layer-item-name">${_escHtml(ml.name)}（${_maskTypeLabel(ml.type)}）${isActive ? ' ✎' : ''}</span>
             <div class="layer-item-btns">
                 ${isObj ? `
-                <button class="layer-item-btn mask-up-btn" title="${t('layer.maskUpTitle')}">↑</button>
-                <button class="layer-item-btn mask-down-btn" title="${t('layer.maskDownTitle')}">↓</button>` : ''}
-                <button class="layer-item-btn vis-btn" title="${ml.visible ? t('layer.maskDisableTitle') : t('layer.maskEnableTitle')}">${ml.visible ? '👁' : '🚫'}</button>
-                <button class="layer-item-btn delete-btn" title="${t('layer.maskDeleteTitle')}">✕</button>
+                <button class="layer-item-btn mask-up-btn" title="${t('layer.maskUpTitle')}" data-ic="arrow-up"></button>
+                <button class="layer-item-btn mask-down-btn" title="${t('layer.maskDownTitle')}" data-ic="arrow-down"></button>` : ''}
+                <button class="layer-item-btn vis-btn" title="${ml.visible ? t('layer.maskDisableTitle') : t('layer.maskEnableTitle')}" data-ic="${ml.visible ? 'eye' : 'eye-off'}"></button>
+                <button class="layer-item-btn delete-btn" title="${t('layer.maskDeleteTitle')}" data-ic="x"></button>
             </div>
         `;
         item.addEventListener('click', async (e) => {
@@ -707,16 +707,16 @@ function renderLayerPanel() {
         panelItem.innerHTML = `
             ${isSubPanel
                 ? `<input type="checkbox" class="layer-check subpanel-frame-mode-check" ${isSubFrameMode ? 'checked' : ''} title="${t('subpanel.frameModeCheckTitle')}" />`
-                : `<span class="layer-item-icon">🔲</span>`}
+                : `<span class="layer-item-icon" data-ic="layout-panel-left"></span>`}
             <span class="layer-item-name">${_escHtml(nameLabel)}</span>
             <div class="layer-item-btns">
-                <button class="layer-item-btn panel-lock-btn" title="${isPanelLocked ? t('layer.panelUnlockAllTitle') : t('layer.panelLockAllTitle')}">${isPanelLocked ? '🔒' : '🔓'}</button>
+                <button class="layer-item-btn panel-lock-btn" title="${isPanelLocked ? t('layer.panelUnlockAllTitle') : t('layer.panelLockAllTitle')}" data-ic="${isPanelLocked ? 'lock' : 'lock-open'}"></button>
                 <button class="layer-item-btn mask-btn" title="${t('layer.panelMaskTitle')}"
-                        style="${panelMaskLayers.length ? (panelMaskOff ? 'opacity:0.45;' : 'color:#7ab8ff;') : 'opacity:0.6;'}">🎭</button>
+                        style="${panelMaskLayers.length ? (panelMaskOff ? 'opacity:0.45;' : 'color:#7ab8ff;') : 'opacity:0.6;'}" data-ic="drama"></button>
                 ${isSubPanel
-                    ? `<button class="layer-item-btn subpanel-delete-btn" title="${t('subpanel.deleteTitle')}">✕</button>`
-                    : `<button class="layer-item-btn border-toggle-btn" title="${isBorderHidden ? t('layer.borderShowTitle') : t('layer.borderHideTitle')}">${isBorderHidden ? '−' : '□'}</button>
-                       <button class="layer-item-btn panel-delete-btn" title="${t('deform.layerDeleteTitle')}">✕</button>`}
+                    ? `<button class="layer-item-btn subpanel-delete-btn" title="${t('subpanel.deleteTitle')}" data-ic="x"></button>`
+                    : `<button class="layer-item-btn border-toggle-btn" title="${isBorderHidden ? t('layer.borderShowTitle') : t('layer.borderHideTitle')}" data-ic="${isBorderHidden ? 'square-dashed' : 'square'}"></button>
+                       <button class="layer-item-btn panel-delete-btn" title="${t('deform.layerDeleteTitle')}" data-ic="x"></button>`}
             </div>
         `;
         if (isSubPanel) {
@@ -802,10 +802,10 @@ function renderLayerPanel() {
     overlayItem.className = 'layer-item layer-item-panel' + (isOverlayActive ? ' active' : '');
     overlayItem.style.paddingLeft = '6px';
     overlayItem.innerHTML = `
-        <span class="layer-item-icon">⬜</span><span class="layer-item-name">${t('common.overlayFull')}</span>
+        <span class="layer-item-icon" data-ic="layers"></span><span class="layer-item-name">${t('common.overlayFull')}</span>
         <div class="layer-item-btns">
             <button class="layer-item-btn mask-btn" title="${t('layer.overlayMaskTitle')}"
-                    style="${ovMaskLayers.length ? (ovMaskOff ? 'opacity:0.45;' : 'color:#7ab8ff;') : 'opacity:0.6;'}">🎭</button>
+                    style="${ovMaskLayers.length ? (ovMaskOff ? 'opacity:0.45;' : 'color:#7ab8ff;') : 'opacity:0.6;'}" data-ic="drama"></button>
         </div>
     `;
     overlayItem.addEventListener('click', (e) => {
@@ -867,7 +867,7 @@ function renderLayerPanel() {
     draftItem.style.paddingLeft = '6px';
     draftItem.title = t('layer.draftRowTitle');
     draftItem.innerHTML = `
-        <span class="layer-item-icon">📝</span><span class="layer-item-name">${t('common.draftFull')}${isDraftActive ? ' ✎' : ''}</span>
+        <span class="layer-item-icon" data-ic="notebook-pen"></span><span class="layer-item-name">${t('common.draftFull')}${isDraftActive ? ' ✎' : ''}</span>
     `;
     draftItem.addEventListener('click', () => selectDraft());
     listEl.appendChild(draftItem);

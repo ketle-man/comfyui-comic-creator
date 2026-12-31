@@ -467,5 +467,6 @@ MIT License — see [LICENSE](LICENSE) for details.
 - **[SnapRef Moss](https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4)** (Apache 2.0) — the character reference adapter (ComfyUI-SnapRef-Moss) used by "Character reference" on the MOSS-Image tab. Not bundled; users install it. The monochrome conversion uses line extraction from [comfyui_controlnet_aux](https://github.com/Fannovel16/comfyui_controlnet_aux) and toning from comfyui-mangascreen (neither is bundled)
 - **[Ollama](https://ollama.com/)** (MIT) — the local LLM/VLM runtime used by the OCR tab, the Auto tab, and VRAM preparation
 - Bundled libraries (`static/js/vendor/`; see the README in that folder for each license): [jsPDF](https://github.com/parallax/jsPDF) (MIT, PDF export), [JSZip](https://github.com/Stuk/jszip) (MIT / GPLv3 dual, zip saving), [opentype.js](https://github.com/opentypejs/opentype.js) (MIT, font loading for 3D text)
+- Interface icons (`static/css/icons.css`): [Lucide](https://github.com/lucide-icons/lucide) (ISC, some from Feather under MIT; full text in `static/css/icons.LICENSE.txt`)
 - [psd-tools](https://github.com/psd-tools/psd-tools) (MIT) — PSD import/export in the Image tab (installed via `requirements.txt`)
 - [G'MIC](https://gmic.eu/) — Filter editing (via the G'MIC Qt GUI, an external executable)

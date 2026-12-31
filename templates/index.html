@@ -8,6 +8,7 @@
     <link rel="alternate icon" href="/ccc_static/favicon.ico" />
     <link rel="apple-touch-icon" href="/ccc_static/apple-touch-icon.png" />
     <link rel="stylesheet" href="/ccc_static/css/style.css" />
+    <link rel="stylesheet" href="/ccc_static/css/icons.css" />
     <link rel="stylesheet" href="/ccc_static/css/comfyui.css" />
     <link rel="stylesheet" href="/ccc_static/css/image-tab.css" />
     <link rel="stylesheet" href="/ccc_static/css/auto-tab.css" />
@@ -50,7 +51,7 @@
           <button class="tab-btn" data-tab="help" data-i18n="nav.help">ヘルプ</button>
           <button type="button" id="ws-nav-reload-btn" class="ws-nav-btn" data-i18n="nav.wsReloadBtn" data-i18n-title="nav.wsReloadTitle" title="Workflow Studio の埋め込み表示を再読み込み">ws再読込</button>
           <a id="ws-nav-open-tab-btn" class="ws-nav-btn" href="/wfm" target="_blank" rel="noopener" data-i18n="nav.wsOpenTabBtn" data-i18n-title="nav.wsOpenTabTitle" title="Workflow Studio を新しいタブで開く">ws新しいタブで開く</a>
-          <button type="button" id="ai-panel-toggle" class="ws-nav-btn" data-i18n="aiPanel.toggle" data-i18n-title="aiPanel.toggleTitle" title="AIチャットを開く・閉じる">💬 AIチャット</button>
+          <button data-ic="message-circle" type="button" id="ai-panel-toggle" class="ws-nav-btn" data-i18n="aiPanel.toggle" data-i18n-title="aiPanel.toggleTitle" title="AIチャットを開く・閉じる">AIチャット</button>
         </nav>
       </header>
 
@@ -68,9 +69,9 @@
               <button class="asset-panel-tab-btn" data-panel-tab="script" data-i18n-title="nav.script" title="スクリプト" id="asset-panel-tab-script" style="display:none;">S</button>
               <button class="asset-panel-tab-btn" data-panel-tab="mosslayouts" data-i18n-title="asset.tabMossLayouts" title="MOSS-Image のレイアウト" id="asset-panel-tab-mosslayouts" style="display:none;">L</button>
             </div>
-            <button id="asset-refresh-btn" class="asset-refresh-btn" data-i18n-title="asset.refreshTitle" title="アセット一覧を更新">↺</button>
+            <button data-ic="refresh-cw" id="asset-refresh-btn" class="asset-refresh-btn" data-i18n-title="asset.refreshTitle" title="アセット一覧を更新"></button>
             <!-- MOSS-Image・レイアウト・Image タブで表示する開閉ボタン（moss-layout-assets.js） -->
-            <button id="asset-collapse-btn" class="asset-collapse-btn" style="display:none;" data-i18n-title="mossLayout.collapseTitle" title="">◀</button>
+            <button data-ic="panel-left-close" id="asset-collapse-btn" class="asset-collapse-btn" style="display:none;" data-i18n-title="mossLayout.collapseTitle" title=""></button>
           </div>
           <div id="asset-panel-view-assets" class="asset-panel-view active">
             <div id="asset-tree" class="asset-panel-content">
@@ -181,10 +182,10 @@
               <!-- ページ・コマ・操作ボタンを1行にまとめる（縦の場所をプレビューに回すため。ボタンはアイコン＋ツールチップ） -->
               <div class="control-row layout-top-row">
                 <label data-i18n="layout.pageLabel">ページ:</label>
-                <button id="layout-page-prev" class="btn small secondary" data-i18n-title="layout.pagePrevTitle" title="前のページ" disabled>◀</button>
+                <button data-ic="chevron-left" id="layout-page-prev" class="btn small secondary" data-i18n-title="layout.pagePrevTitle" title="前のページ" disabled></button>
                 <span id="layout-page-indicator" style="min-width:44px; text-align:center; font-size:13px;">- / -</span>
-                <button id="layout-page-next" class="btn small secondary" data-i18n-title="layout.pageNextTitle" title="次のページ" disabled>▶</button>
-                <button id="layout-page-delete" class="btn small danger icon-btn" data-i18n-title="layout.pageDeleteTitle" title="表示中のページをゴミ箱に移動します" disabled>🗑</button>
+                <button data-ic="chevron-right" id="layout-page-next" class="btn small secondary" data-i18n-title="layout.pageNextTitle" title="次のページ" disabled></button>
+                <button data-ic="trash-2" id="layout-page-delete" class="btn small danger icon-btn" data-i18n-title="layout.pageDeleteTitle" title="表示中のページをゴミ箱に移動します" disabled></button>
                 <span class="layout-top-sep"></span>
                 <label style="white-space:nowrap;" data-i18n="layout.panelLabel">コマ:</label>
                 <select id="panel-select" style="flex:0 1 180px; min-width:100px;" data-i18n-title="layout.panelSelectTitle" title="操作するコマを選択">
@@ -194,14 +195,14 @@
                 <label for="panel-border-width" style="white-space:nowrap; font-size:15px; cursor:help;" data-i18n-title="layout.panelBorderWidthTitle" title="コマ枠線の太さ（SVG座標系単位、小数点第2位まで）">▣</label>
                 <input type="number" id="panel-border-width" value="211" min="0" max="5000" step="0.01" style="width:52px; padding:6px;" data-i18n-title="layout.panelBorderWidthTitle" title="コマ枠線の太さ（SVG座標系単位、小数点第2位まで）" />
                 <span class="layout-top-sep"></span>
-                <button id="delete-image-btn" class="btn small danger icon-btn" data-i18n-title="layout.deleteObjectBtnTitle" title="選択中のオブジェクト（画像・フキダシ・テキスト・図形・グループ）を削除します">✕</button>
-                <button id="undo-btn" class="btn small icon-btn" data-i18n-title="layout.undoBtn" title="元に戻す">↶</button>
-                <button id="insert-image-btn" class="btn small secondary icon-btn" data-i18n-title="layout.insertImage" title="画像を挿入">🖼</button>
-                <button id="layer-draw-open-imgedit" class="btn small secondary icon-btn" data-i18n-title="layout.openImageTabTitle" title="選択中の画像をImageタブで開く" disabled>🖌</button>
-                <button id="object-center-btn" class="btn small secondary icon-btn" data-i18n-title="layout.objectCenterTitle" title="選択中のオブジェクトを中央（コマ内ならコマ中心、オーバーレイならページ中心）へ移動" disabled>⊕</button>
-                <button id="layout-i2i-modal-btn" class="btn small secondary icon-btn" style="white-space:nowrap; font-size:13px;" data-i18n-title="layout.i2iModalTitle" title="選択画像・ページ全体・コマ単位でWorkflow Studioへ送信し、I2I/T2I生成を実行">✨Generate</button>
-                <button id="layout-save-btn" class="btn small icon-btn" style="margin-left:auto;" data-i18n-title="layout.saveBtnTitle" title="現在のページを保存します（作品で作業中の場合は作品にも登録）">💾</button>
-                <button id="close-work-btn" class="btn small secondary icon-btn" data-i18n-title="layout.closeWorkTitle" title="作品を閉じます（保存データは失われません。他タブでの作業を軽くしたいときに）">⏏</button>
+                <button data-ic="x" id="delete-image-btn" class="btn small danger icon-btn" data-i18n-title="layout.deleteObjectBtnTitle" title="選択中のオブジェクト（画像・フキダシ・テキスト・図形・グループ）を削除します"></button>
+                <button data-ic="undo-2" id="undo-btn" class="btn small icon-btn" data-i18n-title="layout.undoBtn" title="元に戻す"></button>
+                <button data-ic="image" id="insert-image-btn" class="btn small secondary icon-btn" data-i18n-title="layout.insertImage" title="画像を挿入"></button>
+                <button data-ic="brush" id="layer-draw-open-imgedit" class="btn small secondary icon-btn" data-i18n-title="layout.openImageTabTitle" title="選択中の画像をImageタブで開く" disabled></button>
+                <button data-ic="locate" id="object-center-btn" class="btn small secondary icon-btn" data-i18n-title="layout.objectCenterTitle" title="選択中のオブジェクトを中央（コマ内ならコマ中心、オーバーレイならページ中心）へ移動" disabled></button>
+                <button data-ic="sparkles" id="layout-i2i-modal-btn" class="btn small secondary icon-btn" style="white-space:nowrap; font-size:13px;" data-i18n-title="layout.i2iModalTitle" title="選択画像・ページ全体・コマ単位でWorkflow Studioへ送信し、I2I/T2I生成を実行">Generate</button>
+                <button data-ic="save" id="layout-save-btn" class="btn small icon-btn" style="margin-left:auto;" data-i18n-title="layout.saveBtnTitle" title="現在のページを保存します（作品で作業中の場合は作品にも登録）"></button>
+                <button data-ic="log-out" id="close-work-btn" class="btn small secondary icon-btn" data-i18n-title="layout.closeWorkTitle" title="作品を閉じます（保存データは失われません。他タブでの作業を軽くしたいときに）"></button>
               </div>
             </div>
 
@@ -412,8 +413,8 @@
                       <input type="color" id="border-color" value="#000000" data-i18n-title="layout.borderColorTitle" title="枠線色を選択" />
                       <input type="number" id="border-width" value="80" min="0" max="100" step="1" style="width:40px" data-i18n-title="layout.borderWidthTitle" title="枠線の太さ" />
                     </div>
-                    <button type="button" id="flip-h-btn" class="btn small" data-i18n-title="common.flipH" title="左右反転" style="margin-left:4px;">↔</button>
-                    <button type="button" id="flip-v-btn" class="btn small" data-i18n-title="common.flipV" title="上下反転">↕</button>
+                    <button data-ic="flip-vertical-2" type="button" id="flip-h-btn" class="btn small" data-i18n-title="common.flipH" title="左右反転" style="margin-left:4px;"></button>
+                    <button data-ic="flip-horizontal-2" type="button" id="flip-v-btn" class="btn small" data-i18n-title="common.flipV" title="上下反転"></button>
                   </div>
 
                   <!-- 第2行: 種類選択 -->
@@ -546,8 +547,8 @@
                 <div style="display: flex; flex-wrap: wrap; gap: 15px; align-items: center;">
                   <div class="control-row" style="margin: 0;">
                     <!-- 以下操作ボタン類 -->
-                    <button type="button" id="text-flip-h-btn" class="btn small" data-i18n-title="common.flipH" title="左右反転">↔</button>
-                    <button type="button" id="text-flip-v-btn" class="btn small" data-i18n-title="common.flipV" title="上下反転">↕</button>
+                    <button data-ic="flip-vertical-2" type="button" id="text-flip-h-btn" class="btn small" data-i18n-title="common.flipH" title="左右反転"></button>
+                    <button data-ic="flip-horizontal-2" type="button" id="text-flip-v-btn" class="btn small" data-i18n-title="common.flipV" title="上下反転"></button>
 
                     <button type="button" id="toggle-text-btn" class="btn btn-text-toggle" style="margin-left:8px;">T</button>
                     <div class="font-select-group" style="margin-left:4px; display:flex; align-items:center; flex-wrap:wrap; gap:2px;">
@@ -616,7 +617,7 @@
                     </div>
                     <div style="display:flex; align-items:center; gap:4px;">
                       <label style="font-size:12px; white-space:nowrap;" data-i18n="layout.scaleLabel">倍率:</label>
-                      <button id="proc-scale-down" class="btn small" style="padding:1px 5px;">−</button>
+                      <button data-ic="minus" id="proc-scale-down" class="btn small" style="padding:1px 5px;"></button>
                       <span id="proc-scale-value" style="font-size:12px; min-width:32px; text-align:center;">2.0×</span>
                       <button id="proc-scale-up" class="btn small" style="padding:1px 5px;">＋</button>
                     </div>
@@ -636,16 +637,16 @@
                   <div style="display:flex; align-items:center; gap:6px; border-left:1px solid var(--border-color); padding-left:10px;">
                     <button id="gmic-open-gui-btn" class="btn small secondary" data-i18n="layout.gmicOpenGui" data-i18n-title="layout.gmicOpenGuiTitle" title="選択中の画像をG'MIC-Qtで開いて編集します">G'MIC GUIで編集</button>
                     <button id="gmic-insert-result-btn" class="btn small secondary" disabled data-i18n="layout.gmicInsertResult" data-i18n-title="layout.gmicInsertResultTitle" title="最後にG'MICで処理した結果を現在のコマに挿入します">結果を挿入</button>
-                    <button type="button" id="img-flip-h-btn" class="btn small" data-i18n-title="common.flipH" title="左右反転">↔</button>
-                    <button type="button" id="img-flip-v-btn" class="btn small" data-i18n-title="common.flipV" title="上下反転">↕</button>
+                    <button data-ic="flip-vertical-2" type="button" id="img-flip-h-btn" class="btn small" data-i18n-title="common.flipH" title="左右反転"></button>
+                    <button data-ic="flip-horizontal-2" type="button" id="img-flip-v-btn" class="btn small" data-i18n-title="common.flipV" title="上下反転"></button>
                   </div>
                   <!-- PixiJS FX（パーティクル・フィルタ） -->
                   <div style="display:flex; align-items:center; gap:6px; border-left:1px solid var(--border-color); padding-left:10px;">
-                    <button id="pixifx-open-btn" class="btn small secondary" data-i18n="layout.pixifxLabel" data-i18n-title="layout.pixifxTitle" title="選択中の画像にPixiJSのパーティクル・フィルタ効果を適用します（原寸で選択画像を置き換え。「背景画像:非表示」で出力した場合はパーティクルのみをコマに挿入）">✨ PixiJS FX</button>
+                    <button data-ic="sparkles" id="pixifx-open-btn" class="btn small secondary" data-i18n="layout.pixifxLabel" data-i18n-title="layout.pixifxTitle" title="選択中の画像にPixiJSのパーティクル・フィルタ効果を適用します（原寸で選択画像を置き換え。「背景画像:非表示」で出力した場合はパーティクルのみをコマに挿入）">PixiJS FX</button>
                   </div>
                   <!-- マンガトーン（網点ハーフトーン変換） -->
                   <div style="display:flex; align-items:center; gap:6px; border-left:1px solid var(--border-color); padding-left:10px;">
-                    <button id="manga-halftone-open-btn" class="btn small secondary" data-i18n="layout.mangaHalftoneBtn" data-i18n-title="layout.mangaHalftoneBtnTitle" title="選択中の画像をモノクロ／デュオトーンの網点（ハーフトーン）に変換します">🎨 ハーフトーン</button>
+                    <button data-ic="palette" id="manga-halftone-open-btn" class="btn small secondary" data-i18n="layout.mangaHalftoneBtn" data-i18n-title="layout.mangaHalftoneBtnTitle" title="選択中の画像をモノクロ／デュオトーンの網点（ハーフトーン）に変換します">ハーフトーン</button>
                   </div>
                   <!-- 進捗表示 -->
                   <div id="gmic-progress-area" style="display:none; align-items:center; gap:6px; flex:1;">
@@ -661,12 +662,12 @@
                 <div id="video-empty-hint" style="font-size:12px; color:var(--text-secondary); padding:6px;" data-i18n="layout.videoSelectHint">レイヤーパネルで動画オブジェクトを選択してください</div>
                 <div id="video-controls" style="display:none; flex-wrap:wrap; gap:6px; align-items:center;">
                   <span id="video-filename" style="font-size:11px; color:var(--text-secondary); max-width:140px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
-                  <button type="button" id="video-move-btn" class="btn small secondary" data-i18n-title="layout.videoMoveTitle" title="移動モード：ONの間は動画のプレビューを止め、通常の画像と同じようにドラッグで移動・リサイズ・回転できます（OFFで再生プレビューに戻ります）">✥</button>
-                  <button type="button" id="video-play-btn" class="btn small" data-i18n-title="layout.videoPlayTitle" title="再生/一時停止">▶</button>
-                  <button type="button" id="video-stop-btn" class="btn small secondary" data-i18n-title="layout.videoStopTitle" title="停止（先頭に戻す）">■</button>
+                  <button data-ic="move" type="button" id="video-move-btn" class="btn small secondary" data-i18n-title="layout.videoMoveTitle" title="移動モード：ONの間は動画のプレビューを止め、通常の画像と同じようにドラッグで移動・リサイズ・回転できます（OFFで再生プレビューに戻ります）"></button>
+                  <button data-ic="play" type="button" id="video-play-btn" class="btn small" data-i18n-title="layout.videoPlayTitle" title="再生/一時停止"></button>
+                  <button data-ic="square" type="button" id="video-stop-btn" class="btn small secondary" data-i18n-title="layout.videoStopTitle" title="停止（先頭に戻す）"></button>
                   <input type="range" id="video-seek" min="0" max="1000" value="0" step="1" style="width:140px;" />
                   <span id="video-time-label" style="font-size:11px; min-width:80px;">0:00 / 0:00</span>
-                  <button type="button" id="video-mute-btn" class="btn small secondary" data-i18n-title="layout.videoMuteTitle" title="ミュート">🔊</button>
+                  <button data-ic="volume-2" type="button" id="video-mute-btn" class="btn small secondary" data-i18n-title="layout.videoMuteTitle" title="ミュート"></button>
                   <input type="range" id="video-volume" min="0" max="100" value="100" step="1" style="width:70px;" data-i18n-title="layout.videoVolumeTitle" title="音量" />
                   <div style="border-left:1px solid var(--border-color); height:20px;"></div>
                   <button type="button" id="video-capture-btn" class="btn small" data-i18n="layout.videoCaptureFrame" data-i18n-title="layout.videoCaptureFrameTitle" title="現在のフレームを静止画としてこのコマに追加します（元の動画はそのまま残ります）">このフレームで静止画作成</button>
@@ -734,7 +735,7 @@
                   <label class="btn small" style="cursor:pointer; white-space:nowrap;" data-i18n-title="layout.pose3dLoadModelTitle" title="VRM / GLB / GLTF ファイルを読み込みます">
                     <span data-i18n="layout.pose3dLoadModel">モデル読込</span><input type="file" id="pose3d-vrm-input" accept=".vrm,.glb,.gltf" style="display:none;" />
                   </label>
-                  <span id="pose3d-vrm-label" style="font-size:10px; color:var(--text-secondary); max-width:100px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">default model</span>
+                  <span id="pose3d-vrm-label" style="font-size: 11px; color:var(--text-secondary); max-width:100px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">default model</span>
                   <!-- 配置（モデル読込の直後、ポーズ読込の左隣） -->
                   <button id="pose3d-place-btn" class="btn small secondary" style="white-space:nowrap;" data-i18n="layout.pose3dPlace" data-i18n-title="layout.pose3dPlaceTitle" title="選択中のコマに 3D ビューを配置します">コマに配置</button>
                   <!-- ポーズ読込・保存 -->
@@ -743,18 +744,18 @@
                   </label>
                   <button id="pose3d-save-pose-btn" class="btn small" style="white-space:nowrap;" data-i18n="layout.pose3dSavePose" data-i18n-title="layout.pose3dSavePoseTitle" title="現在のポーズを JSON として保存します">ポーズ保存</button>
                   <!-- comfyui-vrm-pose-editor 連携: poses/へ保存・Light & Pose Editor(Poseタブ) -->
-                  <button id="pose3d-save-to-poses-btn" class="btn small" style="white-space:nowrap;" data-i18n-title="layout.pose3dSaveToPosesTitle" title="現在のポーズを comfyui-vrm-pose-editor の poses/ フォルダへ保存します">💾 poses/</button>
-                  <button id="pose3d-editor-btn" class="btn small" style="white-space:nowrap; border-bottom:2px solid #4fc3f7;" data-i18n="layout.pose3dEditor" data-i18n-title="layout.pose3dEditorBtnTitle" title="Light &amp; Pose Editor（ライト・ポーズライブラリ・VRMAタイムライン）を開きます">🎛 Editor</button>
+                  <button data-ic="save" id="pose3d-save-to-poses-btn" class="btn small" style="white-space:nowrap;" data-i18n-title="layout.pose3dSaveToPosesTitle" title="現在のポーズを comfyui-vrm-pose-editor の poses/ フォルダへ保存します">poses/</button>
+                  <button data-ic="sliders-horizontal" id="pose3d-editor-btn" class="btn small" style="white-space:nowrap; border-bottom:2px solid #4fc3f7;" data-i18n="layout.pose3dEditor" data-i18n-title="layout.pose3dEditorBtnTitle" title="Light &amp; Pose Editor（ライト・ポーズライブラリ・VRMAタイムライン）を開きます">Editor</button>
                   <!-- CC / ミラー / リセット -->
                   <button id="pose3d-cc-btn" class="btn small" style="white-space:nowrap;" data-i18n-title="layout.pose3dCcTitle" title="カラー補正 (sRGB + ACES Filmic) の ON/OFF">CC: OFF</button>
-                  <button id="pose3d-mirror-btn" class="btn small" style="white-space:nowrap;" data-i18n="layout.pose3dMirror" data-i18n-title="layout.pose3dMirrorTitle" title="ポーズを左右反転します">↔ ミラー</button>
+                  <button data-ic="flip-vertical-2" id="pose3d-mirror-btn" class="btn small" style="white-space:nowrap;" data-i18n="layout.pose3dMirror" data-i18n-title="layout.pose3dMirrorTitle" title="ポーズを左右反転します">ミラー</button>
                   <button id="pose3d-reset-pose-btn" class="btn small" style="white-space:nowrap;" data-i18n-title="layout.pose3dResetPoseTitle" title="ポーズをリセット">RP</button>
                   <button id="pose3d-reset-camera-btn" class="btn small" style="white-space:nowrap;" data-i18n-title="layout.pose3dResetCameraTitle" title="カメラをリセット">RC</button>
                   <button id="pose3d-cam-mode-btn" class="btn small" style="white-space:nowrap;" data-i18n-title="layout.pose3dCamModeTitle" title="カメラ: 透視投影 (クリックで平行投影に切替)">OT</button>
-                  <button id="pose3d-lookat-btn" class="btn small" style="white-space:nowrap;" data-i18n-title="layout.pose3dLookAtTitle" title="視線ターゲット: ONにすると3Dビュー内のシアン色マーカーをドラッグして目・頭の向きを誘導できます"><span data-i18n="layout.pose3dLookAt">👁 視線</span>: <span class="pose3d-onoff">OFF</span></button>
-                  <button id="pose3d-springbone-btn" class="btn small" style="white-space:nowrap;" data-i18n-title="layout.pose3dSpringBoneTitle" title="揺れ物理(髪・スカート等)のON/OFF。OFFにすると現在の状態で固定されます"><span data-i18n="layout.pose3dSpringBone">🎐 揺れ</span>: <span class="pose3d-onoff">ON</span></button>
-                  <button id="pose3d-wind-btn" class="btn small" style="white-space:nowrap;" data-i18n-title="layout.pose3dWindTitle" title="そよ風エフェクトのON/OFF。強さ・向き・そよぎはライトエディタ内で調整できます"><span data-i18n="layout.pose3dWind">🌬 風</span>: <span class="pose3d-onoff">OFF</span></button>
-                  <button id="pose3d-windsource-btn" class="btn small" style="white-space:nowrap;" data-i18n-title="layout.pose3dWindSourceTitle" title="風の発生源マーカー: ONにすると3Dビュー内のオレンジ色のコーンをドラッグして風向きを指定できます"><span data-i18n="layout.pose3dWindSource">🧭 発生源</span>: <span class="pose3d-onoff">OFF</span></button>
+                  <button id="pose3d-lookat-btn" class="btn small" style="white-space:nowrap;" data-i18n-title="layout.pose3dLookAtTitle" title="視線ターゲット: ONにすると3Dビュー内のシアン色マーカーをドラッグして目・頭の向きを誘導できます"><span data-ic="eye" data-i18n="layout.pose3dLookAt">視線</span>: <span class="pose3d-onoff">OFF</span></button>
+                  <button id="pose3d-springbone-btn" class="btn small" style="white-space:nowrap;" data-i18n-title="layout.pose3dSpringBoneTitle" title="揺れ物理(髪・スカート等)のON/OFF。OFFにすると現在の状態で固定されます"><span data-ic="activity" data-i18n="layout.pose3dSpringBone">揺れ</span>: <span class="pose3d-onoff">ON</span></button>
+                  <button id="pose3d-wind-btn" class="btn small" style="white-space:nowrap;" data-i18n-title="layout.pose3dWindTitle" title="そよ風エフェクトのON/OFF。強さ・向き・そよぎはライトエディタ内で調整できます"><span data-ic="wind" data-i18n="layout.pose3dWind">風</span>: <span class="pose3d-onoff">OFF</span></button>
+                  <button id="pose3d-windsource-btn" class="btn small" style="white-space:nowrap;" data-i18n-title="layout.pose3dWindSourceTitle" title="風の発生源マーカー: ONにすると3Dビュー内のオレンジ色のコーンをドラッグして風向きを指定できます"><span data-ic="compass" data-i18n="layout.pose3dWindSource">発生源</span>: <span class="pose3d-onoff">OFF</span></button>
                   <!-- Point Size -->
                   <label style="font-size:11px; white-space:nowrap;" data-i18n="layout.pose3dPointSize">点サイズ:</label>
                   <input type="range" id="pose3d-point-size" min="0.2" max="3.0" step="0.1" value="1.0" style="width:60px;" />
@@ -800,7 +801,7 @@
                   <input type="range" id="text3d-depth" min="0.02" max="1.0" step="0.01" value="0.15" style="width:60px;" />
                   <label style="font-size:11px; white-space:nowrap; display:flex; align-items:center; gap:2px;"><input type="checkbox" id="text3d-bevel" /><span data-i18n="layout.text3dBevelLabel">面取り</span></label>
                   <!-- ライト・マテリアル設定モーダル -->
-                  <button id="text3d-settings-btn" class="btn small secondary" style="white-space:nowrap;" data-i18n="layout.text3dSettingsBtn" data-i18n-title="layout.text3dSettingsBtnTitle" title="ライト・マテリアル（色/質感）・テキスト編集・ズーム操作方式を設定します">⚙ 3D設定</button>
+                  <button data-ic="settings" id="text3d-settings-btn" class="btn small secondary" style="white-space:nowrap;" data-i18n="layout.text3dSettingsBtn" data-i18n-title="layout.text3dSettingsBtnTitle" title="ライト・マテリアル（色/質感）・テキスト編集・ズーム操作方式を設定します">3D設定</button>
                   <!-- 区切り -->
                   <div style="border-left:1px solid var(--border-color); height:20px;"></div>
                   <!-- 配置・確定・キャンセル・再編集 -->
@@ -817,8 +818,8 @@
               <!-- マンガサブタブ（マンガ関連ツールのメニュー。各ボタンはモーダルを開く。今後ここにツールを追加していく） -->
               <div id="subtab-manga" class="subtab-content" style="display:none; flex:1; padding:0; margin:0;">
                 <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-                  <button id="manga-effects-open-btn" class="btn small secondary" data-i18n="layout.mangaEffectsMenuBtn" data-i18n-title="layout.mangaEffectsMenuBtnTitle" title="選択中のコマ／オーバーレイのサイズにジャストフィットする透過オブジェクトとしてヴィネット・スクリーントーンノイズ・集中線を生成します">✨ マンガ効果</button>
-                  <button id="manga-bgpattern-open-btn" class="btn small secondary" data-i18n="layout.mangaBgPatternMenuBtn" data-i18n-title="layout.mangaBgPatternMenuBtnTitle" title="選択中のコマ／オーバーレイのサイズにジャストフィットする背景パターン（ストライプ・ドット・チェック・和柄・カスタムSVG）を生成します">🎴 背景パターン</button>
+                  <button data-ic="sparkles" id="manga-effects-open-btn" class="btn small secondary" data-i18n="layout.mangaEffectsMenuBtn" data-i18n-title="layout.mangaEffectsMenuBtnTitle" title="選択中のコマ／オーバーレイのサイズにジャストフィットする透過オブジェクトとしてヴィネット・スクリーントーンノイズ・集中線を生成します">マンガ効果</button>
+                  <button data-ic="layout-grid" id="manga-bgpattern-open-btn" class="btn small secondary" data-i18n="layout.mangaBgPatternMenuBtn" data-i18n-title="layout.mangaBgPatternMenuBtnTitle" title="選択中のコマ／オーバーレイのサイズにジャストフィットする背景パターン（ストライプ・ドット・チェック・和柄・カスタムSVG）を生成します">背景パターン</button>
                 </div>
               </div>
 
@@ -908,18 +909,18 @@
           <section id="image-tab" class="tab-content">
             <div class="ie-editor">
               <div class="ie-toolbar">
-                <button class="ie-tool-btn active" data-tool="select" title="Select (V)">▲</button>
-                <button class="ie-tool-btn"        data-tool="draw"   title="Draw (B)">✏</button>
+                <button data-ic="mouse-pointer-2" class="ie-tool-btn active" data-tool="select" title="Select (V)"></button>
+                <button data-ic="pencil" class="ie-tool-btn"        data-tool="draw"   title="Draw (B)"></button>
                 <button class="ie-tool-btn"        data-tool="text"   title="Text (T)">T</button>
-                <button class="ie-tool-btn"        data-tool="text3d" title="3D Text">◪</button>
-                <button class="ie-tool-btn"        data-tool="shape"  title="Shape (S)">□</button>
-                <button class="ie-tool-btn"        data-tool="vector" title="Vector (P)">⬡</button>
-                <button class="ie-tool-btn"        data-tool="fill"   title="Fill (G)">🪣</button>
-                <button class="ie-tool-btn"        data-tool="mask"   title="Mask">🎭</button>
-                <button class="ie-tool-btn"        data-tool="blur"     title="Blur / Mosaic">≈</button>
-                <button class="ie-tool-btn"        data-tool="filter"   title="G'MIC Filter">★</button>
-                <button class="ie-tool-btn"        data-tool="bgremove" title="Background Remove">⬚</button>
-                <button class="ie-tool-btn"        data-tool="upscale"  title="Upscale">⤢</button>
+                <button data-ic="tool-text3d" class="ie-tool-btn"        data-tool="text3d" title="3D Text"></button>
+                <button data-ic="tool-shape" class="ie-tool-btn"        data-tool="shape"  title="Shape (S)"></button>
+                <button data-ic="tool-vector" class="ie-tool-btn"        data-tool="vector" title="Vector (P)"></button>
+                <button data-ic="paint-bucket" class="ie-tool-btn"        data-tool="fill"   title="Fill (G)"></button>
+                <button data-ic="drama" class="ie-tool-btn"        data-tool="mask"   title="Mask"></button>
+                <button data-ic="waves" class="ie-tool-btn"        data-tool="blur"     title="Blur / Mosaic"></button>
+                <button data-ic="tool-fx" class="ie-tool-btn"        data-tool="filter"   title="G'MIC Filter"></button>
+                <button data-ic="tool-bgremove" class="ie-tool-btn"        data-tool="bgremove" title="Background Remove"></button>
+                <button data-ic="scaling" class="ie-tool-btn"        data-tool="upscale"  title="Upscale"></button>
               </div>
               <div class="ie-center">
                 <div class="ie-action-bar">
@@ -935,9 +936,9 @@
                   <button class="it-btn it-btn-sm" id="ie-draft-btn" data-i18n="image.draftBtn" data-i18n-title="image.draftBtnTitle" title="作業中の作品と同じ縦横比・72dpi換算サイズで新規キャンバスを作成します（下書き用）">下書き</button>
                   <button class="it-btn it-btn-sm" id="ie-close-btn" data-i18n-title="image.closeTitle" title="現在のドキュメントを閉じます（未保存の変更がある場合は確認します）">Close</button>
                   <span style="flex:1;"></span>
-                  <button class="it-btn it-btn-sm" id="ie-undo-btn" title="Undo (Ctrl+Z)">↩</button>
-                  <button class="it-btn it-btn-sm" id="ie-redo-btn" title="Redo (Ctrl+Y)">↪</button>
-                  <button class="it-btn it-btn-sm" id="ie-pixifx-btn" data-i18n="image.pixifxLabel" data-i18n-title="image.pixifxTitle" title="PixiJS FXでパーティクル・フィルタ効果を適用">✨ PixiJS FX</button>
+                  <button data-ic="undo-2" class="it-btn it-btn-sm" id="ie-undo-btn" title="Undo (Ctrl+Z)"></button>
+                  <button data-ic="redo-2" class="it-btn it-btn-sm" id="ie-redo-btn" title="Redo (Ctrl+Y)"></button>
+                  <button data-ic="sparkles" class="it-btn it-btn-sm" id="ie-pixifx-btn" data-i18n="image.pixifxLabel" data-i18n-title="image.pixifxTitle" title="PixiJS FXでパーティクル・フィルタ効果を適用">PixiJS FX</button>
                   <button class="it-btn it-btn-sm" id="ie-save-btn" title="Save as a PNG file">PNG</button>
                   <button class="it-btn it-btn-sm" id="ie-save-psd-btn" title="Save as a layered PSD(Photoshop) file">PSD</button>
                   <button class="it-btn it-btn-sm" id="ie-save-project-btn" data-i18n-title="image.saveProjectTitle" title="レイヤー編集状態をアセットパネルのImageフォルダに保存し、後で再編集できるようにします">Project</button>
@@ -957,7 +958,7 @@
                     <canvas id="ie-canvas-select-overlay" width="512" height="512"></canvas>
                   </div>
                   <div class="ie-placeholder" id="ie-placeholder">
-                    <span class="ie-placeholder-icon">🖼</span>
+                    <span data-ic="image" class="ie-placeholder-icon"></span>
                     <span>Open a file or drop it here</span>
                     <span style="font-size:11px;opacity:0.6;">Drag &amp; drop · File Open · New</span>
                   </div>
@@ -983,12 +984,12 @@
                   <span>Layers</span>
                   <button class="it-btn it-btn-sm" id="ie-add-layer-btn" title="Add layer">+</button>
                   <button class="it-btn it-btn-sm" id="ie-add-mask-btn"  title="Add mask layer" style="font-weight:700;">M</button>
-                  <button class="it-btn it-btn-sm" id="ie-del-layer-btn" title="Delete layer">−</button>
-                  <button class="it-btn it-btn-sm" id="ie-layer-up-btn"   title="Move up">↑</button>
-                  <button class="it-btn it-btn-sm" id="ie-layer-down-btn" title="Move down">↓</button>
+                  <button data-ic="minus" class="it-btn it-btn-sm" id="ie-del-layer-btn" title="Delete layer"></button>
+                  <button data-ic="arrow-up" class="it-btn it-btn-sm" id="ie-layer-up-btn"   title="Move up"></button>
+                  <button data-ic="arrow-down" class="it-btn it-btn-sm" id="ie-layer-down-btn" title="Move down"></button>
                 </div>
                 <div class="ie-layers-header-row2">
-                  <button class="it-btn it-btn-sm" id="ie-group-btn" data-i18n="image.group" data-i18n-title="image.groupTitle" title="選択中の複数レイヤーをグループ化します（Shift+クリックで複数選択）">📁 グループ</button>
+                  <button data-ic="folder" class="it-btn it-btn-sm" id="ie-group-btn" data-i18n="image.group" data-i18n-title="image.groupTitle" title="選択中の複数レイヤーをグループ化します（Shift+クリックで複数選択）">グループ</button>
                   <button class="it-btn it-btn-sm" id="ie-flatten-btn" data-i18n="image.flatten" data-i18n-title="image.flattenTitle" title="全レイヤーを1枚に統合">統合</button>
                 </div>
                 <div class="ie-global-opacity-row">
@@ -1348,7 +1349,7 @@
             <!-- === サブタブ: 作品管理 === -->
             <div id="output-subtab-work" class="output-subtab-content active">
               <div class="actions" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                <button id="work-create-btn" class="btn" data-i18n="page.workCreate" data-i18n-title="page.workCreateTitle" title="作品名とサイズを設定して新規作品を作成します">新規作成</button>
+                <button id="work-create-btn" class="btn primary" data-i18n="page.workCreate" data-i18n-title="page.workCreateTitle" title="作品名とサイズを設定して新規作品を作成します">新規作成</button>
                 <button id="work-open-btn" class="btn secondary" disabled data-i18n="page.workOpen" data-i18n-title="page.workOpenTitle" title="一覧で選択した作品をレイアウトに展開します">開く</button>
                 <button id="work-export-btn" class="btn secondary" disabled data-i18n="page.subtabExport" data-i18n-title="page.workExportTitle" title="選択した作品/グループのページを出力サブタブで表示します">出力</button>
                 <span id="work-active-label" style="margin-left:auto; font-size:12px; color:var(--text-secondary);"></span>
@@ -1371,8 +1372,8 @@
                     <span id="pagemgr-work-label" style="font-size:12px; font-weight:bold; color:var(--text-secondary); margin-right:6px;"></span>
                     <button id="pagemgr-select-all-btn" class="btn small secondary" data-i18n="page.selectAll">全選択</button>
                     <button id="pagemgr-deselect-btn" class="btn small secondary" data-i18n="page.deselect">選択解除</button>
-                    <button id="pagemgr-move-up-btn" class="btn small secondary" data-i18n-title="page.moveUpTitle" title="選択ページを前へ移動（作品/グループ選択中・単一選択時のみ）" disabled>↑</button>
-                    <button id="pagemgr-move-down-btn" class="btn small secondary" data-i18n-title="page.moveDownTitle" title="選択ページを後ろへ移動（作品/グループ選択中・単一選択時のみ）" disabled>↓</button>
+                    <button data-ic="arrow-up" id="pagemgr-move-up-btn" class="btn small secondary" data-i18n-title="page.moveUpTitle" title="選択ページを前へ移動（作品/グループ選択中・単一選択時のみ）" disabled></button>
+                    <button data-ic="arrow-down" id="pagemgr-move-down-btn" class="btn small secondary" data-i18n-title="page.moveDownTitle" title="選択ページを後ろへ移動（作品/グループ選択中・単一選択時のみ）" disabled></button>
                     <span id="pagemgr-selected-count" style="font-size:12px; color:var(--text-secondary); min-width:60px;"></span>
                     <div style="margin-left:auto; display:flex; gap:6px;">
                       <button id="pagemgr-bulk-delete-btn" class="btn small danger" disabled data-i18n="page.bulkDelete">一括削除</button>
@@ -1404,8 +1405,8 @@
                       <select id="pagemgr-group-select" style="flex:1; min-width:0; padding:4px 6px; font-size:12px; border:1px solid var(--border-color); border-radius:4px; background:var(--bg-primary); color:var(--text-primary);">
                         <option value="" data-i18n="page.groupSelectOption">グループを選択</option>
                       </select>
-                      <button id="pagemgr-group-rename-btn" class="btn small secondary" data-i18n-title="page.groupRenameTitle" title="グループ名変更">✎</button>
-                      <button id="pagemgr-group-delete-btn" class="btn small danger" data-i18n-title="page.groupDeleteTitle" title="グループを削除">✕</button>
+                      <button data-ic="pencil" id="pagemgr-group-rename-btn" class="btn small secondary" data-i18n-title="page.groupRenameTitle" title="グループ名変更"></button>
+                      <button data-ic="x" id="pagemgr-group-delete-btn" class="btn small danger" data-i18n-title="page.groupDeleteTitle" title="グループを削除"></button>
                     </div>
                   </div>
                   <hr style="border:none; border-top:1px solid var(--border-color); margin:0;">
@@ -1473,8 +1474,8 @@
                       <select id="tmpl-group-select" style="flex:1; min-width:0; padding:4px 6px; font-size:12px; border:1px solid var(--border-color); border-radius:4px; background:var(--bg-primary); color:var(--text-primary);">
                         <option value="" data-i18n="page.groupSelectOption">グループを選択</option>
                       </select>
-                      <button id="tmpl-group-rename-btn" class="btn small secondary" data-i18n-title="page.groupRenameTitle" title="グループ名変更">✎</button>
-                      <button id="tmpl-group-delete-btn" class="btn small danger" data-i18n-title="page.groupDeleteTitle" title="グループを削除">✕</button>
+                      <button data-ic="pencil" id="tmpl-group-rename-btn" class="btn small secondary" data-i18n-title="page.groupRenameTitle" title="グループ名変更"></button>
+                      <button data-ic="x" id="tmpl-group-delete-btn" class="btn small danger" data-i18n-title="page.groupDeleteTitle" title="グループを削除"></button>
                     </div>
                   </div>
                   <hr style="border:none; border-top:1px solid var(--border-color); margin:0;">
@@ -1521,8 +1522,8 @@
                       <select id="mosslayout-group-select" style="flex:1; min-width:0; padding:4px 6px; font-size:12px; border:1px solid var(--border-color); border-radius:4px; background:var(--bg-primary); color:var(--text-primary);">
                         <option value="" data-i18n="page.groupSelectOption">グループを選択</option>
                       </select>
-                      <button id="mosslayout-group-rename-btn" class="btn small secondary" data-i18n-title="page.groupRenameTitle" title="グループ名変更">✎</button>
-                      <button id="mosslayout-group-delete-btn" class="btn small danger" data-i18n-title="page.groupDeleteTitle" title="グループを削除">✕</button>
+                      <button data-ic="pencil" id="mosslayout-group-rename-btn" class="btn small secondary" data-i18n-title="page.groupRenameTitle" title="グループ名変更"></button>
+                      <button data-ic="x" id="mosslayout-group-delete-btn" class="btn small danger" data-i18n-title="page.groupDeleteTitle" title="グループを削除"></button>
                     </div>
                   </div>
                   <hr style="border:none; border-top:1px solid var(--border-color); margin:0;">
@@ -1622,7 +1623,7 @@
                     </div>
                     <div style="display:flex;gap:4px;">
                       <button id="output-page-sort-btn" class="btn small primary" data-i18n="page.sortBtn" data-i18n-title="page.sortBtnTitle" title="番号指定に基づいて昇順に並び替え">並替</button>
-                      <button id="output-page-list-refresh" class="btn small secondary" data-i18n-title="page.refreshTitle" title="一覧を更新">↺</button>
+                      <button data-ic="refresh-cw" id="output-page-list-refresh" class="btn small secondary" data-i18n-title="page.refreshTitle" title="一覧を更新"></button>
                     </div>
                   </div>
                   <!-- 作品/グループフィルタ表示バー -->
@@ -1742,7 +1743,7 @@
                       <div class="auto-row auto-row-buttons">
                         <button id="auto-img-make-prompt-btn" class="btn small secondary" data-i18n="auto.imgMakePrompt">プロンプトを作成</button>
                         <button id="auto-img-generate-btn" class="btn small primary auto-grow" data-i18n="auto.imgGenerate">画像を生成</button>
-                        <button id="auto-img-settings-btn" class="btn small secondary" data-i18n-title="aiPanel.settingsTitle" title="AIの設定を開く">⚙</button>
+                        <button data-ic="settings" id="auto-img-settings-btn" class="btn small secondary" data-i18n-title="aiPanel.settingsTitle" title="AIの設定を開く"></button>
                       </div>
                       <div id="auto-img-status" class="auto-status" role="status"></div>
                       <div id="auto-img-gallery" class="auto-img-gallery"></div>
@@ -1767,7 +1768,7 @@
                     <div id="alo-left-page" class="alo-left-content">
                       <div class="auto-row"><span class="auto-label auto-label-fixed" data-i18n="layout.sizeLabel">サイズ:</span>
                         <select id="alo-size-preset" class="comfyui-select auto-grow"></select>
-                        <button id="alo-size-preset-delete" class="btn small danger" data-i18n-title="dialog.presetDeleteTitle" title="選択中のカスタムプリセットを削除" style="display:none;">✕</button>
+                        <button data-ic="x" id="alo-size-preset-delete" class="btn small danger" data-i18n-title="dialog.presetDeleteTitle" title="選択中のカスタムプリセットを削除" style="display:none;"></button>
                       </div>
                       <div class="auto-row"><span class="auto-label auto-label-fixed" data-i18n="dialog.widthHeightLabel">幅×高さ:</span>
                         <input id="alo-page-width" type="number" min="200" step="10" class="comfyui-input auto-grow" />
@@ -1850,9 +1851,9 @@
                       <input id="alo-zoom" type="range" min="0.3" max="2" step="0.1" value="1" />
                     </div>
                     <div class="auto-row alo-pagenav">
-                      <button id="alo-page-prev-btn" class="btn small secondary">◀</button>
+                      <button data-ic="chevron-left" id="alo-page-prev-btn" class="btn small secondary"></button>
                       <span id="alo-page-label" class="auto-label">1/1</span>
-                      <button id="alo-page-next-btn" class="btn small secondary">▶</button>
+                      <button data-ic="chevron-right" id="alo-page-next-btn" class="btn small secondary"></button>
                       <span id="alo-panel-count-label" class="auto-label"></span>
                     </div>
                     <!-- 画像の一括生成 -->
@@ -1933,7 +1934,7 @@
                 <label style="cursor:pointer; display:inline-flex; align-items:center; gap:4px;"><input type="radio" name="nanobanana-mode" value="local" /> <span data-i18n="nb.modeLocal">ローカル</span></label>
                 <span id="nanobanana-local-controls" style="display:none; align-items:center; gap:4px;">
                   <select id="nanobanana-local-select" class="comfyui-select" style="min-width:180px;"></select>
-                  <button id="nanobanana-local-settings-btn" class="btn small secondary" type="button" data-i18n-title="nb.localSettingsTitle" title="ローカルワークフローの登録">⚙</button>
+                  <button data-ic="settings" id="nanobanana-local-settings-btn" class="btn small secondary" type="button" data-i18n-title="nb.localSettingsTitle" title="ローカルワークフローの登録"></button>
                 </span>
               </div>
               <span id="nanobanana-status-label" class="comfyui-status disconnected" data-i18n="nb.disconnected">Nanobanana: 未接続</span>
@@ -2000,7 +2001,7 @@
                         <option value="768x1344">768 x 1344 (9:16)</option>
                         <option value="1344x768">1344 x 768 (16:9)</option>
                       </select>
-                      <label class="comfyui-label" style="margin-left:8px;" data-i18n="nb.imageSizeLabel">出力解像度:</label>
+                      <label class="comfyui-label" data-i18n="nb.imageSizeLabel">出力解像度:</label>
                       <select id="nanobanana-image-size" class="comfyui-select" title="" data-i18n-title="nb.imageSizeHint">
                         <option value="" data-i18n="nb.imageSize1k">1K（既定）</option>
                         <option value="2K">2K</option>
@@ -2172,7 +2173,7 @@
                   <div class="comfyui-field-group">
                     <div class="comfyui-group-title" data-i18n="moss.layoutTitle">レイアウトエディタ（物体 / キャラ / 文字をbboxで指定）</div>
                     <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:6px;">
-                      <button id="moss-layout-new-btn" class="btn small danger" data-i18n="moss.newLayout" data-i18n-title="moss.newLayoutTitle">新規作成</button>
+                      <button id="moss-layout-new-btn" class="btn small secondary" data-i18n="moss.newLayout" data-i18n-title="moss.newLayoutTitle">新規作成</button>
                       <span style="font-size:12px;" data-i18n="moss.drawType">描画種別:</span>
                       <div class="moss-type-btns" id="moss-draw-type">
                         <button type="button" class="moss-type-btn" data-type="select" data-i18n="moss.typeSelect" data-i18n-title="moss.typeSelectTitle">選択</button>
@@ -2266,7 +2267,7 @@
                         <label class="comfyui-label" data-i18n="charRef.charLabel">キャラ:</label>
                         <select id="moss-charref-select" class="comfyui-select" style="flex:1; min-width:0"></select>
                         <button id="moss-charref-manage-btn" class="btn small secondary" data-i18n="charRef.manage">管理…</button>
-                        <button id="moss-charref-refresh-btn" class="btn small secondary" data-i18n-title="charRef.refreshTitle" title="導入状況を再確認">↻</button>
+                        <button data-ic="refresh-cw" id="moss-charref-refresh-btn" class="btn small secondary" data-i18n-title="charRef.refreshTitle" title="導入状況を再確認"></button>
                       </div>
                       <div class="comfyui-field" id="moss-charref-adapter-row" style="display:none">
                         <label class="comfyui-label" data-i18n="charRef.adapter">重み:</label>
@@ -2308,7 +2309,7 @@
                           <option value="local" data-i18n="mossAi.engineLocal">ローカル</option>
                         </select>
                         <select id="moss-ai-model" class="comfyui-select" style="flex:1; min-width:0"></select>
-                        <button id="moss-ai-refresh-btn" class="btn small secondary" data-i18n-title="mossAi.refreshTitle" title="モデル一覧を再取得">↻</button>
+                        <button data-ic="refresh-cw" id="moss-ai-refresh-btn" class="btn small secondary" data-i18n-title="mossAi.refreshTitle" title="モデル一覧を再取得"></button>
                       </div>
                       <div class="comfyui-field" id="moss-ai-gemini-thinking-field" style="display:none">
                         <label class="comfyui-label" data-i18n="aiThink.label">思考レベル:</label>
@@ -2642,20 +2643,20 @@
             <div id="project-subtab-plot" class="comfyui-subtab-content" style="display:block;">
               <div id="script-manga-plot-editor">
                 <div class="script-page-toolbar">
-                  <button id="script-page-prev" class="btn small secondary">◀</button>
+                  <button data-ic="chevron-left" id="script-page-prev" class="btn small secondary"></button>
                   <span id="script-page-indicator" class="project-section-label">ページ 1 / 1</span>
-                  <button id="script-page-next" class="btn small secondary">▶</button>
+                  <button data-ic="chevron-right" id="script-page-next" class="btn small secondary"></button>
                   <div class="project-panel-count-ctrl">
                     <span class="script-panel-count-label" data-i18n="script.panelCountLabel">コマ数:</span>
                     <input type="number" id="script-panel-count" class="project-panel-count-input" value="4" readonly />
-                    <button id="script-panel-up" class="btn small secondary project-count-btn">▲</button>
-                    <button id="script-panel-down" class="btn small secondary project-count-btn">▼</button>
+                    <button data-ic="chevron-up" id="script-panel-up" class="btn small secondary project-count-btn"></button>
+                    <button data-ic="chevron-down" id="script-panel-down" class="btn small secondary project-count-btn"></button>
                     <button id="script-panel-count-sync-btn" class="btn small secondary" data-i18n="script.panelCountSyncBtn" data-i18n-title="script.panelCountSyncBtnTitle" title="レイアウトタブで選択中のページのコマ数を取得します">コマ数取得</button>
                   </div>
                   <div class="project-panel-count-ctrl">
                     <span class="script-panel-count-label" data-i18n="script.dialogueLabel">セリフ:</span>
                     <button id="script-dialogue-add" class="btn small secondary project-count-btn">＋</button>
-                    <button id="script-dialogue-del" class="btn small secondary project-count-btn">−</button>
+                    <button data-ic="minus" id="script-dialogue-del" class="btn small secondary project-count-btn"></button>
                   </div>
                   <button id="script-page-add-btn" class="btn small secondary" style="margin-left:auto;" data-i18n="script.addPage">＋ ページ追加</button>
                   <button id="script-page-delete-btn" class="btn small danger" data-i18n="layout.pageDeleteBtn">ページ削除</button>
@@ -2664,10 +2665,10 @@
                      このスクリプトページのコマ・セリフ・画像プロンプトをパネル番号順に対応付ける -->
                 <div class="script-page-toolbar" id="script-autocomic-toolbar">
                   <button id="script-autocomic-map-btn" class="btn small primary" data-i18n="script.autoComicMapBtn">このページをレイアウトに流し込む</button>
-                  <button id="script-autocomic-balloon-btn" class="btn small primary" data-i18n="script.autoComicBalloonBtn">フキダシを自動生成</button>
-                  <button id="script-autocomic-generate-btn" class="btn small primary" data-i18n="script.autoComicGenerateBtn">画像を一括生成（T2I）</button>
-                  <button id="script-autocomic-generate-i2i-btn" class="btn small primary" data-i18n="script.autoComicGenerateI2IBtn">画像を一括生成（I2I）</button>
-                  <button id="script-autocomic-generate-nanobanana-btn" class="btn small primary" data-i18n="script.autoComicGenerateNanobananaBtn">画像を一括生成（Nanobanana）</button>
+                  <button id="script-autocomic-balloon-btn" class="btn small secondary" data-i18n="script.autoComicBalloonBtn">フキダシを自動生成</button>
+                  <button id="script-autocomic-generate-btn" class="btn small secondary" data-i18n="script.autoComicGenerateBtn">画像を一括生成（T2I）</button>
+                  <button id="script-autocomic-generate-i2i-btn" class="btn small secondary" data-i18n="script.autoComicGenerateI2IBtn">画像を一括生成（I2I）</button>
+                  <button id="script-autocomic-generate-nanobanana-btn" class="btn small secondary" data-i18n="script.autoComicGenerateNanobananaBtn">画像を一括生成（Nanobanana）</button>
                   <span id="script-autocomic-map-status" class="project-section-label"></span>
                 </div>
                 <div id="script-autocomic-map-result">
@@ -2984,8 +2985,8 @@
           <div id="ai-panel-resize" class="ai-panel-resize"></div>
           <div class="ai-panel-header">
             <span class="ai-panel-title" data-i18n="aiPanel.title">AIチャット</span>
-            <button type="button" id="ai-panel-settings-btn" class="auto-mini-btn" data-i18n-title="aiPanel.settingsTitle" title="AIエンジンの設定を開く">⚙</button>
-            <button type="button" id="ai-panel-close-btn" class="auto-mini-btn" data-i18n-title="aiPanel.closeTitle" title="閉じる">✕</button>
+            <button data-ic="settings" type="button" id="ai-panel-settings-btn" class="auto-mini-btn" data-i18n-title="aiPanel.settingsTitle" title="AIエンジンの設定を開く"></button>
+            <button data-ic="x" type="button" id="ai-panel-close-btn" class="auto-mini-btn" data-i18n-title="aiPanel.closeTitle" title="閉じる"></button>
           </div>
           <div id="ai-panel-main" class="ai-panel-main">
             <div id="ai-panel-quick" class="ai-panel-quick"></div>
@@ -3001,7 +3002,7 @@
             </div>
             <div class="ai-panel-attach">
               <select id="ai-panel-look" class="comfyui-select" data-i18n-title="aiPanel.picShowTitle" title="ページやコマの絵をAIに見せます"></select>
-              <button type="button" id="ai-panel-file-btn" class="auto-mini-btn" data-i18n-title="aiPanel.picFileTitle" title="画像ファイルを添付">📎</button>
+              <button data-ic="paperclip" type="button" id="ai-panel-file-btn" class="auto-mini-btn" data-i18n-title="aiPanel.picFileTitle" title="画像ファイルを添付"></button>
               <input id="ai-panel-file" type="file" accept="image/*" multiple style="display:none;" />
             </div>
             <div id="ai-panel-tray" class="ai-pic-row" style="display:none;"></div>
@@ -3180,9 +3181,9 @@
           <!-- レイヤー管理セクション -->
           <div class="side-panel-header layer-panel-header">
             <div class="layer-order-btns">
-              <button id="layer-save-checked-asset-btn" class="layer-order-btn" data-i18n-title="layer.saveCheckedAssetTitle" title="チェックしたアイテムをアセット登録">📦+</button>
-              <button id="layer-up-btn" class="layer-order-btn" data-i18n-title="layer.moveUpTitle" title="上へ移動">↑</button>
-              <button id="layer-down-btn" class="layer-order-btn" data-i18n-title="layer.moveDownTitle" title="下へ移動">↓</button>
+              <button data-ic="package" id="layer-save-checked-asset-btn" class="layer-order-btn" data-i18n-title="layer.saveCheckedAssetTitle" title="チェックしたアイテムをアセット登録">+</button>
+              <button data-ic="arrow-up" id="layer-up-btn" class="layer-order-btn" data-i18n-title="layer.moveUpTitle" title="上へ移動"></button>
+              <button data-ic="arrow-down" id="layer-down-btn" class="layer-order-btn" data-i18n-title="layer.moveDownTitle" title="下へ移動"></button>
               <button id="layer-group-btn" class="layer-order-btn" data-i18n-title="layer.groupTitle" title="グループ化">G+</button>
               <button id="layer-ungroup-btn" class="layer-order-btn" data-i18n-title="layer.ungroupTitle" title="グループ解除">G-</button>
             </div>
@@ -3229,7 +3230,7 @@
           <div style="display:flex; align-items:center; gap:8px;">
             <label for="work-dlg-preset" style="width:72px; font-size:13px; flex-shrink:0;" data-i18n="layout.sizeLabel">サイズ:</label>
             <select id="work-dlg-preset" style="flex:1; min-width:0; padding:6px 8px; font-size:13px; border:1px solid var(--border-color); border-radius:4px; background:var(--bg-primary); color:var(--text-primary);"></select>
-            <button id="work-dlg-preset-delete" class="btn small danger" data-i18n-title="dialog.presetDeleteTitle" title="選択中のカスタムプリセットを削除" style="display:none;">✕</button>
+            <button data-ic="x" id="work-dlg-preset-delete" class="btn small danger" data-i18n-title="dialog.presetDeleteTitle" title="選択中のカスタムプリセットを削除" style="display:none;"></button>
           </div>
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <label style="width:72px; font-size:13px; flex-shrink:0;" data-i18n="dialog.widthHeightLabel">幅×高さ:</label>

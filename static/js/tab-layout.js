@@ -68,8 +68,8 @@ export function initTabLayoutSettings() {
                     return `<div class="tab-layout-row" draggable="true" data-id="${id}">
                         <span class="tab-layout-handle" aria-hidden="true">⠿</span>
                         <label><input type="checkbox" ${hidden.includes(id) ? '' : 'checked'} ${fixed ? 'disabled' : ''}> ${name}${fixed ? ` <small>${t('tabLayout.always')}</small>` : ''}</label>
-                        <button type="button" class="btn small secondary" data-move="up" title="${t('tabLayout.up')}" aria-label="${t('tabLayout.up')}: ${name}" ${i === 0 ? 'disabled' : ''}>▲</button>
-                        <button type="button" class="btn small secondary" data-move="down" title="${t('tabLayout.down')}" aria-label="${t('tabLayout.down')}: ${name}" ${i === order.length - 1 ? 'disabled' : ''}>▼</button>
+                        <button type="button" class="btn small secondary" data-move="up" title="${t('tabLayout.up')}" aria-label="${t('tabLayout.up')}: ${name}" ${i === 0 ? 'disabled' : ''} data-ic="chevron-up"></button>
+                        <button type="button" class="btn small secondary" data-move="down" title="${t('tabLayout.down')}" aria-label="${t('tabLayout.down')}: ${name}" ${i === order.length - 1 ? 'disabled' : ''} data-ic="chevron-down"></button>
                     </div>`;
                 }).join('')}
             </div>

@@ -396,7 +396,7 @@ function applyMossAssetPanel(tabId) {
     mossTab?.classList.toggle('moss-assets-open', onMoss && open);
     if (btn) {
         btn.style.display = _collapseTab ? '' : 'none';
-        btn.textContent = open ? '◀' : '▶';
+        btn.dataset.ic = open ? 'panel-left-close' : 'panel-left-open';
         const key = onMoss ? (open ? 'mossLayout.collapseTitle' : 'mossLayout.expandTitle')
             : (open ? 'asset.collapseTitle' : 'asset.expandTitle');
         btn.dataset.i18nTitle = key;

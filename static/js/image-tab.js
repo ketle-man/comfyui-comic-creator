@@ -910,8 +910,8 @@ class ImageTab {
         if (toolId === "select" && this._selectTool) {
             el.innerHTML = `
                 <div class="ie-opt-group">
-                    <button class="it-btn it-btn-sm" id="ie-flip-h-btn" title="Flip Horizontal">↔ Flip H</button>
-                    <button class="it-btn it-btn-sm" id="ie-flip-v-btn" title="Flip Vertical">↕ Flip V</button>
+                    <button class="it-btn it-btn-sm" id="ie-flip-h-btn" title="Flip Horizontal" data-ic="flip-vertical-2">Flip H</button>
+                    <button class="it-btn it-btn-sm" id="ie-flip-v-btn" title="Flip Vertical" data-ic="flip-horizontal-2">Flip V</button>
                 </div>
                 <div class="ie-opt-group" style="margin-left:8px;">
                     <label style="font-size:11px;color:var(--it-text-secondary);">Rotate</label>
@@ -926,8 +926,8 @@ class ImageTab {
                 </div>
                 <div style="width:1px;height:22px;background:var(--it-border);margin:0 6px;flex-shrink:0;"></div>
                 <div class="ie-opt-group">
-                    <button class="it-btn it-btn-sm${this._cropMode ? " ie-opt-active" : ""}" id="ie-crop-toggle-btn" title="${t("image.cropBtnTitle")}">${t("image.cropBtn")}</button>
-                    <button class="it-btn it-btn-sm${this._extendMode ? " ie-opt-active" : ""}" id="ie-extend-toggle-btn" title="${t("image.extendBtnTitle")}">${t("image.extendBtn")}</button>
+                    <button class="it-btn it-btn-sm${this._cropMode ? " ie-opt-active" : ""}" id="ie-crop-toggle-btn" title="${t("image.cropBtnTitle")}" data-ic="crop">${t("image.cropBtn")}</button>
+                    <button class="it-btn it-btn-sm${this._extendMode ? " ie-opt-active" : ""}" id="ie-extend-toggle-btn" title="${t("image.extendBtnTitle")}" data-ic="scan">${t("image.extendBtn")}</button>
                 </div>
             `;
             document.getElementById("ie-crop-toggle-btn")?.addEventListener("click", () => {
@@ -1119,7 +1119,7 @@ class ImageTab {
                 </div>
                 <div class="ie-opt-group">
                     <button class="it-btn it-btn-sm" id="ie-text3d-reset-camera-btn" title="${t("layout.text3dResetCameraTitle")}">RC</button>
-                    <button class="it-btn it-btn-sm" id="ie-text3d-settings-btn" title="${t("layout.text3dSettingsBtnTitle")}">${t("layout.text3dSettingsBtn")}</button>
+                    <button class="it-btn it-btn-sm" id="ie-text3d-settings-btn" title="${t("layout.text3dSettingsBtnTitle")}" data-ic="settings">${t("layout.text3dSettingsBtn")}</button>
                 </div>
                 <div class="ie-opt-group">
                     <button class="it-btn it-btn-sm it-btn-primary" id="ie-text3d-commit-btn">${t("image.text3dCommit")}</button>
@@ -1249,7 +1249,7 @@ class ImageTab {
                     <span id="ie-shape-opacity-lbl">${Math.round(t.opacity*100)}%</span>
                 </div>
                 <div class="ie-opt-group" style="margin-left:8px;">
-                    <button class="it-btn it-btn-sm" id="ie-shape-undo-btn">↩ Undo</button>
+                    <button class="it-btn it-btn-sm" id="ie-shape-undo-btn" data-ic="undo-2">Undo</button>
                 </div>
             `;
 
@@ -1911,7 +1911,7 @@ class ImageTab {
                     <span style="font-size:11px;color:var(--it-text-secondary);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"
                         title="${_esc(t.brushName ?? "Circle")}">${_esc(t.brushName ?? "Circle")}</span>
                     <button class="it-btn it-btn-sm" id="ie-mask-select-brush" style="font-size:10px;padding:1px 6px;flex-shrink:0;" ${this._abrAvailable ? "" : "disabled"}>Select</button>
-                    ${t.brushImage ? `<button class="it-btn it-btn-sm" id="ie-mask-clear-brush" style="font-size:10px;padding:1px 5px;flex-shrink:0;">✕</button>` : ""}
+                    ${t.brushImage ? `<button class="it-btn it-btn-sm" id="ie-mask-clear-brush" style="font-size:10px;padding:1px 5px;flex-shrink:0;" data-ic="x"></button>` : ""}
                 </div>
                 ${t.brushImage ? `
                 <div class="ie-props-row">
@@ -2435,7 +2435,7 @@ class ImageTab {
                 <span style="font-size:11px;color:var(--it-text-secondary);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"
                     title="${_esc(t.brushName ?? "Circle")}">${_esc(t.brushName ?? "Circle")}</span>
                 <button class="it-btn it-btn-sm" id="ie-draw-select-brush" title="B" style="font-size:10px;padding:1px 6px;flex-shrink:0;" ${this._abrAvailable ? "" : "disabled"}>Select</button>
-                ${t.brushImage ? `<button class="it-btn it-btn-sm" id="ie-draw-clear-brush" style="font-size:10px;padding:1px 5px;flex-shrink:0;">✕</button>` : ""}
+                ${t.brushImage ? `<button class="it-btn it-btn-sm" id="ie-draw-clear-brush" style="font-size:10px;padding:1px 5px;flex-shrink:0;" data-ic="x"></button>` : ""}
             </div>
             ${t.brushImage ? `
             <div class="ie-props-row">
@@ -5086,16 +5086,11 @@ class ImageTab {
 
     /** レイヤー1件分の行HTML（グループメンバーの場合はindented=trueでインデントを付ける） */
     _renderLayerRowHtml(layer, isActive, isMultiSelected, indented) {
-        const typeIcon = layer.type === "image" ? "🖼"
-            : layer.type === "text" ? "T"
-            : layer.type === "vector" ? "⬡"
-            : layer.type === "mask" ? "⬚"
-            : layer.type === "adjustment" ? ""
-            : "✏";
+        const typeIcon = { image: "image", text: "type", vector: "vector-path", mask: "square-dashed", adjustment: "sliders-horizontal" }[layer.type] || "pencil";
         const maskApplyBtn = layer.type === "mask"
             ? `<button class="ie-layer-vis-btn" data-id="${_esc(layer.id)}" data-action="mask-apply"
                     title="${layer.maskApply ? "Disable clipping mask" : "Enable as clipping mask"}"
-                    style="color:${layer.maskApply ? "var(--it-primary)" : "inherit"};font-size:11px;">✂</button>
+                    style="color:${layer.maskApply ? "var(--it-primary)" : "inherit"};font-size:11px;" data-ic="scissors"></button>
                <button class="ie-layer-vis-btn" data-id="${_esc(layer.id)}" data-action="mask-op"
                     title="${layer.operation === "subtract" ? "Mode: Subtract (click to switch to Add)" : "Mode: Add (click to switch to Subtract)"}"
                     style="font-size:10px;font-weight:bold;min-width:16px;color:${layer.operation === "subtract" ? "#e2534a" : "#4db84d"};">${layer.operation === "subtract" ? "S" : "A"}</button>`
@@ -5103,13 +5098,13 @@ class ImageTab {
         return `
             <div class="ie-layer-item ${isActive ? "active" : ""} ${isMultiSelected ? "multi-selected" : ""}${indented ? " ie-layer-item-grouped" : ""}" data-id="${_esc(layer.id)}" data-action="select" data-type="${_esc(layer.type)}">
                 <button class="ie-layer-vis-btn" data-id="${_esc(layer.id)}" data-action="vis"
-                    title="${layer.visible ? "Hide" : "Show"}">${layer.visible ? "👁" : "🚫"}</button>
+                    title="${layer.visible ? "Hide" : "Show"}" data-ic="${layer.visible ? "eye" : "eye-off"}"></button>
                 <button class="ie-layer-vis-btn" data-id="${_esc(layer.id)}" data-action="lock"
                     title="${layer.locked ? "Unlock" : "Lock"}"
-                    style="color:${layer.locked ? "#e2a04a" : "inherit"}">${layer.locked ? "🔒" : "🔓"}</button>
+                    style="color:${layer.locked ? "#e2a04a" : "inherit"}" data-ic="${layer.locked ? "lock" : "lock-open"}"></button>
                 ${maskApplyBtn}
                 <img class="ie-layer-thumb" src="${layer.getThumbnailDataURL()}" draggable="false">
-                <span class="ie-layer-type-icon" style="font-size:10px;opacity:0.7;flex-shrink:0;">${typeIcon}</span>
+                <span class="ie-layer-type-icon" style="font-size:11px;opacity:0.7;flex-shrink:0;" data-ic="${typeIcon}"></span>
                 <span class="ie-layer-name">${_esc(layer.name)}</span>
             </div>
         `;
@@ -5121,16 +5116,16 @@ class ImageTab {
         const allVisible  = members.every(l => l.visible);
         const vector = this._isVectorGroup(members), linked = group.linked !== false;
         const vecBtn = (action, icon, title, extra = "") =>
-            `<button class="ie-layer-vis-btn" data-group-id="${_esc(group.id)}" data-action="${action}" title="${t("image.vector." + title)}" style="font-size:11px;${extra}">${icon}</button>`;
+            `<button class="ie-layer-vis-btn" data-group-id="${_esc(group.id)}" data-action="${action}" title="${t("image.vector." + title)}" style="font-size:11px;${extra}" data-ic="${icon}"></button>`;
         return `
             <div class="ie-layer-group-header" data-group-id="${_esc(group.id)}" data-action="group-toggle">
                 <button class="ie-layer-vis-btn" data-group-id="${_esc(group.id)}" data-action="group-vis"
-                    title="${allVisible ? "Hide group" : "Show group"}">${anyVisible ? "👁" : "🚫"}</button>
+                    title="${allVisible ? "Hide group" : "Show group"}" data-ic="${anyVisible ? "eye" : "eye-off"}"></button>
                 <span class="ie-layer-group-icon">${group.collapsed ? "▶" : "▼"}</span>
-                <span class="ie-layer-group-name">${vector ? "⬡" : "📁"} ${_esc(group.name)}</span>
+                <span class="ie-layer-group-name" data-ic="${vector ? "vector-path" : "folder"}">${_esc(group.name)}</span>
                 <span class="ie-layer-group-count">${members.length}</span>
-                ${vector ? vecBtn("group-link", "🔗", linked ? "groupLinkOn" : "groupLinkOff", linked ? "" : "opacity:0.35;")
-                    + vecBtn("group-merge", "⊕", "groupMerge") + vecBtn("group-svg", "⤓", "groupSvg") : ""}
+                ${vector ? vecBtn("group-link", "link", linked ? "groupLinkOn" : "groupLinkOff", linked ? "" : "opacity:0.35;")
+                    + vecBtn("group-merge", "combine", "groupMerge") + vecBtn("group-svg", "download", "groupSvg") : ""}
                 <button class="ie-layer-vis-btn" data-group-id="${_esc(group.id)}" data-action="ungroup" title="${t("image.ungroupTitle")}">${t("image.ungroup")}</button>
             </div>
         `;

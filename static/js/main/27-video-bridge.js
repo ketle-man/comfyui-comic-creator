@@ -91,7 +91,7 @@ function _videoUpdateControlsUI() {
     const timeLabel = document.getElementById('video-time-label');
     const muteBtn = document.getElementById('video-mute-btn');
     const volumeSlider = document.getElementById('video-volume');
-    if (playBtn) playBtn.textContent = video.paused ? '▶' : '⏸';
+    if (playBtn) playBtn.dataset.ic = video.paused ? 'play' : 'pause';
     if (seek && isFinite(video.duration) && video.duration > 0) {
         seek.value = String(Math.round((video.currentTime / video.duration) * 1000));
     }
@@ -99,7 +99,7 @@ function _videoUpdateControlsUI() {
         const dur = isFinite(video.duration) ? video.duration : 0;
         timeLabel.textContent = `${_videoFormatTime(video.currentTime)} / ${_videoFormatTime(dur)}`;
     }
-    if (muteBtn) muteBtn.textContent = video.muted ? '🔇' : '🔊';
+    if (muteBtn) muteBtn.dataset.ic = video.muted ? 'volume-x' : 'volume-2';
     if (volumeSlider) volumeSlider.value = String(Math.round(video.volume * 100));
 }
 

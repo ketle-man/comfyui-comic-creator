@@ -29,7 +29,7 @@
 .theme-colors input { width: 36px; height: 24px; padding: 0; border: 1px solid var(--border-color); cursor: pointer; }
 
 .tab-layout-list { max-width: 420px; margin-bottom: 8px; }
-.tab-layout-row { display: flex; align-items: center; gap: 8px; padding: 3px 8px; margin-bottom: 3px; border: 1px solid var(--border-color); border-radius: 4px; cursor: grab; }
+.tab-layout-row { display: flex; align-items: center; gap: 8px; padding: 1px 8px; margin-bottom: 2px; border: 1px solid var(--border-color); border-radius: 4px; cursor: grab; }
 .tab-layout-row label { flex: 1; display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; cursor: pointer; }
 .tab-layout-row small, .tab-layout-handle { color: var(--text-dim); }
 .tab-layout-row.dragging { opacity: 0.4; }
@@ -48,19 +48,10 @@
   color: var(--text-color);
 }
 
-:root[data-theme] { accent-color: var(--primary-color); }
-/* 明るい地ではボタンの面だけだと輪郭が分かりにくいので、細い枠を足す */
-:root[data-theme-mode="light"] .btn { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-color) 22%, transparent); }
-:root[data-theme] .wfm-gallery-tab-btn { color: var(--link-text); }
 :root[data-theme] .asset-item { color: var(--text-secondary); }
 :root[data-theme] :is(.asset-item.selected) { color: var(--link-text); }
 
 /* レイヤー一覧 */
-:root[data-theme] .layer-item.active { background-color: color-mix(in srgb, var(--primary-color) 30%, var(--bg-color)); }
-:root[data-theme] .layer-item-panel { background-color: rgba(var(--tint), 0.03); color: var(--text-color); }
-:root[data-theme] .layer-item-panel:hover { background-color: rgba(var(--tint), 0.1); }
-:root[data-theme] .layer-item-panel.panel-selected { background-color: color-mix(in srgb, var(--primary-color) 18%, var(--bg-color)); color: var(--text-color); }
-:root[data-theme] .layer-item-panel.active { background-color: color-mix(in srgb, #00cc55 20%, var(--bg-color)); color: var(--text-color); }
 :root[data-theme] .layer-item-group { background-color: color-mix(in srgb, #ff9900 12%, var(--bg-color)); }
 :root[data-theme] .layer-item-group:hover { background-color: color-mix(in srgb, #ff9900 20%, var(--bg-color)); }
 :root[data-theme] .layer-item-group.active { background-color: color-mix(in srgb, #ff9900 28%, var(--bg-color)); color: var(--text-color); }
@@ -68,9 +59,6 @@
 
 /* 補足の文字・選択中・リンク */
 :root[data-theme] :is(.tmplwiz-hint, .output-page-empty, .ocr-row .ocr-no) { color: var(--text-dim); }
-:root[data-theme] .comfyui-group-title { color: var(--text-secondary); }
-:root[data-theme] .comfyui-status.connected { color: var(--ok-text); background: color-mix(in srgb, var(--ok-text) 12%, transparent); }
-:root[data-theme] .comfyui-status.disconnected { color: var(--err-text); background: color-mix(in srgb, var(--err-text) 12%, transparent); }
 :root[data-theme] #ai-panel-toggle.active { color: var(--link-text); }
 :root[data-theme] .asset-footer { background: var(--shade); }
 :root[data-theme] .comfyui-label.positive { color: var(--ok-text); }
