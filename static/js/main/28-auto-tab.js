@@ -18,7 +18,7 @@ import {
 import { requestVramPrepare, describeVramResult, isLoopbackUrl } from '../vram-prepare.js';
 import {
     IMPORTANCE_LEVELS, BUBBLE_TYPES, blankScript, blankPanel, blankDialogue, normalizeScript, parseScriptResponse,
-    buildStoryMessages, buildScriptMessages, cloneSampleScript, getSampleTheme, getSampleStory,
+    buildStoryMessages, pastStoryEndings, buildScriptMessages, cloneSampleScript, getSampleTheme, getSampleStory,
     AUTO_TOOLS, getToolPrompt, buildChatSystemMessage, buildImagePromptMessages, scriptToJson, parseScriptJson,
 } from '../auto-story-core.js';
 import { generateAutoImage, listWorkflowFilenames } from './28a-auto-image.js';
@@ -362,9 +362,18 @@ function renderAutoPreview(axis) {
 }
 
 // お題・プロンプト入力ダイアログ（左ペインをモーダル化したもの）
+// 過去作（保存した作品のうち、いま開いていないもの）の題名と結末。似た結末を避けるよう、ストーリー生成に渡す
+const AVOID_KEY = 'ccc_auto_avoid_past';
+const pastEndings = () => pastStoryEndings(getWorks().filter((w) => w.id !== auto.work.id));
+const avoidPast = () => $('auto-avoid-past').checked;
+
 function openThemeDialog() {
     const dlg = $('auto-theme-dialog');
     if (!dlg) return;
+    const past = pastEndings().length;
+    $('auto-avoid-past').disabled = !past;
+    $('auto-avoid-past').checked = past > 0 && localStorage.getItem(AVOID_KEY) === '1';
+    $('auto-avoid-past-label').textContent = past ? t('auto.avoidPast', past) : t('auto.avoidPastNone');
     dlg.style.display = 'flex';
     $('auto-theme').focus();
 }
@@ -385,7 +394,8 @@ async function onCreateStory() {
 
     const pageCount = clampPageCount($('auto-page-count').value);
     await runBusy('auto-theme-status', t('auto.statusGeneratingStory'), async () => {
-        const { content } = await aiChat(settings, buildStoryMessages({ theme, pageCount, lang: getLang() }));
+        const avoid = avoidPast() ? pastEndings() : [];
+        const { content } = await aiChat(settings, buildStoryMessages({ theme, pageCount, lang: getLang(), avoid }));
         const story = (content || '').trim();
         if (!story) throw new Error(t('auto.errEmptyResponse'));
         auto.work.theme = theme;
@@ -1201,6 +1211,7 @@ function bindEvents() {
     // お題・プロンプト入力ダイアログ
     $('auto-theme-open-btn').addEventListener('click', openThemeDialog);
     $('auto-theme-close-btn').addEventListener('click', closeThemeDialog);
+    $('auto-avoid-past').addEventListener('change', (e) => localStorage.setItem(AVOID_KEY, e.target.checked ? '1' : '0'));
     $('auto-theme-dialog').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeThemeDialog(); });
     $('auto-theme').addEventListener('input', (e) => { auto.work.theme = e.target.value; saveCurrent(); });
     $('auto-page-count').addEventListener('change', (e) => {
@@ -1263,6 +1274,12 @@ export function getAutoWork() {
     // フォントタブ等から既定フォント設定を保存できるよう、必要ならここで読み込む
     if (!auto.work) auto.work = normalizeWork(readJson(CURRENT_KEY, null));
     return auto.work;
+}
+
+// 開いている作品と、保存してある作品（ページの元になった脚本を探すため）
+export function allAutoWorks() {
+    const current = getAutoWork();
+    return [current, ...getWorks().filter((w) => w.id !== current.id)];
 }
 
 export function saveAutoWork() {

@@ -21,7 +21,7 @@ import { insertSvgToPanel } from '../nanobanana.js';
 import { autoChat, initAiSettings, onAiSettingsShown, settingsProblemMessage, withHostHint } from './28-auto-tab.js';
 import { pagePanels, initPictures, renderPictureTray, takePictures, hasPictures, messagePictures } from './31b-ai-panel-pictures.js';
 import { mentionedPage, requestedMangaTool, drawnPagesContext } from './31d-ai-panel-manga.js';
-import { CLIENT_TOOLS, TAB_TOOLS, VISION_TOOLS, CHANGE_TOOLS, tabRules, pageContext, scriptContext, engineContext, emptyPanelsContext, linesContext, helpContext, unfinishedWork, asksTranslation, SKILL_ONLY_TOOLS } from './31a-ai-panel-tools.js';
+import { CLIENT_TOOLS, TAB_TOOLS, VISION_TOOLS, CHANGE_TOOLS, tabRules, pageContext, scriptContext, engineContext, emptyPanelsContext, linesContext, workContext, helpContext, unfinishedWork, asksTranslation, SKILL_ONLY_TOOLS } from './31a-ai-panel-tools.js';
 import { initSkillDialog, openSkillManager, openSkillDraft } from './31c-ai-panel-skills.js';
 import { state } from './01-state.js';
 import { undo } from './07-pages.js';
@@ -191,7 +191,7 @@ function messageHtml(m, i, actions) {
     return `
         <div class="auto-chat-msg ${isAi ? 'assistant' : 'user'}" data-i="${i}">
             <div class="auto-chat-role">${esc(t(isAi ? 'auto.chatRoleAssistant' : 'auto.chatRoleUser'))}</div>
-            ${picturesHtml(m.images)}${stepsHtml(m.steps)}${m.content ? `<div class="auto-chat-body">${bodyHtml(m.content)}</div>` : ''}
+            ${picturesHtml(m.images)}${stepsHtml(m.steps)}${m.content ? `<div class="auto-chat-body">${bodyHtml(m.content)}</div>` : ''}${m.note ? `<p class="auto-hint">${esc(m.note)}</p>` : ''}
             ${buttons.length ? `<div class="auto-chat-actions">${buttons.map((b) => `<button class="auto-mini-btn" data-act="${b.act}">${esc(b.label)}</button>`).join('')}</div>` : ''}
         </div>`;
 }
@@ -264,12 +264,13 @@ const REFUSED = /ないで|しない|まだ|やめ|\b(don't|do not|not yet|no)\b
 const agreed = (text) => AGREED.test(text) && !REFUSED.test(text) && !/[?？]\s*$/.test(text);
 
 // said: { text: 今回の発言, before: その前の発言 }
-function skillPrompt(skill, useTools, ctx, said) {
+async function skillPrompt(skill, useTools, ctx, said) {
     const context = [
         skill.context.includes('script') ? scriptContext() : '',
         skill.context.includes('engine') ? engineContext() : '',
         skill.context.includes('empty-panels') ? emptyPanelsContext() : '',
         skill.context.includes('lines') ? linesContext(ctx) : '',
+        skill.context.includes('work') ? await workContext(ctx) : '',
         skill.context.includes('help') ? helpContext(ctx.tab, said.text, said.before) : '',
         !useTools && skill.tools?.length ? `Your tools are switched off, so you can only talk. If the work needs them, tell the user to turn on "${t('aiPanel.tools')}".` : '',
     ].filter(Boolean);
@@ -416,6 +417,8 @@ function errorMessage(e, settings, usedTools) {
 const SVG_RULE = 'You can draw in SVG: SVG is plain text that you write yourself. When the user asks for an SVG, write the complete code '
     + '(with xmlns and viewBox) in one ```svg code block right away, without tools and without asking for details. '
     + 'The chat shows it as a picture with a save button, so do not explain how to save it.';
+// 通し査読で、ページを（もう一度）見る必要がある頼み方か
+const ASKS_REVIEW = /査読|通し|見直|チェック|確認して|続き|続け|\b(review|read through|check|continue)\b|审阅|通读|检查|继续/i;
 const talksAboutSvg = (messages) => messages.slice(-4).some((m) => /svg/i.test(m.content || ''));
 
 // expect: このボタンが使うツール（ツールを切っていても使い、呼ばずに答えたら促す）。skill: null ならスキルなし。fresh: スキルの最初の依頼（前の提案の続きとして扱わない）
@@ -479,12 +482,16 @@ async function send(text, { forceContext = false, noTools = false, skill = activ
             tab === 'layout' ? pageContext() : '',
             drawn,
             talksAboutSvg(chat.messages()) ? SVG_RULE : '',
-            skill ? skillPrompt(skill, useTools, ctx, { text: content, before }) : '',
+            skill ? await skillPrompt(skill, useTools, ctx, { text: content, before }) : '',
+            skill?.context.includes('work') && !handlers.look_at_work_page ? 'You cannot see any picture of this work now, only its text. Leave out the part "Seen", say nothing about what the pictures show, and write under "Not checked" that no picture was checked.' : '',
             skill && detectLanguage(content, getLang()) ? `Write your whole reply in ${detectLanguage(content, getLang())}, including the headings and lists.` : '',
             askFirst && useTools ? (mayChange ? 'If the latest message accepts a proposal, call the tool now. Do not ask for the same agreement twice.'
                 : 'You cannot change anything yet: only propose now. You can change things after the user answers.') : '',
         ].filter(Boolean).join('\n\n');
-        const base = [{ role: 'system', content: system }, ...stepsToMessages(messagePictures(chat.messages(), canSee), backend, useTools)];
+        // 作品全体を読むスキルを始めるときは、前の会話を渡さない（前の査読を写して、読み直さずに答えるモデルがあるため）
+        const review = !!skill?.context.includes('work') && (fresh || ASKS_REVIEW.test(content));
+        const talk = review && fresh ? chat.messages().slice(-1) : chat.messages();
+        const base = [{ role: 'system', content: system }, ...stepsToMessages(messagePictures(talk, canSee), backend, useTools)];
         const requested = expect || (skill ? '' : requestedMangaTool(content, handlers));
         const pageId = requested && requested !== 'draw_manga_pages' ? mentionedPage(content, tab) : '';
         const reply = await runToolLoop({
@@ -493,8 +500,8 @@ async function send(text, { forceContext = false, noTools = false, skill = activ
             signal: abort.signal,
             language: detectLanguage(content, getLang()),
             maxRounds: skill?.maxRounds,
-            expected: askFirst && mayChange && agreed(content) ? CHANGE_TOOLS : skill?.context.includes('lines') && asksTranslation(content) ? ['replace_lines'] : requested ? [requested] : [],
-            nudge: requested ? `Yes, do it. Call ${requested} now${pageId ? ` with page_id ${pageId}` : ''}. ${requested === 'redraw_page_panel' ? 'If my message says what the panel should show, describe that in English in picture. ' : ''}Leave out every argument I did not mention. Do not ask again.` : '',
+            expected: askFirst && mayChange && agreed(content) ? CHANGE_TOOLS : skill?.context.includes('lines') && asksTranslation(content) ? ['replace_lines'] : review && handlers.look_at_work_page ? ['look_at_work_page'] : requested ? [requested] : [],
+            nudge: review ? 'You have not looked at the pages in this turn. Call look_at_work_page now for the pages you review, then answer from what you see.' : requested ? `Yes, do it. Call ${requested} now${pageId ? ` with page_id ${pageId}` : ''}. ${requested === 'redraw_page_panel' ? 'If my message says what the panel should show, describe that in English in picture. ' : ''}Leave out every argument I did not mention. Do not ask again.` : '',
             unfinished: () => (useTools ? unfinishedWork(ctx) : ''),
             // Gemini は、ツールを使わせない往復でも定義を送る（会話に呼び出しの記録が入っているため）
             ask: (extra, withTools) => aiChat(skill?.temperature == null ? settings : { ...settings, temperature: skill.temperature }, [...base, ...extra], {
@@ -506,10 +513,14 @@ async function send(text, { forceContext = false, noTools = false, skill = activ
             onStep: (step) => { panel.running = null; steps.push(trimStep(step)); setStatus('busy', t('auto.chatThinking')); renderChat(); },
         });
         const answer = (reply.content || '').trim();
+        // 見ていない絵まで確かめたように答えるモデルがあるため、実際に見せたページをアプリが書き添える。
+        // 本文に足すと次の返答でまねをするので、LLMには送らない欄（note）に入れる
+        const seen = [...(ctx.seenPages || [])].sort((a, b) => a - b).join(', ');
+        const note = answer && ctx.workPages ? (seen ? t('aiPanel.workSeen', seen, ctx.workPages) : t('aiPanel.workNotSeen', ctx.workPages)) : '';
         // 小型モデルは操作の後に何も返さないことがある。操作が全部成功していればエラーにしない
         const done = !answer && steps.length > 0 && steps.every((s) => s.ok);
         if (!answer && !done) throw new Error(t('auto.errEmptyResponse'));
-        if (chat.alive()) add({ role: 'assistant', content: answer, ...skillMark, ...(steps.length ? { steps } : {}) });
+        if (chat.alive()) add({ role: 'assistant', content: answer, ...(note ? { note } : {}), ...skillMark, ...(steps.length ? { steps } : {}) });
         setStatus(done ? 'ok' : '', done ? t('aiPanel.done') : '');
     } catch (e) {
         // 実行済みのツールは、返答がなくても会話に残す

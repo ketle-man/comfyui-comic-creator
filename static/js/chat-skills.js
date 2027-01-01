@@ -18,7 +18,7 @@
 // 有料の生成とページ作成の確認は、スキルに関係なくツール側で行う。
 // ============================================================
 
-const BUILTIN = ['storyboard-to-art', 'dialogue-proofreader', 'story-editor', 'image-prompt-writer', 'art-critique', 'svg-illustrator', 'four-panel-writer', 'dialogue-translator', 'cc-guide', 'skill-creator'];
+const BUILTIN = ['storyboard-to-art', 'dialogue-proofreader', 'story-editor', 'image-prompt-writer', 'art-critique', 'svg-illustrator', 'continuity-reviewer', 'four-panel-writer', 'dialogue-translator', 'cc-guide', 'skill-creator'];
 export const CUSTOM_KEY = 'ccc_ai_skills';   // [{ id, text }]
 const TEXT_MAX = 60000;                      // 1つのスキルの文字数（localStorage の容量と、モデルの文脈の長さのため）
 const ZIP_MAX = 5 * 1024 * 1024;

@@ -22,6 +22,7 @@ import { sanitizeSvgTree } from './02-assets.js';
 import { _workMeta, renderWorkList } from './11a-work-manager.js';
 import { _pageMgrGroups, renderPageMgrGrid } from './11b-page-manager-tab.js';
 import { handleExport } from './12-text-png-export.js';
+import { initPreflight } from './10a-preflight.js';
 import { state } from './01-state.js';
 import { renderMossLayoutManager } from '../moss-layout-assets.js';
 
@@ -40,6 +41,7 @@ function initOutputManager() {
     if (exportBtn) {
         exportBtn.addEventListener('click', handleExport);
     }
+    initPreflight();
 
     // PDF・EPUB は別処理に分岐するため「背景のみ」「zip保存」は無効。形式に応じてチェックボックスを無効表示にする
     const formatSel = document.getElementById('export-format');

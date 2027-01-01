@@ -3542,3 +3542,47 @@ textarea.props-input { resize: vertical; min-height: 72px; font-family: inherit;
 }
 
 .help-ic { color: var(--text-color); margin: 0 1px; }
+
+/* ページタブ — 出力: 出力前チェック（10a-preflight.js） */
+.preflight {
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-color);
+  border-left: 3px solid var(--warn-text);
+  border-radius: var(--radius);
+  font-size: 12px;
+}
+
+.preflight[hidden] { display: none; }
+
+.preflight-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.preflight-head > span { flex: 1; }
+
+#preflight-list {
+  max-height: 180px;
+  margin: 4px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.preflight-item {
+  display: block;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-color);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.preflight-item:hover { background: var(--hover-color); }
+.preflight-item b { margin-right: 8px; }
