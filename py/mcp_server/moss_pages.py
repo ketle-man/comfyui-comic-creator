@@ -9,6 +9,7 @@ text_mode
 import asyncio
 import base64
 import difflib
+import hashlib
 import io
 import json
 import logging
@@ -20,7 +21,7 @@ import zipfile
 from pathlib import Path
 
 from . import comic_logic as L
-from . import fonts, lettering, placement
+from . import fonts, job_store, lettering, placement
 
 logger = logging.getLogger(__name__)
 
@@ -755,6 +756,12 @@ async def t_list_fonts(api, a):
 # ── jobs: several pages ────────────────────────────────────────────────────
 
 JOBS = {}
+_start = asyncio.Lock()         # one start at a time: two equal requests must not both find no earlier job
+PICTURES = ("char_ref", "panel_art")    # from the AI chat panel: whole pictures, not written to pages.json
+
+
+def _jobs_root():
+    return (output_root() / SUBFOLDER).resolve()
 
 
 def _job_view(job, api):
@@ -763,13 +770,85 @@ def _job_view(job, api):
     out["failed"] = sum(p["status"] == "failed" for p in job["pages"])
     out["elapsed_seconds"] = round((job.get("finished") or time.time()) - job["started"])
     out["pages"] = job["pages"]
+    for k in ("request_key", "error", "warning"):
+        if job.get(k):
+            out[k] = job[k]
     if job.get("zip"):
         out["zip"] = with_location(api, job["zip"])
     if job["status"] == "running":
         out["next"] = f"Call get_moss_job with job_id={job['job_id']} (wait_seconds up to 300) until status is not running."
-    elif out["failed"]:
-        out["next"] = "Call moss_generate_pages again with only the failed pages."
+    elif job["status"] != "done":
+        out["next"] = (f"Call resume_moss_job with job_id={job['job_id']} to draw only the pages that are not done, in the same folder."
+                       if job.get("specs") else "This job cannot be resumed. Call moss_generate_pages with the pages that are not done.")
     return out
+
+
+async def _save_job(job):
+    """Write pages.json (see job_store)."""
+    strip = lambda d: {k: v for k, v in d.items() if k not in PICTURES}
+    data = json.dumps({
+        "version": job_store.VERSION, **{k: job.get(k) for k in ("job_id", "name", "status", "started", "finished", "want_zip", "request_key",
+                                                                  "fingerprint", "zip", "error")},
+        "owner": job_store.owner(), "needs_pictures": any(k in d for d in (job["common"], *job["specs"]) for k in PICTURES),
+        "common": strip(job["common"]), "pages": [{**strip(s), "result": p} for s, p in zip(job["specs"], job["pages"])],
+    }, ensure_ascii=False, indent=1).encode("utf-8", "replace")
+    await asyncio.to_thread(job_store.save, output_root() / job["folder"], data, next(job_store.numbers))
+
+
+async def _try_save(job):
+    try:
+        await _save_job(job)
+        job.pop("warning", None)
+    except OSError as e:        # the pictures matter more than the record
+        logger.warning("[CCC MCP] job %s: pages.json not written: %s", job["job_id"], e)
+        job["warning"] = f"The record of the job could not be written ({e}). It cannot be resumed after a restart of ComfyUI."
+
+
+def _own_file(v, folder):
+    """A file of the job as named in pages.json -> image reference, or None when it is not (any more) in the job's folder"""
+    name = v.get("filename") if isinstance(v, dict) else None
+    if not isinstance(name, str) or not name or Path(name).name != name:
+        return None
+    ref = {"filename": name, "subfolder": folder, "type": "output"}
+    return ref if local_path(ref) else None
+
+
+def _load_job(api, job_id):
+    """A job of an earlier run of ComfyUI, from its pages.json. -> job or None"""
+    path = job_store.find(_jobs_root(), job_id)
+    d = job_store.load(path) if path else None
+    if not d:
+        return None
+    folder, pages, specs = f"{SUBFOLDER}/{path.name}", [], []
+    for i, entry in enumerate(d["pages"]):
+        r = entry.get("result") if isinstance(entry.get("result"), dict) else {}
+        specs.append({k: v for k, v in entry.items() if k not in ("result", *PICTURES)})
+        page = {"page": i + 1, "status": "waiting"}
+        image = _own_file(r.get("image"), folder)
+        if r.get("status") == "done" and image:
+            page = {**r, **page, "status": "done", "image": image, **{k: v for k, v in with_location(api, image).items() if k in ("url", "path")}}
+            psd = _own_file(r.pop("psd", None), folder)
+            page.pop("psd", None)
+            if psd:
+                page["psd"] = with_location(api, psd)
+        elif r.get("status") in ("failed", "cancelled"):
+            page.update({"status": r["status"], **({"error": str(r["error"])} if r.get("error") else {})})
+        pages.append(page)
+    status, elsewhere = d.get("status"), job_store.runs_elsewhere(d.get("owner"))
+    if status == "running":
+        status = "running" if elsewhere else "interrupted"
+    elif status not in ("done", "partly_failed", "failed", "cancelled") or (
+            status == "done" and any(p["status"] != "done" for p in pages)):    # a finished page was deleted
+        status = "interrupted"
+    num = lambda v: v if isinstance(v, (int, float)) else None
+    started = num(d.get("started")) or path.stat().st_mtime
+    job = {"job_id": job_id, "status": status, "name": safe_name(d.get("name")), "folder": folder, "total": len(pages), "pages": pages,
+           "started": started, "finished": num(d.get("finished")) or (path / job_store.FILE).stat().st_mtime,
+           "want_zip": bool(d.get("want_zip", True)), "request_key": d.get("request_key"), "fingerprint": d.get("fingerprint"),
+           "zip": _own_file(d.get("zip"), folder), "error": str(d["error"]) if d.get("error") else None}
+    if not d.get("needs_pictures"):
+        job.update(specs=specs, common={k: v for k, v in d["common"].items() if k not in PICTURES})
+    return job
 
 
 async def _run_job(job, api, specs, common):
@@ -777,6 +856,8 @@ async def _run_job(job, api, specs, common):
         digits = max(2, len(str(len(specs))))
         for i, spec in enumerate(specs):
             page = job["pages"][i]
+            if page["status"] == "done":        # resumed job
+                continue
             page["status"] = "running"
             try:
                 name = f"page_{i + 1:0{digits}d}.png"
@@ -792,17 +873,15 @@ async def _run_job(job, api, specs, common):
             except Exception as e:      # one broken page must not stop the others
                 logger.exception("[CCC MCP] job %s page %d crashed", job["job_id"], i + 1)
                 page.update({"status": "failed", "error": f"Internal error: {e}"})
+            await _try_save(job)
         done = [p for p in job["pages"] if p["status"] == "done"]
         if done and job["want_zip"]:
             entries = []
             for p in done:
                 for ref in [p["image"]] + ([p["psd"]] if p.get("psd") else []):
-                    entries.append((ref["filename"], await api.view(ref)))
+                    # by page number: a page drawn again can be page_02_2.png in the folder
+                    entries.append((f"page_{p['page']:0{digits}d}{Path(ref['filename']).suffix}", await api.view(ref)))
             job["zip"] = await asyncio.to_thread(_write, job["folder"], f"{job['name']}.zip", await asyncio.to_thread(_zip, entries))
-        # the layouts, so that a page can be lettered or redrawn later
-        await asyncio.to_thread(_write, job["folder"], "pages.json", json.dumps(
-            {"common": common, "pages": [{**{k: v for k, v in s.items() if k not in ("char_ref", "panel_art")}, "result": p}      # these hold pictures
-                                         for s, p in zip(specs, job["pages"])]}, ensure_ascii=False, indent=1).encode())
         job["status"] = "done" if len(done) == len(specs) else "partly_failed" if done else "failed"
     except asyncio.CancelledError:
         for p in job["pages"]:
@@ -814,9 +893,67 @@ async def _run_job(job, api, specs, common):
         job["status"], job["error"] = "failed", str(e)
     finally:
         job["finished"] = time.time()
+        await _try_save(job)
+        if job["status"] == "done":     # nothing left to resume; they can hold pictures
+            job.pop("specs", None)
+            job.pop("common", None)
+
+
+def _check_running():
+    if sum(j["status"] == "running" for j in JOBS.values()) >= 3:
+        _fail("3 page jobs are already running. Wait for them or stop one with cancel_moss_job.")
+
+
+async def _check_pages(specs, common):
+    """Problems of any page, before the first one is drawn"""
+    for i, s in enumerate(specs):
+        merged = {**common, **s}
+        try:
+            lay, _, _ = normalize(merged.get("layout"), merged.get("width"), merged.get("height"))
+            if not merged.get("prompt", "").strip() and not lay["items"]:
+                _fail("prompt and layout are both empty")
+            if merged.get("draw_mode") == "panels" and not _panels(lay):
+                _fail("draw_mode=panels needs a layout with items of type panel (or a script)")
+            if merged.get("panel_art") and len(merged["panel_art"]) != len(_panels(lay)):
+                _fail("panel_art needs one entry per panel")
+            await asyncio.to_thread(check_args, merged, lay)
+        except _tools().ToolError as e:
+            _fail(f"pages[{i}]: {e}")
+
+
+async def _launch(api, job):
+    """Write the first record and start drawing."""
+    try:
+        await _save_job(job)
+    except OSError as e:
+        _fail(f"Could not write to output/{job['folder']}: {e}")
+    JOBS.pop(job["job_id"], None)       # a resumed job counts as the newest
+    JOBS[job["job_id"]] = job
+    for old in [k for k, j in JOBS.items() if j["status"] != "running"][:-JOB_KEEP]:
+        del JOBS[old]
+    job["task"] = asyncio.create_task(_run_job(job, api, job["specs"], job["common"]))
+
+
+async def _earlier_job(api, key, fingerprint):
+    """The job that was started with the same request_key, or None"""
+    job = next((j for j in reversed(JOBS.values()) if j.get("request_key") == key), None)
+    if not job:
+        hit = await asyncio.to_thread(job_store.find_key, _jobs_root(), key)
+        job = await asyncio.to_thread(_load_job, api, hit[0]) if hit else None
+    if job and job.get("fingerprint") != fingerprint:
+        _fail(f"request_key '{key}' already belongs to job {job['job_id']} with other arguments. Use a new request_key for a new request, "
+              "or get_moss_job / resume_moss_job for the earlier one.")
+    return job
 
 
 async def t_generate_pages(api, a):
+    async with _start:
+        job, repeated = await _start_pages(api, a)
+    return await _wait_job(api, job, a.get("wait_seconds", 0), a.get("preview", True), repeated)
+
+
+async def _start_pages(api, a):
+    """-> (job, was it already there?)"""
     T = _tools()
     if bool(a.get("pages")) == bool(a.get("script")):
         _fail("Give exactly one of pages or script")
@@ -829,7 +966,18 @@ async def t_generate_pages(api, a):
         a = {**a, "text_mode": "overlay"}
     elif a.get("characters"):
         _fail("characters is for draw_mode=panels")
-    common = {k: v for k, v in a.items() if k not in ("pages", "script", "compose", "name", "zip", "wait_seconds", "seed")}
+    key, fingerprint = a.get("request_key"), None
+    if key is not None:
+        key = key.strip()
+        if not 0 < len(key) <= 200:
+            _fail("request_key needs 1 to 200 characters")
+        same = {k: v for k, v in a.items() if k not in ("request_key", "wait_seconds", "preview")}
+        fingerprint = hashlib.sha256(json.dumps(same, sort_keys=True, ensure_ascii=False).encode("utf-8", "surrogatepass")).hexdigest()
+        job = await _earlier_job(api, key, fingerprint)
+        if job:
+            return job, True
+    _check_running()
+    common = {k: v for k, v in a.items() if k not in ("pages", "script", "compose", "name", "zip", "wait_seconds", "seed", "request_key")}
     if a.get("pages"):
         specs = [dict(p) for p in a["pages"]]
         for p in specs:
@@ -853,56 +1001,76 @@ async def t_generate_pages(api, a):
     for i, s in enumerate(specs):
         if a.get("seed") is not None:
             s.setdefault("seed", a["seed"] + i)
-        merged = {**common, **s}
-        try:
-            lay, _, _ = normalize(merged.get("layout"), merged.get("width"), merged.get("height"))
-            if not merged.get("prompt", "").strip() and not lay["items"]:
-                _fail("prompt and layout are both empty")
-            if merged.get("draw_mode") == "panels" and not _panels(lay):
-                _fail("draw_mode=panels needs a layout with items of type panel (or a script)")
-            if merged.get("panel_art") and len(merged["panel_art"]) != len(_panels(lay)):
-                _fail("panel_art needs one entry per panel")
-            await asyncio.to_thread(check_args, merged, lay)
-        except T.ToolError as e:
-            _fail(f"pages[{i}]: {e}")
-    if sum(j["status"] == "running" for j in JOBS.values()) >= 3:
-        _fail("3 page jobs are already running. Wait for them or stop one with cancel_moss_job.")
+    await _check_pages(specs, common)
     if a.get("verify_text"):
         common["ocr_model"] = await pick_ocr_model(api, a)
     job_id = time.strftime("%Y%m%d_%H%M%S_") + uuid.uuid4().hex[:4]
     name = safe_name(a.get("name"), "pages")
     job = {"job_id": job_id, "status": "running", "name": name, "folder": f"{SUBFOLDER}/{name}_{job_id}", "total": len(specs),
            "pages": [{"page": i + 1, "status": "waiting"} for i in range(len(specs))], "started": time.time(),
-           "want_zip": a.get("zip", True)}
-    JOBS[job_id] = job
-    for old in [k for k, j in JOBS.items() if j["status"] != "running"][:-JOB_KEEP]:
-        del JOBS[old]
-    job["task"] = asyncio.create_task(_run_job(job, api, specs, common))
+           "want_zip": a.get("zip", True), "request_key": key, "fingerprint": fingerprint, "specs": specs, "common": common}
+    await _launch(api, job)
+    return job, False
+
+
+async def _resume(api, job_id):
+    job = await _job(api, job_id)
+    if job["status"] == "done" or (job["status"] == "running" and job.get("task")):
+        return job
+    if job["status"] == "running":
+        _fail(f"Job {job_id} is running in another ComfyUI that uses the same output folder.")
+    if not job.get("specs"):
+        _fail("This job cannot be resumed: its reference pictures were not saved (it was started from the AI chat panel before ComfyUI "
+              "was restarted). Call moss_generate_pages with the pages that are not done.")
+    _check_running()
+    if job.get("task"):
+        await asyncio.wait({job["task"]})       # it may still be writing its last record
+    T = _tools()
+    if JOBS.get(job_id) is not job:     # from the file: check it like the arguments of a new call
+        problem = T.validate(T.TOOL_MAP["moss_generate_pages"]["inputSchema"], {**job["common"], "pages": job["specs"]})
+        if problem:
+            _fail(f"pages.json of job {job_id} was changed and cannot be used: {problem}")
+    await _check_pages(job["specs"], job["common"])
+    job["pages"] = [p if p["status"] == "done" else {"page": p["page"], "status": "waiting"} for p in job["pages"]]
+    job.update(status="running", started=time.time(), finished=None, zip=None, error=None)
+    await _launch(api, job)
+    return job
+
+
+async def t_resume_job(api, a):
+    async with _start:
+        job = await _resume(api, a["job_id"])
     return await _wait_job(api, job, a.get("wait_seconds", 0), a.get("preview", True))
 
 
-async def _wait_job(api, job, seconds, preview):
-    if job["status"] == "running" and seconds:
+async def _wait_job(api, job, seconds, preview, repeated=False):
+    if job["status"] == "running" and seconds and job.get("task"):
         await asyncio.wait({job["task"]}, timeout=seconds)
     refs = [p["image"] for p in job["pages"] if p.get("image")]
-    return await _tools()._with_previews(api, _job_view(job, api), refs, preview and job["status"] != "running")
+    view = _job_view(job, api)
+    if repeated:
+        view = {"note": "This request_key was used before: this is the earlier job, nothing new was started.", **view}
+    return await _tools()._with_previews(api, view, refs, preview and job["status"] != "running")
 
 
-def _job(a):
-    job = JOBS.get(a["job_id"])
+async def _job(api, job_id):
+    job = JOBS.get(job_id) or await asyncio.to_thread(_load_job, api, job_id)
     if not job:
-        _fail(f"Job {a['job_id']} not found (jobs are forgotten when ComfyUI restarts; finished pages stay in "
-              f"output/{SUBFOLDER}). Known jobs: {', '.join(JOBS) or 'none'}")
+        known = list(dict.fromkeys([*reversed(JOBS), *(i for i, _ in await asyncio.to_thread(job_store.folders, _jobs_root()))]))
+        _fail(f"Job {job_id} not found (jobs are found by the pages.json in their folder under output/{SUBFOLDER}). "
+              f"Newest jobs: {', '.join(known[:10]) or 'none'}")
     return job
 
 
 async def t_get_job(api, a):
-    return await _wait_job(api, _job(a), a.get("wait_seconds", 0), a.get("preview", True))
+    return await _wait_job(api, await _job(api, a["job_id"]), a.get("wait_seconds", 0), a.get("preview", True))
 
 
 async def t_cancel_job(api, a):
-    job = _job(a)
+    job = await _job(api, a["job_id"])
     if job["status"] == "running":
+        if not job.get("task"):
+            _fail(f"Job {job['job_id']} is running in another ComfyUI that uses the same output folder. Stop it there.")
         job["task"].cancel()
         await asyncio.wait({job["task"]}, timeout=10)
     return {**_job_view(job, api), "note": "The page being drawn may still finish in ComfyUI's queue; its picture stays in "

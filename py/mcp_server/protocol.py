@@ -21,7 +21,7 @@ INSTRUCTIONS = (
     "Tools for ComfyUI Comic Creator (manga page creation). Generate images with MOSS-Image (local, supports a "
     "panel/character/object/text box layout) or Nanobanana (Gemini API / ComfyUI partner node, paid), and write stories "
     "and scripts with the Auto tab LLM. Usual way to a manga: write or parse a script, then moss_generate_pages with the "
-    "script (follow the job with get_moss_job), or per page compose_page_layout and pass its moss_layout as layout to "
+    "script (follow the job with get_moss_job; resume_moss_job goes on with one that stopped), or per page compose_page_layout and pass its moss_layout as layout to "
     "moss_generate. text_mode=overlay letters the pages with real fonts, so the dialogue is always exact, can be corrected "
     "with letter_page, and can be saved as a layered PSD. Redraw one bad panel with moss_redraw_panel. Look at results with "
     "get_output_image; bundle_images makes a zip. Before choosing models yourself, call list_moss_models. "
