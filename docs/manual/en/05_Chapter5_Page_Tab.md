@@ -168,7 +168,8 @@ Choose a group in the drop-down above the list to show only that group's templat
 3. Choose "Resolution:". The width and height (px) are calculated automatically.
 4. Set the range in "Pages:".
 5. If needed, enter "Filename:" and "Metadata:".
-6. Press "Save".
+6. Press "Check before export" to look for anything you forgot to fix (optional).
+7. Press "Save".
 
 ### Choosing a format
 
@@ -212,6 +213,26 @@ Choose 72–600 dpi in "Resolution:" and the pixel size of exported images is ca
 ### Metadata
 
 Enter a title, author, subject, and keywords in "Metadata:" to embed them in the exported files (except SVG and PSD). Separate multiple keywords with commas. Your entries are kept for next time.
+
+### Check before export
+
+Press "Check before export", to the right of "Filename:", to check every page in the "Pages:" range and list the points to look at (from v1.102.0).
+
+| What is checked | Description |
+| --- | --- |
+| Panels without a picture | Panels that have no picture yet. Panels you left empty on purpose are listed too |
+| Balloons without text | Balloons whose text you forgot |
+| Text that sticks out | Text that sticks out of its balloon, and text that is cut off at the panel edge |
+| Missing dialogue | Lines that are in the script but cannot be found on the page |
+| Metadata | When the title or the author is empty |
+
+1. Click a line in the list. The Layout tab opens with that panel or balloon selected (the lines for the title and author take you to the input box).
+2. After fixing it, go back to the "Export" sub-tab and press "Check before export" again. The list does not update by itself.
+
+The check only informs you. You can press "Save" even if points remain.
+
+> **Tip**
+> Only pages made from a work in the Auto tab can be compared with a script (Chapter 11, 11-6). Pages whose number of panels you changed, and pages fully translated into another language, are not compared. The result tells you how many pages were compared. A line with slightly different wording counts as present, so read the pages yourself for small differences.
 
 ### Other items
 
@@ -281,4 +302,5 @@ Choose a group in the drop-down above the list to show only that group's layouts
 > - Make or import templates in "Templates". Use "Insert as Page" to add pages to a work
 > - In "Layouts", rename, delete, and group the layouts saved in the MOSS-Image tab. "Open in MOSS-Image" loads one into the editor
 > - In "Export", check the format, resolution, and pages before pressing "Save". Use 300–350 dpi for printing
+> - Press "Check before export" first to list panels without a picture, text that sticks out, and more
 > - Exporting as SVG lets you re-edit text and shapes in Inkscape and similar software

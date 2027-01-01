@@ -158,6 +158,8 @@ At the top of the Auto tab is a step bar: "Story", "Script", "Panels", "Image" a
 > **Tip**
 > Without AI, press "Sample" in the theme window. A prepared theme (a Shiba Inu astronaut story) loads a story and a two-page script immediately.
 
+Check "Avoid endings like those of my … past work(s)" in the theme window to make an ending that resembles your earlier works less likely (from v1.102.0). The AI is given the titles and endings of your saved works, up to the 12 newest. It is off at first, and your choice is remembered. It cannot be checked when you have no other saved works. It is only a request to the AI, so a similar ending can still appear. With Gemini, the titles and endings are sent to Google.
+
 > **Tip**
 > The AI is instructed to write the story and script in the display language chosen in the "Settings" tab.
 
@@ -406,6 +408,7 @@ A skill is a set of instructions that gives the AI a fixed job. Choose one under
 | Dialogue Translator | Layout, Auto | Translates and replaces the dialogue of the open page (in Auto, the whole script) | "Translate into Spanish" |
 | Image Prompt Writer | All | Turns a short idea into an English prompt that suits your image engine | "A samurai cat eating ramen on a rooftop" |
 | Art Critique | Layout, Image | Looks at the current picture and gives advice on composition and readability (needs a model that can read pictures) | "Critique panel 2" |
+| Read-Through Reviewer | Page, Layout | Reads the whole work and points out unclear parts and mismatches in clothes, held items, time of day, and so on (needs a model that can read pictures to look at the artwork) | "Continue from page 9" for the rest |
 | SVG Illustrator | All | Draws simple pictures of animals, objects and so on in SVG | "Draw an elephant" |
 | Comic Creator Guide | All | Answers how to use the app, based on the built-in help | "How do I resize a balloon?" |
 | Skill Creator | All | Writes a new skill by asking you questions (see "Making your own skills" below) | "A skill that puts dialogue into a pirate accent" |
@@ -417,6 +420,17 @@ For pages made from the work that is open in Auto, "Storyboard to Art" also uses
 When you make a page from a "Four-Panel Writer" script, four panels of the same size are stacked from top to bottom. Writing the script replaces the current story and script. Press "Undo apply" to get them back.
 
 "Dialogue Translator" replaces the dialogue as soon as you ask. You can limit the range, for example "Translate only page 2 into English". Vertical balloons become horizontal when they are translated into a language such as English. To go back, press "Undo" in the Layout tab or "Undo apply" in the Auto tab. Always read the translation yourself before you publish it.
+
+For "Read-Through Reviewer" (from v1.102.0), open a work and press "▶ Read the whole work and review it". It changes nothing and reports in three parts:
+
+- **Seen**: the people, clothes, held items, and place on each page it looked at
+- **Findings**: what was expected, what was observed, the effect on the reader, and what to fix
+- **Not checked**: pages and points it could not check
+
+It looks at the pictures of up to 8 pages at a time. The line "🔎 Pages whose pictures were looked at" is a record kept by the app, not the AI's own words, so you can see which pages it really looked at. With a model that cannot read pictures, or with "Use CC tools" off, it checks only the text.
+
+> **Caution**
+> The review can miss things or mention things that are not drawn. Always compare it with the pictures. Of the models tried with Ollama, `ornith-1.5:9b` was steady, while `gemma4:e4b` and `mimo-v2.6` made more mistakes. For panels without a picture and text that sticks out, "Check before export" (Chapter 5, 5-3) is more reliable.
 
 "Comic Creator Guide" also opens a tab when you ask, for example "Open the settings tab". Its answers can be wrong, so check the Help tab when the screen looks different.
 
@@ -492,4 +506,5 @@ Undo changes in the Layout tab with "Undo" on the panel, and changes to the Auto
 > - Auto goes story → script → Auto Layout → "Detailed edit (transfer to Layout tab)". Transferring creates a new work
 > - The script can be imported and exported as JSON, and the pictures of the panels can be generated in one go
 > - In any tab, ask the AI to do work with "💬 AI Chat". Check the 🔧 lines to see what was really done
+> - To look over a work before exporting, use the "Read-Through Reviewer" skill and "Check before export" (Chapter 5)
 > - "Draw finished pages" turns a script into page pictures with dialogue. Scene descriptions are translated into English automatically
