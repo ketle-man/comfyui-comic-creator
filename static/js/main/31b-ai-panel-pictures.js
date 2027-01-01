@@ -55,12 +55,12 @@ export function pagePanels() {
 }
 
 // 開いているページ、または1つのコマ（番号）を、出力と同じ見た目（下書きは除く）で描く
-export async function pagePicture(number = null) {
-    const page = state.activePage;
-    if (!page) throw new Error(t('layout.msgNoActivePage'));
-    const record = await dbGet('pages', page.name);
+// name: ほかのページを全体で描くときの、ページの名前と見出し
+export async function pagePicture(number = null, { name = state.activePage?.name, label = t('aiPanel.picPage') } = {}) {
+    if (!name) throw new Error(t('layout.msgNoActivePage'));
+    const record = await dbGet('pages', name);
     const svgText = record && (buildMergedSvg(record) || record.svgContent);
-    if (!svgText) throw new Error(t('page.msgPageDataNotFound', page.name));
+    if (!svgText) throw new Error(t('page.msgPageDataNotFound', name));
     const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
     const root = doc.documentElement;
     let box;
@@ -78,7 +78,7 @@ export async function pagePicture(number = null) {
     canvas.width = Math.max(1, Math.round(box.width * scale));
     canvas.height = Math.max(1, Math.round(box.height * scale));
     await drawSvgOnCanvas(canvas.getContext('2d'), await embedFontsInSvg(new XMLSerializer().serializeToString(doc)), canvas.width, canvas.height);
-    return picture(canvas, canvas.width, canvas.height, number == null ? t('aiPanel.picPage') : t('aiPanel.picPanel', number));
+    return picture(canvas, canvas.width, canvas.height, number == null ? label : t('aiPanel.picPanel', number));
 }
 
 const imageTab = () => window._ccImageTab;

@@ -19,7 +19,7 @@ const TABS = {
     layout: 'nav.layout', auto: 'nav.auto', image: 'nav.image', moss: 'nav.moss', nanobanana: 'nav.nanobanana', ocr: 'nav.ocr',
     project: 'nav.script', output: 'nav.page', fontmgr: 'nav.font', wfmgallery: 'nav.wfmgallery', settings: 'nav.settings', help: 'nav.help',
 };
-const CONTEXTS = ['script', 'engine', 'empty-panels', 'lines', 'help'];
+const CONTEXTS = ['script', 'engine', 'empty-panels', 'lines', 'work', 'help'];
 
 let host = null;       // { commonTools, builtins(), changed(id), create() }
 let edit = null;       // 編集中のスキル { id, keep: { temperature, maxRounds, otherContext }, saved: 開いたときの内容 }

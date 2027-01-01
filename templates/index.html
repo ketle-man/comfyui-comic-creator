@@ -1591,6 +1591,7 @@
                   <label for="export-filename" data-i18n="page.filenameLabel">ファイル名:</label>
                   <input type="text" id="export-filename" data-i18n-placeholder="page.filenamePlaceholder" placeholder="（空欄時はページ名）" style="width:160px;" />
                 </div>
+                <button id="preflight-btn" class="btn secondary" data-i18n="preflight.btn" data-i18n-title="preflight.btnTitle" title="絵のないコマや文字のはみ出しなどを、出力するページ全部について調べます（出力は止めません）">出力前チェック</button>
                 <button id="export-btn" class="btn" data-i18n="common.save">保存</button>
                 <div class="control-group checkbox">
                   <input type="checkbox" id="export-zip" />
@@ -1604,6 +1605,14 @@
                   <input type="text" id="export-meta-subject" data-i18n-placeholder="page.exportMetaSubjectPh" placeholder="件名" style="width:110px;" />
                   <input type="text" id="export-meta-keywords" data-i18n-placeholder="page.exportMetaKeywordsPh" placeholder="キーワード（カンマ区切り）" style="width:190px;" />
                 </div>
+              </div>
+              <!-- 出力前チェック（10a-preflight.js） -->
+              <div id="preflight-result" class="preflight" hidden>
+                <div class="preflight-head">
+                  <span id="preflight-summary" role="status"></span>
+                  <button data-ic="x" id="preflight-close" class="btn small secondary" data-i18n-title="common.close" title="閉じる"></button>
+                </div>
+                <ul id="preflight-list"></ul>
               </div>
               <!-- メインエリア（プレビュー＋右サイドパネル） -->
               <div class="output-layout">
@@ -3304,6 +3313,10 @@
           <label class="auto-label" for="auto-page-count" data-i18n="auto.pageCountLabel">ページ数</label>
           <input id="auto-page-count" type="number" min="1" max="50" value="2" class="comfyui-input auto-page-count" />
         </div>
+        <label class="auto-row auto-avoid-past" data-i18n-title="auto.avoidPastTitle" title="保存した作品の題名と結末を、ストーリーを作るAIに渡します">
+          <input id="auto-avoid-past" type="checkbox" />
+          <span id="auto-avoid-past-label"></span>
+        </label>
         <p class="auto-hint" data-i18n="auto.createHint">「作成」でストーリーを生成します。確認・編集してから、「脚本」タブで脚本を作成します。</p>
         <div id="auto-theme-status" class="auto-status" role="status"></div>
         <div class="text-dialog-buttons">

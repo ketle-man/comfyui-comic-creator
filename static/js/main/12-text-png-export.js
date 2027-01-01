@@ -3,7 +3,7 @@
 // 元 main.js の行 12003-12574 に相当
 // type="module" として読み込まれる（ESモジュール化 G5）。10-output-pages.js/13-export-pdf-epub.js
 // とは相互import（循環）。循環先シンボルの参照はすべて関数内部（呼び出し時点で評価）に閉じているため安全。
-// 主なトップレベル定義: buildGoogleFontFaceCSS,buildSystemFontFaceCSS,convertTextToPng,drawSvgOnCanvas,embedFontsInSvg,handleExport
+// 主なトップレベル定義: buildGoogleFontFaceCSS,buildSystemFontFaceCSS,convertTextToPng,drawSvgOnCanvas,embedFontsInSvg,exportTargetNames,handleExport
 // ============================================================
 
 import { t } from '../i18n.js';
@@ -414,6 +414,23 @@ function drawSvgOnCanvas(ctx, svgText, targetWidth, targetHeight) {
     });
 }
 
+/**
+ * 出力するページの名前（出力前チェックと共用）。
+ * 作品/グループフィルタ中はそのページ順、通常時は _pageOrder（未設定時は名前の降順）から、「出力ページ」の範囲を取る
+ * 戻り値: { names, first: 最初のページの番号 }
+ */
+function exportTargetNames(allNames) {
+    const exists = new Set(allNames);
+    const ordered = _outputFilterGroup && _pageMgrGroups.data[_outputFilterGroup]
+        ? _pageMgrGroups.data[_outputFilterGroup].filter(n => exists.has(n))
+        : (_pageOrder.length > 0)
+            ? _pageOrder.filter(n => exists.has(n))
+            : [...allNames].sort((a, b) => b.localeCompare(a));
+    const first = Math.max(1, parseInt(document.getElementById('export-page-start')?.value, 10) || 1);
+    const last  = Math.min(ordered.length, parseInt(document.getElementById('export-page-end')?.value, 10) || ordered.length);
+    return { names: ordered.slice(first - 1, last), first };
+}
+
 async function handleExport() {
     const format = document.getElementById('export-format').value;
     let targetWidth = parseInt(document.getElementById('export-width').value, 10) || 800;
@@ -422,18 +439,9 @@ async function handleExport() {
     if (targetHeight > _EXPORT_MAX_SIZE) targetHeight = _EXPORT_MAX_SIZE;
 
     // ページ範囲を取得してターゲットページ配列を構築
-    // 作品/グループフィルタ中はそのページ順、通常時は _pageOrder（未設定時は DB 逆順ソート）
     const allPagesRaw = await dbGetAll('pages');
     const pageMap = new Map(allPagesRaw.map(p => [p.name, p]));
-    const orderedNames = _outputFilterGroup && _pageMgrGroups.data[_outputFilterGroup]
-        ? _pageMgrGroups.data[_outputFilterGroup].filter(n => pageMap.has(n))
-        : (_pageOrder.length > 0)
-            ? _pageOrder.filter(n => pageMap.has(n))
-            : [...allPagesRaw].sort((a, b) => b.name.localeCompare(a.name)).map(p => p.name);
-    const orderedPages = orderedNames.map(n => pageMap.get(n));
-    const startPage = Math.max(1, parseInt(document.getElementById('export-page-start')?.value, 10) || 1);
-    const endPage   = Math.min(orderedPages.length, parseInt(document.getElementById('export-page-end')?.value, 10) || orderedPages.length);
-    const targetPages = orderedPages.slice(startPage - 1, endPage);
+    const targetPages = exportTargetNames(allPagesRaw.map(p => p.name)).names.map(n => pageMap.get(n));
 
     if (targetPages.length === 0) {
         alert(t('page.msgNoExportPages'));
@@ -644,7 +652,7 @@ async function handleExport() {
     }
 }
 
-export { buildGoogleFontFaceCSS, buildSystemFontFaceCSS, convertTextToPng, drawSvgOnCanvas, embedFontsInSvg, handleExport };
+export { buildGoogleFontFaceCSS, buildSystemFontFaceCSS, convertTextToPng, drawSvgOnCanvas, embedFontsInSvg, exportTargetNames, handleExport };
 
 // まだESM化されていない main/以下の classic <script> から呼べるよう、windowにも公開する
 // （ESモジュール化移行中の一時ブリッジ）。

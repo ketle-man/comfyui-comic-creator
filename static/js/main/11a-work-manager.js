@@ -571,7 +571,7 @@ const _BACKUP_LS_KEYS = [
     'eagle_settings', 'ccc_i2i_settings', 'ccc_t2i_settings', 'ccc_inpaint_settings', 'ccc_outpaint_settings',
     'cccPixiFxSettings', 'cccPixiFxMultiPresets',
     // Autoタブ（AI設定・作品・作業中データ・プレビュー表示設定）
-    'ccc_auto_ai_settings', 'ccc_auto_works', 'ccc_auto_current', 'ccc_auto_preview_show_action',
+    'ccc_auto_ai_settings', 'ccc_auto_works', 'ccc_auto_current', 'ccc_auto_preview_show_action', 'ccc_auto_avoid_past',
     // AIチャットの自作スキル
     'ccc_ai_skills',
     // レイアウトタブの操作設定（コマ分割のコマ間幅・コマ変形の外周ロック）・動画の音量・VRAM調整

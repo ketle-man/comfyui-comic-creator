@@ -49,16 +49,16 @@ function inPolygon([x, y], pts) {
     return inside;
 }
 
-function panelPoints(panelId) {
-    const pts = state.activePage?.panels?.find((p) => p.id === panelId)?.points;
+function panelPoints(panelId, panels) {
+    const pts = panels?.find((p) => p.id === panelId)?.points;
     const n = String(pts || '').trim().split(/[\s,]+/).map(Number);
     const out = [];
     for (let i = 0; i + 1 < n.length; i += 2) out.push([n[i], n[i + 1]]);
     return out.length >= 3 ? out : null;
 }
 
-/** フキダシの文字がはみ出しているか。'balloon'=フキダシの外 / 'panel'=コマの外（切れる） / null=収まっている */
-function balloonTextOverflow(shape) {
+/** フキダシの文字がはみ出しているか。'balloon'=フキダシの外 / 'panel'=コマの外（切れる） / null=収まっている。panels: そのページのコマ */
+function balloonTextOverflow(shape, panels = state.activePage?.panels) {
     const textEl = shape.querySelector('.bubbletext-text');
     if (!textEl) return null;
     const corners = lineCorners(textEl);
@@ -71,7 +71,7 @@ function balloonTextOverflow(shape) {
     if (outside) return 'balloon';
 
     const layer = shape.closest('g[data-clip-panel]');
-    const pts = layer && panelPoints(layer.getAttribute('data-clip-panel'));
+    const pts = layer && panelPoints(layer.getAttribute('data-clip-panel'), panels);
     const m = layer && textEl.getCTM(), p = layer && layer.getCTM();
     if (!pts || !m || !p) return null;
     const toPanel = p.inverse().multiply(m);
@@ -93,6 +93,12 @@ function selectBalloon(shape) {
     syncPanelSelectionToObject(shape);
     renderLayerPanel();
     shape.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+/** 開いているページのフキダシを選ぶ（出力前チェックの一覧から） */
+function selectBalloonById(id) {
+    const shape = getPanelLayerSvg()?.querySelector(`.balloon-shape[id="${CSS.escape(id)}"]`);
+    if (shape) selectBalloon(shape);
 }
 
 function render() {
@@ -139,4 +145,4 @@ function refreshTextOverflowWarning() {
 // フォントの読み込みが終わると文字の幅が変わる
 document.fonts?.addEventListener?.('loadingdone', refreshTextOverflowWarning);
 
-export { balloonTextOverflow, refreshTextOverflowWarning };
+export { balloonTextOverflow, refreshTextOverflowWarning, selectBalloonById };
