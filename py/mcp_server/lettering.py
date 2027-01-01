@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 
 from . import comic_logic as L
 from . import fonts
+from .psd_alpha import mark_merged_alpha
 
 SS = 3                 # supersampling of balloons and borders
 MARGIN = 0.5           # boxes may stick out of the picture by this part of its size
@@ -598,4 +599,4 @@ def to_psd(result) -> bytes:
         PixelLayer.frompil(ly.image, psd, name="Layer", top=ly.top, left=ly.left).name = ly.name
     buf = io.BytesIO()
     psd.save(buf)
-    return buf.getvalue()
+    return mark_merged_alpha(buf.getvalue())

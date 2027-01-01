@@ -337,6 +337,7 @@ def _build_psd_from_layers(width: int, height: int, layers: list, composite=None
         ) from e
     from PIL import Image
     import io
+    from .mcp_server.psd_alpha import mark_merged_alpha
 
     if not layers:
         raise ValueError("書き出すレイヤーがありません")
@@ -391,7 +392,7 @@ def _build_psd_from_layers(width: int, height: int, layers: list, composite=None
 
     buf = io.BytesIO()
     psd.save(buf)
-    return buf.getvalue()
+    return mark_merged_alpha(buf.getvalue())
 
 def _extract_psd_layers(psd) -> dict:
     """PSDImageインスタンスからレイヤー配列(dataURL+メタデータ)を抽出する。
