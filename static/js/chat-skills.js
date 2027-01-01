@@ -15,6 +15,7 @@
 //   vision     … 画像を読めるモデルが必要
 //   temperature … 返答のばらつき（0〜2。省略するとモデルの既定）
 //   max-rounds … ツールの結果を渡して聞き直す最大回数（既定は chat-tools.js の MAX_TOOL_ROUNDS）
+// 本文の {{Findings | Japanese: 指摘 | Chinese: 指出的问题}} は、返答の言語の語だけにしてAIに渡す（無ければ先頭の英語。promptFor）。
 // 有料の生成とページ作成の確認は、スキルに関係なくツール側で行う。
 // ============================================================
 
@@ -206,5 +207,8 @@ export function findSkillBlock(content) {
     return { start: open.index, end: content.length, code: content.slice(from).replace(/\n\s*```\s*$/, '').trim() };
 }
 
+// AIに渡す本文。ほかの言語の語が見えていると、返答に混ざるため外す。language は chat-tools.js の detectLanguage の値
+export const promptFor = (prompt, language) => prompt.replace(/\{\{([^{}|]+)((?:\| *(?:Japanese|Chinese): [^{}|]+)+)\}\}/g, (_, english, others) =>
+    (others.split('|').map((x) => x.trim()).find((x) => language && x.startsWith(`${language}:`))?.slice(language.length + 1) ?? english).trim());
 export const skillText = (skill, key, lang) => String(skill.texts[`${key}-${lang}`] ?? skill.texts[key] ?? '');
 export const skillFitsTab = (skill, tab) => skill.tabs.includes('all') || skill.tabs.includes(tab);

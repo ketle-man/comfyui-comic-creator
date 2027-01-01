@@ -16,7 +16,7 @@ import {
     loadServerTools, callServerTool, toFunctionTool, detectLanguage, buildToolRules, stepsToMessages, trimStep, runToolLoop,
 } from '../chat-tools.js';
 import { isSvgCode, svgToDataUrls } from '../chat-svg.js';
-import { loadSkills, customSkills, findSkillBlock, skillText, skillFitsTab, CUSTOM_KEY } from '../chat-skills.js';
+import { promptFor, loadSkills, customSkills, findSkillBlock, skillText, skillFitsTab, CUSTOM_KEY } from '../chat-skills.js';
 import { insertSvgToPanel } from '../nanobanana.js';
 import { autoChat, initAiSettings, onAiSettingsShown, settingsProblemMessage, withHostHint } from './28-auto-tab.js';
 import { pagePanels, initPictures, renderPictureTray, takePictures, hasPictures, messagePictures } from './31b-ai-panel-pictures.js';
@@ -274,7 +274,7 @@ async function skillPrompt(skill, useTools, ctx, said) {
         skill.context.includes('help') ? helpContext(ctx.tab, said.text, said.before) : '',
         !useTools && skill.tools?.length ? `Your tools are switched off, so you can only talk. If the work needs them, tell the user to turn on "${t('aiPanel.tools')}".` : '',
     ].filter(Boolean);
-    return [...context, `The user chose the skill "${skill.texts.name}". Follow its instructions; they come before the rules above.\n\n${skill.prompt}`].join('\n\n');
+    return [...context, `The user chose the skill "${skill.texts.name}". Follow its instructions; they come before the rules above.\n\n${promptFor(skill.prompt, detectLanguage(said.text, getLang()))}`].join('\n\n');
 }
 
 // skill: このボタンで使うスキル（省略時はスキルなし）
@@ -483,7 +483,7 @@ async function send(text, { forceContext = false, noTools = false, skill = activ
             drawn,
             talksAboutSvg(chat.messages()) ? SVG_RULE : '',
             skill ? await skillPrompt(skill, useTools, ctx, { text: content, before }) : '',
-            skill?.context.includes('work') && !handlers.look_at_work_page ? 'You cannot see any picture of this work now, only its text. Leave out the part "Seen", say nothing about what the pictures show, and write under "Not checked" that no picture was checked.' : '',
+            skill?.context.includes('work') && !handlers.look_at_work_page ? promptFor('You cannot see any picture of this work now, only its text. Leave out the part {{"Seen" | Chinese: "看到的内容"}}, say nothing about what the pictures show, and write under {{"Not checked" | Chinese: "未确认"}} that no picture was checked.', detectLanguage(content, getLang())) : '',
             skill && detectLanguage(content, getLang()) ? `Write your whole reply in ${detectLanguage(content, getLang())}, including the headings and lists.` : '',
             askFirst && useTools ? (mayChange ? 'If the latest message accepts a proposal, call the tool now. Do not ask for the same agreement twice.'
                 : 'You cannot change anything yet: only propose now. You can change things after the user answers.') : '',

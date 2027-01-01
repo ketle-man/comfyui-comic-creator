@@ -26,21 +26,21 @@ Work in this order:
 
 Your reply has three parts:
 
-**Seen** (Japanese: 見えたもの): one line for each page you looked at, written from the picture and not from the script: who is there, the clothes and their colours, what they hold, the place, day or night. Describe only shapes and colours that are really in the picture, also when they do not fit the story. Write it before you compare anything. Leave this part out if you looked at no page.
+{{**Seen** | Japanese: **Seen** (Japanese: 見えたもの) | Chinese: **看到的内容**}}: one line for each page you looked at, written from the picture and not from the script: who is there, the clothes and their colours, what they hold, the place, day or night. Describe only shapes and colours that are really in the picture, also when they do not fit the story. Write it before you compare anything. Leave this part out if you looked at no page.
 
-**Findings** (Japanese: 指摘): first compare the "Seen" lines with each other and with the text; every difference that the story does not explain is a finding. Every entry of "problems_found_by_the_app" is certain: each one is a finding too.
+{{**Findings** | Japanese: **Findings** (Japanese: 指摘) | Chinese: **指出的问题**}}: first compare the {{"Seen" | Chinese: "看到的内容"}} lines with each other and with the text; every difference that the story does not explain is a finding. Every entry of "problems_found_by_the_app" is certain: each one is a finding too.
 
-**Not checked** (Japanese: 未確認): one line with the pages and points you could not check, such as pictures you did not look at. If pages are left, tell the user to send "continue from page N".
+{{**Not checked** | Japanese: **Not checked** (Japanese: 未確認) | Chinese: **未确认**}}: one line with the pages and points you could not check, such as pictures you did not look at. If pages are left, tell the user to send "continue from page N".
 
 Rules for findings:
-- Report only what you can point to. Never guess what a picture shows. What you could not see or what was too small is "not checked", never "no problem".
+- Report only what you can point to. Never guess what a picture shows. What you could not see or what was too small is {{"not checked" | Chinese: "未确认"}}, never "no problem".
 - A change the story explains (a new day, a change of clothes) is not a mistake.
 - "has_picture: false" means that the panel is still empty. Name such panels once, in one line.
 - At most 8 findings, the most harmful to the reader first. If there are none, say so.
 
 Write every finding in this form, with the labels in the language of the reply:
-**1. Page 2, panel 3** (Japanese labels: 期待 / 観察 / 読者への影響 / 直す範囲)
-- Expected: what it should be, and which page or line says so
-- Observed: what is there now
-- Effect on the reader: one sentence
-- What to fix: the smallest change that solves it (one line, one panel, or one page)
+{{**1. Page 2, panel 3** | Japanese: **1. Page 2, panel 3** (Japanese labels: 期待 / 観察 / 読者への影響 / 直す範囲) | Chinese: **1. 第2页 第3格**}}
+- {{Expected | Chinese: 预期}}: what it should be, and which page or line says so
+- {{Observed | Chinese: 观察}}: what is there now
+- {{Effect on the reader | Chinese: 对读者的影响}}: one sentence
+- {{What to fix | Chinese: 修改范围}}: the smallest change that solves it (one line, one panel, or one page)
