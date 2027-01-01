@@ -1103,7 +1103,7 @@ TOOLS = [
           "Draw several manga pages in the background: either pages (each with its own prompt and layout) or a manga script, "
           "which is split into panels and balloons like compose_page_layout does. Returns a job_id at once; follow it with "
           "get_moss_job. The pages are saved as page_01.png, page_02.png ... in a folder of their own under output/cc_moss, "
-          "with a zip of all pages. A page that fails does not stop the others.",
+          "with a zip of all pages. A page that fails does not stop the others; resume_moss_job draws what is missing.",
           _obj({"pages": _arr("The pages, in order (give pages or script)", _obj({
                     "prompt": _s("Description of the page (added after the common prompt)"), "layout": _LAYOUT_REF,
                     "width": _i("Width (default: layout.width or 1024)", minimum=256, maximum=4096),
@@ -1140,9 +1140,17 @@ TOOLS = [
                 "seed": _i("Seed of the first page; page n uses seed+n (default random)", minimum=0),
                 **_MOSS_COMMON, "character_reference": _CHARREF_REF,
                 "name": _s("Name of the folder and the zip (default pages)"),
-                "zip": _b("Make a zip of all pages (default true)"), "wait_seconds": _WAIT}),
+                "zip": _b("Make a zip of all pages (default true)"),
+                "request_key": _s("Your own name for this request, e.g. rain-01-v1. If the answer got lost, call again with the same key "
+                                  "and arguments: you get the earlier job instead of a second one. Use a new key to draw again"),
+                "wait_seconds": _WAIT}),
           moss_pages.t_generate_pages),
-    _tool("cancel_moss_job", "Stop a Page Job", "run", "Stop a moss_generate_pages job. Finished pages are kept.",
+    _tool("resume_moss_job", "Resume a Page Job", "run",
+          "Go on with a moss_generate_pages job that failed in part, was cancelled, or was interrupted because ComfyUI was closed. "
+          "Finished pages are kept; the others are drawn into the same folder under their own page numbers, and a new zip of all "
+          "pages is made. Does nothing when the job is still running or done.",
+          _obj({"job_id": _s("Job ID"), "wait_seconds": _WAIT, "preview": _PREVIEW}, ["job_id"]), moss_pages.t_resume_job),
+    _tool("cancel_moss_job", "Stop a Page Job", "run", "Stop a moss_generate_pages job. Finished pages are kept, and resume_moss_job goes on later.",
           _obj({"job_id": _s("Job ID")}, ["job_id"]), moss_pages.t_cancel_job),
     _tool("moss_redraw_panel", "Redraw One Panel", "run",
           "Draw one panel of a finished page again with MOSS-Image and paste it in place, keeping the rest of the page. Give "

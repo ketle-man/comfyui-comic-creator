@@ -309,7 +309,7 @@ claude mcp add --transport http comic-creator http://127.0.0.1:8188/ccc/mcp --he
 ```
 
 - **可以做的事**：使用 MOSS-Image・Nanobanana 生成图像（AI 会收到缩小版以确认结果；MOSS-Image 还可以使用角色参考（SnapRef Moss），参考图可指定 input・output 文件夹中的图像，或素材库中的名称）、获取生成的图像、创作故事和脚本（与 Auto 标签相同的提示词；Gemini 或本地 OpenAI 兼容服务器）、读取脚本（JSON・行格式）、根据脚本生成分格模板（SVG）并计算对话气泡的位置与换行、把 OCR 结果转换为 MOSS-Image 布局、获取素材・模型・Nanobanana 历史・队列，以及调整显存。保存・删除素材和发送到 Eagle 仅在勾选"允许写入类工具"时可用。
-- **制作漫画页面**：把脚本（或每页的布局）传给 `moss_generate_pages`，即可在后台生成多页，并保存带编号的图像和 zip；用 `get_moss_job` 查看进度。`compose_page_layout` 返回的 `moss_layout` 可以直接作为 `moss_generate` 的 `layout`。分格边框的粗细和颜色、分格间距、页面背景色用 `layout.frame` 指定。加上 `draw_mode=panels` 会逐格绘制（较慢，但不容易混入其他分格的内容），并可用 `characters` 指定角色外貌或参考图像。
+- **制作漫画页面**：把脚本（或每页的布局）传给 `moss_generate_pages`，即可在后台生成多页，并保存带编号的图像和 zip；用 `get_moss_job` 查看进度。如果部分页面失败，或因取消、关闭 ComfyUI 而中断，可用 `resume_moss_job` 只把剩余页面画到同一文件夹。加上 `request_key`（请求的名称）后，即使 AI 重复同一请求也不会重复绘制。`compose_page_layout` 返回的 `moss_layout` 可以直接作为 `moss_generate` 的 `layout`。分格边框的粗细和颜色、分格间距、页面背景色用 `layout.frame` 指定。加上 `draw_mode=panels` 会逐格绘制（较慢，但不容易混入其他分格的内容），并可用 `characters` 指定角色外貌或参考图像。
 - **文字的方式**：`text_mode=model`（默认）由 MOSS-Image 连文字一起绘制。`text_mode=overlay` 先生成没有文字的画面，再用 ComfyUI 所在电脑的字体绘制分格边框、对话框（形状、尾巴）和文字（字体、大小、粗体、描边）。文字不会出错，`letter_page` 可以只替换台词，`psd` 可以保存画面、边框、对话框、文字分图层的 PSD（文字为图像图层）。可用字体见 `list_fonts`。
 - **检查与修正**：`verify_text` 用 Ollama 的 OCR 模型（PaddleOCR-VL、GLM-OCR、LightOnOCR）读回文字，只重画有误的分格。`moss_redraw_panel` 只重画指定的一个分格。对话框挡住脸时，把脸部位置写入 `layout.avoid` 并调用 `letter_page`，就只会移动对话框。`get_output_image` 的 `original` 返回原尺寸图像，`bundle_images` 生成 zip。
 - **连接方式**：Streamable HTTP（`POST /ccc/mcp`，仅 JSON 响应）。无法注册 URL 的应用（如 Claude Desktop）请使用附带的 stdio 桥接 `tools/ccc_mcp_stdio.py`（仅用标准库，Python 3.9 以上）。设置标签中会显示配置示例。
