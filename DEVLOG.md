@@ -2,7 +2,7 @@
 
 ---
 
-## 未リリース: 2027-01-02（スクリプトタブ: 登場人物の見た目の登録）
+## 2027-01-02（スクリプトタブ: 登場人物の見た目の登録、v1.103.0）
 
 - 「要素」に登場人物の見た目を登録し、プロットの各コマで名前を押すだけで入れられるようにした（`main/32-ipc-bridge.js`）。計算は Image Prompt Creator の `static/js/cast.js`（`host.js` の `cast`）に任せる。
 - **データ**: `element.ipc = { name, json }`。`name` はコマの JSON の中の人物の目印で、要素名を後から変えても変えない。
@@ -10,7 +10,7 @@
 - 制限: 手で直したために残したコマは、後で登録を直しても古い見た目のまま。名前を2回押して入れ直す。
 - 確認: 2人・3コマで、登録 → 追加 → 表情の変更・文の手直し → 登録の変更 → 改名 → 取り消し → 再読み込みを実画面で通した。
 
-## 未リリース: 2027-01-02（スクリプトタブ: Image Prompt Creator 連携）
+## 2027-01-02（スクリプトタブ: Image Prompt Creator 連携、v1.103.0）
 
 - プロットの「画像プロンプト」欄から ComfyUI-Image-Prompt-Creator（/image_prompt_creator）を開き、絵で選んで作ったプロンプトをコマへ戻せるようにした（`main/32-ipc-bridge.js`）。入っていなければボタンは出ない。
 - **受け渡し**: VRM Pose Studio と同じく `window.open` で開き、エディタが `window.opener.imagePromptCreatorBridge` を呼ぶ。プロンプト化と描画は相手の `static/js/host.js`（`describe` / `drawPng`）に任せる。
