@@ -17,6 +17,7 @@ import {
     _scriptMangaRenderPage, _scriptMangaRenderPreviewH, _scriptMangaRenderPreviewV,
     initScriptMangaEditor,
 } from './21a-script-manga.js';
+import { attachIpcToElementCell } from './32-ipc-bridge.js';
 
 // ==============================
 // スクリプトタブ（作品名 > あらすじ > メディア種別 > プロット[ページ > コマワリ]）
@@ -74,6 +75,8 @@ function _scriptNormalizeData(data) {
     data.elements.forEach(el => {
         if (typeof el.name !== 'string') el.name = '';
         if (typeof el.detail !== 'string') el.detail = '';
+        // Image Prompt Creator で登録した見た目（32-ipc-bridge.js）。形が違うものは捨てる
+        if (el.ipc && (typeof el.ipc.name !== 'string' || typeof el.ipc.json !== 'string')) delete el.ipc;
     });
 
     // 旧形式（mediaTypeが無く、pages が直下にある）を検出したら漫画データとして移行する
@@ -276,6 +279,7 @@ function _scriptRenderElements() {
             _scriptRenderElementsDatalist();
         });
         tbody.appendChild(tr);
+        attachIpcToElementCell(tr.querySelector('td'), el);
     });
 }
 

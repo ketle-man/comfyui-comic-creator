@@ -9,6 +9,8 @@
 // プロンプト化と見本の描画は、相手の static/js/host.js に任せる（同じ処理をこちらに書き写さない）。
 // コマのデータ: panel.imagePrompt（送られた文。今までどおり手でも直せる）
 //               panel.ipc = { json, negative }（開き直すための JSON と、そのコマだけの Negative）
+// 登場人物: element.ipc = { name, json }（要素に登録した見た目。name はコマの JSON の中の人物の目印）
+//           コマには人物を名前付きで入れ、登録を直すと、コマごとに変えた所を残して反映する（相手の cast.js）
 // 入っていないときは何も表示しない。
 // ============================================================
 
@@ -24,20 +26,16 @@ const IPC_URL = '/image_prompt_creator';
 const _session = Math.random().toString(36).slice(2, 10);
 
 let _host = null;
-const _targets = new Map();      // token → { panel, size, label }
-const _tokens = new WeakMap();   // panel → token
-const _refresh = new WeakMap();  // panel → 表示中のセルを描き直す関数
+const _targets = new Map();      // token → { isAlive(), read(), write(text) → 送り先の名前 }
+const _tokens = new WeakMap();   // コマ・要素 → token
+const _refresh = new WeakMap();  // コマ・要素 → 表示中のセルを描き直す関数
 
 // 相手の窓口。無ければ null（あとから入ることもあるので、失敗は覚えない）
 async function _loadHost() {
     try { return (_host ??= await import(`${IPC_URL}/static/js/host.js`)); } catch { return null; }
 }
 
-// いまの作品に残っているコマか（作品の切り替え・コマの削除のあとに送られたら断る）
-function _isAlive(panel) {
-    return ['manga', 'semiAutoManga'].some(key =>
-        _script.data?.[key]?.pages?.some(page => page.panels.includes(panel)));
-}
+const _allPanels = () => ['manga', 'semiAutoManga'].flatMap(key => (_script.data?.[key]?.pages || []).flatMap(page => page.panels));
 
 // スクリプトのコマに対応する、レイアウトタブの実コマ（一括生成と同じ、パネル番号順の対応付け）
 function _layoutPanelOf(panel) {
@@ -51,42 +49,124 @@ function _layoutPanelOf(panel) {
     return bbox?.width && bbox?.height ? { id: target.id, bbox } : null;
 }
 
-function _open(panel, label) {
-    let token = _tokens.get(panel);
+function _openEditor(owner, target) {
+    let token = _tokens.get(owner);
     if (!token) {
         token = `ccc|${_session}|${_targets.size + 1}`;
-        _tokens.set(panel, token);
+        _tokens.set(owner, token);
     }
-    // 出力サイズはコマの縦横比に合わせる（一括生成と同じ解像度）。対応するコマが無ければ、JSON の値のまま
-    const target = _layoutPanelOf(panel);
-    _targets.set(token, { panel, label, size: target && _sizeFor(target.bbox) });
+    _targets.set(token, target);
     const win = window.open(`${IPC_URL}?node=${encodeURIComponent(token)}`, `ipc_${token}`);
     if (!win) alert(t('script.ipcPopupBlocked'));
+}
+
+// コマのプロンプトを作る
+function _openPanel(panel, label) {
+    _openEditor(panel, {
+        isAlive: () => _allPanels().includes(panel),
+        read: () => _withPanelSize(panel, JSON.parse(panel.ipc?.json || '{}')),
+        write(text) {
+            _setPanelJson(panel, text);
+            return label;
+        },
+    });
+}
+
+// 登場人物の見た目を登録する。送られたら、その人物を使っているコマにも反映する
+function _openElement(el) {
+    _openEditor(el, {
+        isAlive: () => !!_script.data?.elements.includes(el),
+        read: () => ({ ...JSON.parse(el.ipc?.json || '{}'), name: el.name.trim() }),
+        write(text) {
+            _host.cast.check(text);
+            const before = el.ipc?.json;
+            el.ipc = { name: el.ipc?.name || _freeName(el), json: JSON.stringify(JSON.parse(text)) };
+            const { updated, kept } = before ? _updatePanels(el.ipc.name, json => _host.cast.update(json, el.ipc.name, before, el.ipc.json)) : { updated: 0, kept: 0 };
+            _scriptSaveCurrent();
+            _refresh.get(el)?.();
+            _allPanels().forEach(panel => _refresh.get(panel)?.()); // プロットを表示中なら、人物のボタンを出す
+            return el.name + (updated ? t('script.ipcCastUpdated', updated) : '') + (kept ? t('script.ipcCastKept', kept) : '');
+        },
+    });
 }
 
 window.imagePromptCreatorBridge = {
     read(token) {
         const target = _targets.get(token);
-        if (!target) return null;
-        const doc = JSON.parse(target.panel.ipc?.json || '{}');
-        if (target.size) doc.size = target.size;
-        return JSON.stringify(doc);
+        return target ? JSON.stringify(target.read()) : null;
     },
     write(token, text) {
         const target = _targets.get(token);
-        if (!target || !_isAlive(target.panel)) return { ok: false, message: t('script.ipcTargetGone') };
+        if (!target?.isAlive()) return { ok: false, message: t('script.ipcTargetGone') };
         try {
-            const { positive, negative } = _host.describe(text);
-            target.panel.imagePrompt = positive;
-            target.panel.ipc = { json: JSON.stringify(JSON.parse(text)), negative };
-            _scriptSaveCurrent();
+            const title = target.write(text);
+            return { ok: true, title: `Comic Creator: ${title}` };
         } catch (e) {
             return { ok: false, message: e.message };
         }
-        _refresh.get(target.panel)?.();
-        return { ok: true, title: `Comic Creator: ${target.label}` };
     },
 };
+
+// ── コマの JSON ─────────────────────────────────────────
+
+// 出力サイズはコマの縦横比に合わせる（一括生成と同じ解像度）。対応するコマが無ければ、JSON の値のまま
+function _withPanelSize(panel, doc) {
+    const target = _layoutPanelOf(panel);
+    return target ? { ...doc, size: _sizeFor(target.bbox) } : doc;
+}
+
+function _setPanelJson(panel, text) {
+    const { positive, negative } = _host.describe(text);
+    panel.imagePrompt = positive;
+    panel.ipc = { json: JSON.stringify(JSON.parse(text)), negative };
+    _scriptSaveCurrent();
+    _refresh.get(panel)?.();
+}
+
+// 画像プロンプト欄に、手で書いた（直した）文があるか
+function _isHandWritten(panel) {
+    if (!panel.imagePrompt.trim()) return false;
+    try { return !panel.ipc || panel.imagePrompt !== _host.describe(panel.ipc.json).positive; } catch { return true; }
+}
+
+// name の人物がいるコマを change で書き換える。文を手で直したコマは、消してしまわないようそのまま残す
+function _updatePanels(name, change) {
+    let updated = 0, kept = 0;
+    for (const panel of _allPanels()) {
+        try {
+            if (!panel.ipc || !_host.cast.names(panel.ipc.json).includes(name)) continue;
+            const next = change(panel.ipc.json);
+            if (next === JSON.stringify(JSON.parse(panel.ipc.json))) continue;
+            if (_isHandWritten(panel)) { kept++; continue; }
+            _setPanelJson(panel, next);
+            updated++;
+        } catch { /* 壊れた JSON のコマは触らない */ }
+    }
+    return { updated, kept };
+}
+
+// コマの中の目印にする名前。ほかの登録と重なったら番号を付ける（要素名を後から変えても、この目印は変えない）
+function _freeName(el) {
+    const used = new Set(_script.data.elements.filter(x => x !== el && x.ipc).map(x => x.ipc.name));
+    const base = el.name.trim();
+    let name = base;
+    for (let i = 2; used.has(name); i++) name = `${base} ${i}`;
+    return name;
+}
+
+// コマに人物を入れる／外す
+function _toggleCast(panel, el) {
+    const { cast } = _host, { name, json: look } = el.ipc, text = panel.ipc?.json || '';
+    try {
+        const on = cast.names(text).includes(name);
+        if (_isHandWritten(panel) && !confirm(t('script.ipcOverwriteConfirm'))) return;
+        if (on && cast.isCustom(text, name, look) && !confirm(t('script.ipcCastRemoveConfirm', el.name))) return;
+        const next = on ? cast.remove(text, name) : cast.add(text, name, look);
+        _setPanelJson(panel, JSON.stringify(_withPanelSize(panel, JSON.parse(next))));
+    } catch (e) {
+        alert(e.message);
+    }
+}
 
 function _blobToDataUrl(blob) {
     return new Promise((resolve, reject) => {
@@ -130,8 +210,12 @@ async function attachIpcToPanelCell(cell, panel, label) {
     const draw = () => {
         let info = null;
         try { if (panel.ipc?.json) info = _host.describe(panel.ipc.json); } catch { /* 壊れた JSON は、見本なしで扱う */ }
+        const members = _host.cast ? _script.data.elements.filter(el => el.ipc) : [];
+        const here = info && _host.cast ? _host.cast.names(panel.ipc.json) : [];
         box.innerHTML = `
             <button type="button" class="btn small secondary script-ipc-open" data-ic="drama" title="${_escHtml(t('script.ipcOpenTitle'))}">Image Prompt Creator</button>
+            ${members.length ? `<div class="script-ipc-cast" title="${_escHtml(t('script.ipcCastTitle'))}">${members.map((el, i) =>
+                `<button type="button" class="btn small secondary" data-cast="${i}" aria-pressed="${here.includes(el.ipc.name)}">${_escHtml(el.name || el.ipc.name)}</button>`).join('')}</div>` : ''}
             ${info ? `
                 <img class="script-ipc-thumb" alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(info.svg)}">
                 ${panel.ipc.negative ? `<div class="script-ipc-negative" title="${_escHtml(t('script.ipcNegativeTitle'))}">Negative: ${_escHtml(panel.ipc.negative)}</div>` : ''}
@@ -140,7 +224,9 @@ async function attachIpcToPanelCell(cell, panel, label) {
                     <button type="button" class="btn small secondary script-ipc-clear" data-ic="x" title="${_escHtml(t('script.ipcClearTitle'))}"></button>
                 </div>` : ''}
         `;
-        box.querySelector('.script-ipc-open').addEventListener('click', () => _open(panel, label));
+        box.querySelector('.script-ipc-open').addEventListener('click', () => _openPanel(panel, label));
+        box.querySelectorAll('[data-cast]').forEach(btn =>
+            btn.addEventListener('click', () => _toggleCast(panel, members[btn.dataset.cast])));
         box.querySelector('.script-ipc-clear')?.addEventListener('click', () => {
             if (!confirm(t('script.ipcClearConfirm'))) return;
             delete panel.ipc;
@@ -168,4 +254,36 @@ async function attachIpcToPanelCell(cell, panel, label) {
     draw();
 }
 
-export { attachIpcToPanelCell };
+// 要素の行に、見た目の登録欄を足す
+async function attachIpcToElementCell(cell, el) {
+    if (!cell || !(await _loadHost())?.cast || !cell.isConnected) return;
+    const box = document.createElement('div');
+    box.className = 'script-ipc';
+    cell.appendChild(box);
+
+    const draw = () => {
+        let info = null;
+        try { if (el.ipc) info = _host.describe(el.ipc.json); } catch { /* 壊れた JSON は、見本なしで扱う */ }
+        box.innerHTML = `
+            ${info ? `<img class="script-ipc-thumb" alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(info.svg)}">` : ''}
+            <div class="script-ipc-actions">
+                <button type="button" class="btn small secondary script-ipc-insert" data-ic="drama" title="${_escHtml(t('script.ipcLookTitle'))}">${_escHtml(t(el.ipc ? 'script.ipcLookEdit' : 'script.ipcLookAdd'))}</button>
+                ${el.ipc ? `<button type="button" class="btn small secondary script-ipc-clear" data-ic="x" title="${_escHtml(t('script.ipcLookClearTitle'))}"></button>` : ''}
+            </div>
+        `;
+        box.querySelector('.script-ipc-insert').addEventListener('click', () => {
+            if (!el.name.trim()) { alert(t('script.ipcLookNeedsName')); return; }
+            _openElement(el);
+        });
+        box.querySelector('.script-ipc-clear')?.addEventListener('click', () => {
+            if (!confirm(t('script.ipcLookClearConfirm'))) return;
+            delete el.ipc;
+            _scriptSaveCurrent();
+            draw();
+        });
+    };
+    _refresh.set(el, () => { if (cell.isConnected) draw(); });
+    draw();
+}
+
+export { attachIpcToPanelCell, attachIpcToElementCell };

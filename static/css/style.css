@@ -3033,6 +3033,15 @@ input[type="number"] {
 .script-ipc-insert {
   flex: 1;
 }
+.script-ipc-cast {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.script-ipc-cast [aria-pressed="true"] {
+  border-color: var(--primary-color);
+  background-color: color-mix(in srgb, var(--primary-color) 25%, transparent);
+}
 .script-media-placeholder {
   padding: 40px 16px;
   text-align: center;
