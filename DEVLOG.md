@@ -2,6 +2,17 @@
 
 ---
 
+## 未リリース: 2027-01-02（スクリプトタブ: Image Prompt Creator 連携）
+
+- プロットの「画像プロンプト」欄から ComfyUI-Image-Prompt-Creator（/image_prompt_creator）を開き、絵で選んで作ったプロンプトをコマへ戻せるようにした（`main/32-ipc-bridge.js`）。入っていなければボタンは出ない。
+- **受け渡し**: VRM Pose Studio と同じく `window.open` で開き、エディタが `window.opener.imagePromptCreatorBridge` を呼ぶ。プロンプト化と描画は相手の `static/js/host.js`（`describe` / `drawPng`）に任せる。
+- **データ**: `panel.ipc = { json, negative }`。JSON は開き直すため。送られた文は `panel.imagePrompt` に入れるので、手での修正も一括生成も従来のまま使える。
+- **サイズ**: 一括生成と同じ対応付け（パネル番号順）でレイアウトのコマを探し、`pickSdxlResolution` の大きさで開く。対応するコマが無ければ JSON の値のまま。
+- **Negative**: エディタの Negative は、一括生成（T2I／I2I／Nanobanana）で全体の Negative の後ろに、そのコマの分だけ足す。
+- **見本をコマへ**: 見本の絵を対応するコマに入れる。「画像を一括生成（I2I）」は今の絵を入力にするので、そのまま下絵になる。
+- 安全: 作品の切り替え・コマの削除・再読み込みのあとに送られたものは断る（トークンに読み込みごとの値を入れている）。
+- 確認: 横長・縦長の2コマで、編集 → 送る → 見本をコマへ → I2I（denoise 0.8）と T2I を Z-Image-Turbo で生成。Nanobanana は有料なので実行していない。マニュアル（docs/manual）は未更新。
+
 ## 2027-01-01（PSD: 余分な選択範囲レイヤーの修正、v1.102.2）
 
 - Photoshop 2025 と CLIP STUDIO PAINT EX 4.0 で、ページ・Imageタブ・MCP の PSD を初めて開いて確認した。レイヤー名・位置・不透明度・乗算は正しい。

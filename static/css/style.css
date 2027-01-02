@@ -3005,6 +3005,34 @@ input[type="number"] {
   width: 100%;
   margin-top: 4px;
 }
+.script-ipc {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+.script-ipc-thumb {
+  width: 100%;
+  max-height: 160px;
+  object-fit: contain;
+  background: var(--bg-secondary);
+  border-radius: 4px;
+}
+.script-ipc-negative {
+  color: var(--text-secondary);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 206px;
+}
+.script-ipc-actions {
+  display: flex;
+  gap: 4px;
+}
+.script-ipc-insert {
+  flex: 1;
+}
 .script-media-placeholder {
   padding: 40px 16px;
   text-align: center;

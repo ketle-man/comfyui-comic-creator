@@ -185,10 +185,13 @@ async function _handleAutoBalloonGenerateClick() {
 // 失敗したら通知して null を返す（呼び出し側は何も生成せずに終わる。Run ボタンのハンドラは例外を受けないため）
 async function _autoComicTranslate(positive, negative, targets, statusEl) {
     try {
-        const [negativeTr, ...positivesTr] = await autoTranslateTexts(
-            [negative || '', ...targets.map(item => _composeOverallPrompt(positive, item.imagePrompt))],
+        const [negativeTr, ...translated] = await autoTranslateTexts(
+            [negative || '', ...targets.map(item => _composeOverallPrompt(positive, item.imagePrompt)), ...targets.map(item => item.imageNegative)],
             { onStart: () => { if (statusEl) statusEl.textContent = t('pt.running'); } });
-        return { positivesTr, negativeTr };
+        return {
+            positivesTr: translated.slice(0, targets.length),
+            negativesTr: translated.slice(targets.length).map(own => _composeOverallPrompt(negativeTr, own)),
+        };
     } catch (e) {
         if (statusEl) statusEl.textContent = '';
         alert(e.message || String(e));
@@ -219,7 +222,7 @@ async function _runAutoImageGenerateT2I({ positive, negative, skipEmptyPrompt, w
 
     const tr = await _autoComicTranslate(positive, negative, targets, statusEl);
     if (!tr) return { ok: false };
-    const { positivesTr, negativeTr } = tr;
+    const { positivesTr, negativesTr } = tr;
 
     pushHistory();
 
@@ -235,7 +238,7 @@ async function _runAutoImageGenerateT2I({ positive, negative, skipEmptyPrompt, w
 
         const { width, height } = pickSdxlResolution(bbox.width / bbox.height);
         const genResult = await requestPanelImageFromWorkflowStudio(
-            positivesTr[i], width, height, negativeTr,
+            positivesTr[i], width, height, negativesTr[i],
             { enabled: wfEnabled, file: wfFile },
         );
         if (!genResult?.ok || !genResult.url) {
@@ -423,7 +426,7 @@ async function _runAutoImageGenerateI2I({ positive, negative, denoise, skipEmpty
 
     const tr = await _autoComicTranslate(positive, negative, targets, statusEl);
     if (!tr) return { ok: false };
-    const { positivesTr, negativeTr } = tr;
+    const { positivesTr, negativesTr } = tr;
 
     pushHistory();
 
@@ -444,7 +447,7 @@ async function _runAutoImageGenerateI2I({ positive, negative, denoise, skipEmpty
 
             const genResult = await sendI2IRunToWorkflowStudio(blob, {
                 positive: positivesTr[i],
-                negative: negativeTr,
+                negative: negativesTr[i],
                 denoise,
             }, { enabled: wfEnabled, file: wfFile });
             if (!genResult?.ok || !genResult.url) {
@@ -658,7 +661,7 @@ async function _runAutoImageGenerateNanobanana({ model, positive, negative, imag
             const genPayload = {
                 model,
                 prompt: _composeOverallPrompt(positive, item.imagePrompt),
-                negative_prompt: negative,
+                negative_prompt: _composeOverallPrompt(negative, item.imageNegative),
                 width, height,
                 num_images: 1,
                 seed: Math.floor(Math.random() * 1000000),
