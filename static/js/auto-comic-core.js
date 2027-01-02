@@ -14,7 +14,7 @@
  * @param {{scene?: string, panels: Array<{dialogues: Array<{character:string,text:string}>, imagePrompt?: string}>}} scriptPage
  * @param {Array<{id: string, number?: number, points?: string}>} panels
  * @returns {{
- *   mapped: Array<{panelId: string, panelNumber: number, scriptPanelIndex: number, dialogues: Array, imagePrompt: string}>,
+ *   mapped: Array<{panelId: string, panelNumber: number, scriptPanelIndex: number, dialogues: Array, imagePrompt: string, imageNegative: string}>,
  *   warning: {templateCount: number, scriptCount: number} | null
  * }}
  */
@@ -35,6 +35,8 @@ function mapScriptPageToPanels(scriptPage, panels) {
             scriptPanelIndex: i,
             dialogues: Array.isArray(scriptPanel.dialogues) ? scriptPanel.dialogues : [],
             imagePrompt: typeof scriptPanel.imagePrompt === 'string' ? scriptPanel.imagePrompt : '',
+            // そのコマだけの Negative（Image Prompt Creator で作ったとき。main/32-ipc-bridge.js）
+            imageNegative: typeof scriptPanel.ipc?.negative === 'string' ? scriptPanel.ipc.negative : '',
         });
     }
 

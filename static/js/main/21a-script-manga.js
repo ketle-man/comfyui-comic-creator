@@ -17,6 +17,7 @@ import { t } from '../i18n.js';
 import { _script, _escHtml, _scriptSaveCurrent, _scriptIsMangaLikeType } from './21-script-tab.js';
 import { requestLLMPromptFromWorkflowStudio } from './14-integrations.js';
 import { state } from './01-state.js';
+import { attachIpcToPanelCell } from './32-ipc-bridge.js';
 
 // プロットサブタブ内での表示中ページ・選択中セリフ行（漫画/半自動マンガ共通の一時状態）
 const _scriptManga = {
@@ -47,7 +48,7 @@ function _scriptMangaBlankPage(panelCount = 4) {
 
 // コマにセリフ・画像プロンプトが1つでも入力済みかどうか（コマ数取得での誤削除確認用）
 function _scriptMangaPanelHasData(panel) {
-    if (panel.imagePrompt && panel.imagePrompt.trim()) return true;
+    if (panel.ipc || (panel.imagePrompt && panel.imagePrompt.trim())) return true;
     return (panel.dialogues || []).some(d => (d.character && d.character.trim()) || (d.text && d.text.trim()));
 }
 
@@ -68,6 +69,8 @@ function _scriptMangaNormalize(mangaData) {
         }
         page.panels.forEach(panel => {
             if (typeof panel.imagePrompt !== 'string') panel.imagePrompt = '';
+            // Image Prompt Creator のデータ（32-ipc-bridge.js）。形が違うものは捨てる
+            if (panel.ipc && (typeof panel.ipc.json !== 'string' || typeof panel.ipc.negative !== 'string')) delete panel.ipc;
             if (!Array.isArray(panel.dialogues)) {
                 panel.dialogues = [typeof panel.dialogue === 'string' ? panel.dialogue : ''];
             }
@@ -265,6 +268,8 @@ function _scriptMangaRenderPage() {
     table.appendChild(tbody);
     block.appendChild(table);
     container.appendChild(block);
+    tbody.querySelectorAll('.project-panel-td-image-prompt').forEach((cell, i) =>
+        attachIpcToPanelCell(cell, page.panels[i], t('common.panelName', i + 1)));
 }
 
 // プロット全ページを横書きテキストでページ横断表示（ページ番号・コマ番・セリフ番は表示しない）
